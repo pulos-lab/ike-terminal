@@ -53,6 +53,19 @@ export function DrawdownChart({
   const currentDd = drawdowns.length ? drawdowns[drawdowns.length - 1] : 0;
   const maxDd = drawdowns.length ? Math.min(...drawdowns) : 0;
 
+  // Benchmark tylko gdy włączony i ma dane (same zera = nieudany fetch) — jak w PortfolioChart.
+  // Jedna reguła dla linii i dla jej podpisu w nagłówku.
+  const benchmarkDrawdowns = useMemo(
+    () =>
+      showBenchmark && data.some((d) => d.benchmarkTwrPct !== 0)
+        ? computeDrawdownSeries(data.map((d) => d.benchmarkTwrPct))
+        : null,
+    [data, showBenchmark],
+  );
+  const benchmarkCurrentDd = benchmarkDrawdowns?.length
+    ? benchmarkDrawdowns[benchmarkDrawdowns.length - 1]
+    : null;
+
   useEffect(() => {
     if (!containerRef.current) return;
     if (multi ? drawable.length === 0 : !data.length) return;
@@ -148,22 +161,20 @@ export function DrawdownChart({
         topFillColor1: 'transparent',
         topFillColor2: 'transparent',
         lineWidth: 2,
-        title: 'Portfel DD',
         priceFormat: pctFormat,
       });
       portfolioSeries.setData(
         data.map((d, i) => ({ time: d.date as string, value: drawdowns[i] })) as never[],
       );
 
-      // Benchmark tylko gdy włączony i ma dane (same zera = nieudany fetch) — jak w PortfolioChart
-      const hasBenchmarkData = showBenchmark && data.some((d) => d.benchmarkTwrPct !== 0);
-      if (hasBenchmarkData) {
-        const benchmarkDrawdowns = computeDrawdownSeries(data.map((d) => d.benchmarkTwrPct));
+      // Nazwy serii nie siedzą w etykietach przy osi (`title`) — lightweight-charts
+      // rysuje je na polu wykresu, gdzie zasłaniały końcówkę linii. Portfel
+      // opisuje nagłówek karty (Obecnie/Max), benchmark — podpis obok.
+      if (benchmarkDrawdowns) {
         const benchmarkSeries = chart.addSeries(LineSeries, {
           color: isDark ? '#71717a' : '#787068',
           lineWidth: 1,
           lineStyle: 2,
-          title: `${benchmarkLabel} DD`,
           priceFormat: pctFormat,
         });
         benchmarkSeries.setData(
@@ -203,7 +214,7 @@ export function DrawdownChart({
       chart.remove();
       chartRef.current = null;
     };
-  }, [data, drawdowns, benchmarkLabel, showBenchmark, isDark, multi, drawable, compareSeries]);
+  }, [data, drawdowns, benchmarkDrawdowns, showBenchmark, isDark, multi, drawable, compareSeries]);
 
   if (multi ? drawable.length === 0 : data.length < 2) return null;
 
@@ -229,7 +240,7 @@ export function DrawdownChart({
             {/* Obecnie/Max ukryte w porównaniu — Max DD per portfel jest w kaflach
                 statystyk z wyróżnieniem najlepszej wartości (bez duplikacji). */}
             {!multi && (
-              <div className="flex items-center gap-3 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums [&>span]:whitespace-nowrap">
                 <span className="text-muted-foreground">
                   Obecnie:{' '}
                   <span className={currentDd < 0 ? 'font-semibold text-loss' : 'font-semibold'}>
@@ -242,6 +253,21 @@ export function DrawdownChart({
                     {formatPercent(maxDd)}
                   </span>
                 </span>
+                {benchmarkCurrentDd !== null && (
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <span
+                      className="inline-block w-3 h-[2px]"
+                      style={{
+                        background:
+                          'repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 6px)',
+                      }}
+                    />
+                    {benchmarkLabel}:{' '}
+                    <span className="font-semibold text-foreground">
+                      {formatPercent(benchmarkCurrentDd)}
+                    </span>
+                  </span>
+                )}
               </div>
             )}
           </div>

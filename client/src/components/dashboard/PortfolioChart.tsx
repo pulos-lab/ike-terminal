@@ -21,6 +21,49 @@ interface Props {
   showBenchmark?: boolean;
 }
 
+/**
+ * Legenda serii. Nazwy NIE siedzą już w etykietach przy osi (`title` serii):
+ * lightweight-charts dokleja je po lewej stronie etykiety, czyli na polu wykresu,
+ * gdzie zasłaniały ostatnie punkty obu linii. Przy osi zostaje sama wartość
+ * w kolorze serii, a nazwę niesie legenda — na desktopie na płótnie (jak
+ * w TradingView, nie blokuje crosshaira), na telefonie w wierszu NAD wykresem,
+ * bo tam każdy piksel pola wykresu jest potrzebny.
+ */
+function ChartLegend({
+  portfolioPct,
+  benchmarkPct,
+  benchmarkLabel,
+}: {
+  portfolioPct: number;
+  benchmarkPct: number | null;
+  benchmarkLabel: string;
+}) {
+  const pfmt = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+  return (
+    <div className="pointer-events-none mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums md:absolute md:left-2 md:top-2 md:z-10 md:mb-0 md:rounded-md md:border md:bg-background/80 md:px-2.5 md:py-1">
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block w-3 h-0.5 rounded-full bg-primary" />
+        <span className="text-muted-foreground">portfel</span>
+        <span className="font-medium text-primary">{pfmt(portfolioPct)}</span>
+      </span>
+      {benchmarkPct !== null && (
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block w-3 h-[2px]"
+            style={{
+              background:
+                'repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 6px)',
+              color: 'var(--muted-foreground)',
+            }}
+          />
+          <span className="text-muted-foreground">{benchmarkLabel}</span>
+          <span className="font-medium">{pfmt(benchmarkPct)}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function PortfolioChart({
   data,
   benchmarkLabel,
@@ -32,6 +75,13 @@ export function PortfolioChart({
   // Reaktywny motyw — wykres przebudowuje się przy toggle dark/light
   // (isDark jest w deps efektu), zamiast czytać klasę DOM raz przy montowaniu.
   const { isDark } = useTheme();
+
+  const isTwr = mode === 'twr';
+  // Benchmark tylko gdy włączony i ma dane (same zera = nieudany fetch) —
+  // jedna reguła dla linii i dla legendy.
+  const benchmarkField = isTwr ? 'benchmarkTwrPct' : 'benchmarkReturnPct';
+  const hasBenchmarkData = showBenchmark && data.some((d) => d[benchmarkField] !== 0);
+  const last = data.length > 1 ? data[data.length - 1] : null;
 
   useEffect(() => {
     if (!containerRef.current || !data.length) return;
@@ -67,11 +117,9 @@ export function PortfolioChart({
 
     chartRef.current = chart;
 
-    const isTwr = mode === 'twr';
     const portfolioSeries = chart.addSeries(LineSeries, {
       color: isDark ? '#f59e0b' : '#c27a0a',
       lineWidth: 2,
-      title: isTwr ? 'Portfel TWR %' : 'Portfel %',
       priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
     });
 
@@ -81,21 +129,16 @@ export function PortfolioChart({
     }));
     portfolioSeries.setData(portfolioData as any);
 
-    // Show benchmark only when enabled and data is available (not all zeros from failed fetch)
-    const benchmarkField = isTwr ? 'benchmarkTwrPct' : 'benchmarkReturnPct';
-    const hasBenchmarkData = showBenchmark && data.some((d) => d[benchmarkField] !== 0);
-
     if (hasBenchmarkData) {
       const benchmarkSeries = chart.addSeries(LineSeries, {
         color: isDark ? '#71717a' : '#787068',
         lineWidth: 1,
         lineStyle: 2,
-        title: `${benchmarkLabel} ${isTwr ? 'TWR ' : ''}%`,
         priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
       });
       const benchmarkData = data.map((d) => ({
         time: d.date as string,
-        value: isTwr ? d.benchmarkTwrPct : d.benchmarkReturnPct,
+        value: d[benchmarkField],
       }));
       benchmarkSeries.setData(benchmarkData as any);
     }
@@ -129,16 +172,25 @@ export function PortfolioChart({
       chart.remove();
       chartRef.current = null;
     };
-  }, [data, benchmarkLabel, mode, showBenchmark, isDark]);
+  }, [data, isTwr, benchmarkField, hasBenchmarkData, isDark]);
 
   // Canvas lightweight-charts jest niewidoczny dla czytników ekranu — rola img
   // z opisem to jedyna sensowna reprezentacja.
   return (
-    <div
-      ref={containerRef}
-      className="w-full"
-      role="img"
-      aria-label={`Wykres ${mode === 'twr' ? 'TWR' : 'MWR'} portfela${showBenchmark ? ` vs ${benchmarkLabel}` : ''}`}
-    />
+    <div className="relative">
+      {last && (
+        <ChartLegend
+          portfolioPct={isTwr ? last.twrPct : last.returnPct}
+          benchmarkPct={hasBenchmarkData ? last[benchmarkField] : null}
+          benchmarkLabel={benchmarkLabel}
+        />
+      )}
+      <div
+        ref={containerRef}
+        className="w-full"
+        role="img"
+        aria-label={`Wykres ${isTwr ? 'TWR' : 'MWR'} portfela${showBenchmark ? ` vs ${benchmarkLabel}` : ''}`}
+      />
+    </div>
   );
 }

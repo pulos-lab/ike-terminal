@@ -47,42 +47,6 @@ import { ShareDialog } from './ShareDialog';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { QueryErrorState } from '@/components/ui/query-error-state';
 
-function ChartLegend({
-  portfolioPct,
-  benchmarkPct,
-  benchmarkLabel,
-}: {
-  portfolioPct: number;
-  benchmarkPct: number | null;
-  benchmarkLabel: string;
-}) {
-  const pfmt = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
-  return (
-    // Na telefonie te same liczby niosą etykiety przy osi — druga legenda tylko zasłania wykres.
-    <div className="pointer-events-none absolute left-2 top-2 z-10 hidden items-center md:flex gap-3 rounded-md border bg-background/80 px-2.5 py-1 text-xs tabular-nums">
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block w-3 h-0.5 rounded-full bg-primary" />
-        <span className="text-muted-foreground">portfel</span>
-        <span className="font-medium text-primary">{pfmt(portfolioPct)}</span>
-      </span>
-      {benchmarkPct !== null && (
-        <span className="flex items-center gap-1.5">
-          <span
-            className="inline-block w-3 h-[2px]"
-            style={{
-              background:
-                'repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 6px)',
-              color: 'var(--muted-foreground)',
-            }}
-          />
-          <span className="text-muted-foreground">{benchmarkLabel}</span>
-          <span className="font-medium">{pfmt(benchmarkPct)}</span>
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function DashboardPage() {
   const navigate = useNavigate();
   const { activeName, activeId, portfolios } = usePortfolio();
@@ -688,32 +652,12 @@ export function DashboardPage() {
               </div>
             )
           ) : filteredHistory.length ? (
-            <div className="relative">
-              {/* Legenda na płótnie wykresu (jak w TradingView) — nie blokuje crosshaira */}
-              {filteredHistory.length > 1 && (
-                <ChartLegend
-                  portfolioPct={
-                    chartMode === 'twr'
-                      ? filteredHistory[filteredHistory.length - 1].twrPct
-                      : filteredHistory[filteredHistory.length - 1].returnPct
-                  }
-                  benchmarkPct={
-                    showBenchmark
-                      ? chartMode === 'twr'
-                        ? filteredHistory[filteredHistory.length - 1].benchmarkTwrPct
-                        : filteredHistory[filteredHistory.length - 1].benchmarkReturnPct
-                      : null
-                  }
-                  benchmarkLabel={benchmarkLabel}
-                />
-              )}
-              <PortfolioChart
-                data={filteredHistory}
-                benchmarkLabel={benchmarkLabel}
-                mode={chartMode}
-                showBenchmark={showBenchmark}
-              />
-            </div>
+            <PortfolioChart
+              data={filteredHistory}
+              benchmarkLabel={benchmarkLabel}
+              mode={chartMode}
+              showBenchmark={showBenchmark}
+            />
           ) : (
             <EmptyState
               className="h-80 justify-center"
