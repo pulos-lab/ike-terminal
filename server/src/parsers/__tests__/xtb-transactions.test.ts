@@ -1284,3 +1284,172 @@ describe('parseXtbFile — komentarz z tickerem (format od ~10.2026)', () => {
     );
   });
 });
+
+// ── Koszty księgowane 1:1: Stamp duty, Custody fee (+ regresja swap/IFTT) ─────
+
+describe('parseXtbFile — Stamp duty i Custody fee', () => {
+  const FILE = 'konto PLN_12345_2024-01-01_2026-12-01.xlsx';
+  const unknown = (r: Awaited<ReturnType<typeof parseXtbFile>>) =>
+    r.operations.skipped.filter((s) => s.reason === 'unknown_type');
+
+  it('Stamp duty → trade_fee z tickerem, kupno zostaje bez doliczonej prowizji', async () => {
+    // Wiersz ze zgłoszenia: podatek księgowany dzień PO kupnie, data kupna w komentarzu.
+    const buf = await buildXtbXlsxTicker([
+      {
+        id: 900000001,
+        type: 'Stock purchase',
+        time: '11/03/2025 10:15:00',
+        comment: 'OPEN BUY 50 @ 0.70',
+        ticker: 'VOD.UK',
+        instrument: 'Vodafone',
+        amount: -180,
+      },
+      {
+        id: 900000002,
+        type: 'Stamp duty',
+        time: '12/03/2025 13:20:00',
+        comment: 'UK Stamp Duty adj VOD.UK 20250311',
+        ticker: 'VOD.UK',
+        instrument: 'Vodafone',
+        amount: -2.95,
+      },
+    ]);
+    const result = await parseXtbFile(buf, 'b1', FILE);
+
+    expect(unknown(result)).toHaveLength(0);
+    expect(result.warnings?.some((w) => w.includes('Nierozpoznane typy'))).toBeFalsy();
+
+    const ops = result.operations.data.filter((o) => o.operationType === 'trade_fee');
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({
+      amount: -2.95,
+      currency: 'PLN',
+      description: 'stamp duty: UK Stamp Duty adj VOD.UK 20250311',
+      source: 'xtb',
+    });
+    expect(ops[0].date.startsWith('2025-03-12')).toBe(true);
+    expect(ops[0].ticker).toBe('VOD.L');
+
+    // Podatek NIE trafia do prowizji kupna (klucz dedup transakcji jej nie zawiera —
+    // przy nakładających się eksportach doliczenie zniknęłoby razem z duplikatem).
+    const buy = result.transactions.data.find((t) => t.side === 'K');
+    expect(buy?.commission).toBe(0);
+  });
+
+  it('Custody fee → fee bez tickera (koszt rachunku)', async () => {
+    const buf = await buildXtbXlsxTicker([
+      {
+        id: 900000003,
+        type: 'Custody fee',
+        time: '03/11/2026 09:00:00',
+        comment: 'Custody Fee 10.2026',
+        ticker: '',
+        amount: -1.2,
+      },
+    ]);
+    const result = await parseXtbFile(buf, 'b1', FILE);
+
+    expect(unknown(result)).toHaveLength(0);
+    expect(result.operations.data).toHaveLength(1);
+    expect(result.operations.data[0]).toMatchObject({
+      operationType: 'fee',
+      amount: -1.2,
+      currency: 'PLN',
+      description: 'custody fee: Custody Fee 10.2026',
+      source: 'xtb',
+    });
+    expect(result.operations.data[0].date.startsWith('2026-11-03')).toBe(true);
+    expect(result.operations.data[0].ticker).toBeUndefined();
+  });
+
+  it('stary układ kolumn i inna wielkość liter też się księgują', async () => {
+    const buf = await buildXtbXlsx([
+      {
+        id: 1,
+        type: 'STAMP DUTY',
+        time: '12/03/2025 13:20:00',
+        comment: 'UK Stamp Duty adj VOD.UK 20250311',
+        symbol: 'VOD.UK',
+        amount: -2.95,
+      },
+      {
+        id: 2,
+        type: 'custody FEE',
+        time: '03/11/2026 09:00:00',
+        comment: 'Custody Fee 10.2026',
+        symbol: '',
+        amount: -1.2,
+      },
+    ]);
+    const result = await parseXtbFile(buf, 'b1', 'PLN_12345_test.xlsx');
+
+    expect(unknown(result)).toHaveLength(0);
+    expect(result.operations.data.map((o) => [o.operationType, o.amount])).toEqual([
+      ['trade_fee', -2.95],
+      ['fee', -1.2],
+    ]);
+  });
+
+  it('dopasowanie typu jest DOKŁADNE — pokrewne nazwy zostają w skrzynce', async () => {
+    const buf = await buildXtbXlsx([
+      {
+        id: 1,
+        type: 'Custody fee refund',
+        time: '03/11/2026 09:00:00',
+        comment: 'Custody Fee refund 10.2026',
+        symbol: '',
+        amount: 1.2,
+      },
+      {
+        id: 2,
+        type: 'Stamp duty reserve tax',
+        time: '12/03/2025 13:20:00',
+        comment: 'SDRT VOD.UK',
+        symbol: 'VOD.UK',
+        amount: -2.95,
+      },
+    ]);
+    const result = await parseXtbFile(buf, 'b1', 'PLN_12345_test.xlsx');
+
+    expect(result.operations.data).toHaveLength(0);
+    expect(unknown(result).map((s) => s.raw?.rawType)).toEqual([
+      'custody fee refund',
+      'stamp duty reserve tax',
+    ]);
+  });
+
+  it('regresja: swap/Tax IFTT na akcjach → trade_fee, na CFD pomijane', async () => {
+    const buf = await buildXtbXlsx([
+      {
+        id: 1,
+        type: 'Tax IFTT',
+        time: '15/04/2025 14:00:00',
+        comment: 'FTT France adj ETL.FR 20250414',
+        symbol: 'ETL.FR',
+        amount: -0.31,
+      },
+      {
+        id: 2,
+        type: 'swap',
+        time: '12/03/2025 00:00:05',
+        comment: 'Swap ETL.FR',
+        symbol: 'ETL.FR',
+        amount: -0.11,
+      },
+      {
+        id: 3,
+        type: 'swap',
+        time: '12/03/2025 00:00:05',
+        comment: 'Swap OIL',
+        symbol: 'OIL',
+        amount: -4.2,
+      },
+    ]);
+    const result = await parseXtbFile(buf, 'b1', 'PLN_12345_test.xlsx');
+
+    expect(result.operations.data.map((o) => [o.operationType, o.amount, o.description])).toEqual([
+      ['trade_fee', -0.31, 'tax iftt: FTT France adj ETL.FR 20250414'],
+      ['trade_fee', -0.11, 'swap: Swap ETL.FR'],
+    ]);
+  });
+});
