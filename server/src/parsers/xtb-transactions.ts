@@ -46,10 +46,12 @@ function inferCategoryFromSymbol(symbol: string): InstrumentCategory | null {
  * - withdrawal          → CashOperation withdrawal
  * - dividend            → CashOperation dividend
  * - withholding tax     → CashOperation fee (tax on dividends)
- * - swap                → CashOperation fee
- * - Tax IFTT            → CashOperation fee (Italian Financial Transaction Tax)
+ * - swap                → CashOperation trade_fee
+ * - Tax IFTT            → CashOperation trade_fee (podatek od transakcji finansowych: FTT Włochy/Francja)
+ * - Stamp duty          → CashOperation trade_fee (brytyjski podatek od kupna, "UK Stamp Duty adj VOD.UK 20250311")
+ * - Custody fee         → CashOperation fee (opłata za prowadzenie rachunku, bez symbolu)
  * - rights issue        → CashOperation other
- * - rollover            → CashOperation fee
+ * - rollover            → CashOperation trade_fee
  * - Free funds interest → CashOperation other + subkind='interest' (kategoria "Odsetki")
  * - close trade         → skipped (P/L accounting entry)
  *
@@ -182,6 +184,11 @@ function normalizeType(type: string, ctx?: ParserContext): string {
     'withholding tax': 'withholding tax',
     swap: 'swap',
     'tax iftt': 'tax iftt',
+    // Podatek od kupna akcji brytyjskich i miesięczna opłata za prowadzenie
+    // rachunku. Dopasowanie DOKŁADNE (jak przy dywidendach): inne przyszłe
+    // warianty "… fee" / "… duty" mają spadać do skrzynki, nie księgować się w ciemno.
+    'stamp duty': 'stamp duty',
+    'custody fee': 'custody fee',
     'rights issue': 'rights issue',
     rollover: 'rollover',
     'ikze deposit': 'deposit',
@@ -1300,9 +1307,12 @@ export async function parseXtbFile(
         source: 'xtb',
         importBatch,
       });
-    } else if (raw.type === 'swap' || raw.type === 'tax iftt' || raw.type === 'rollover') {
-      // Skip for CFD instruments — handled by extractCfdTransactions with authoritative values
-      const swapCategory = categoryMap.get(raw.symbol) ?? inferCategoryFromSymbol(raw.symbol);
+    } else if (COST_OPERATION_TYPES.has(raw.type)) {
+      // Skip for CFD instruments — handled by extractCfdTransactions with authoritative values.
+      // Wiersz bez symbolu (custody fee) nie należy do żadnego instrumentu — nigdy CFD.
+      const swapCategory = raw.symbol
+        ? (categoryMap.get(raw.symbol) ?? inferCategoryFromSymbol(raw.symbol))
+        : null;
       if (swapCategory === 'cfd') continue;
 
       const isoTime = parseXtbTime(raw.time);
@@ -1317,7 +1327,7 @@ export async function parseXtbFile(
 
       operations.push({
         date: isoTime,
-        operationType: 'trade_fee',
+        operationType: COST_OPERATION_TYPES.get(raw.type) ?? 'trade_fee',
         description: `${raw.type}: ${raw.comment || raw.symbol || ''}`.trim(),
         amount: raw.amount,
         currency: accountCurrency,
@@ -1629,9 +1639,33 @@ export const KNOWN_XTB_TYPES = new Set<string>([
   'withholding tax',
   'swap',
   'tax iftt',
+  'stamp duty',
+  'custody fee',
   'rights issue',
   'rollover',
   'fx_conversion',
+]);
+
+/**
+ * Typy księgowane 1:1 jako koszt gotówkowy — kwota i znak wprost z wiersza.
+ *
+ * `trade_fee` = koszt przypisany do instrumentu (wiersz niesie symbol),
+ * `fee` = koszt rachunku bez instrumentu.
+ *
+ * Podatki od kupna (Tax IFTT, Stamp duty) celowo NIE są doliczane do prowizji
+ * transakcji, choć komentarz ma ten sam kształt co Sec Fee ("… adj SYMBOL
+ * YYYYMMDD"): XTB księguje je dzień PO transakcji, a klucz dedup transakcji
+ * nie zawiera prowizji. Przy nakładających się eksportach kupno jest już
+ * w bazie i zostaje pominięte — podatek doklejony do jego prowizji zniknąłby
+ * bez śladu. Osobna operacja księguje się zawsze i da się ją odtworzyć
+ * z wiersza skrzynki „Do wyjaśnienia".
+ */
+const COST_OPERATION_TYPES: ReadonlyMap<string, OperationType> = new Map([
+  ['swap', 'trade_fee'],
+  ['rollover', 'trade_fee'],
+  ['tax iftt', 'trade_fee'],
+  ['stamp duty', 'trade_fee'],
+  ['custody fee', 'fee'],
 ]);
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

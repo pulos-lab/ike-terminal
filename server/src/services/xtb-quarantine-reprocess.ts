@@ -20,12 +20,17 @@
  * ręcznie z dialogu skrzynki nie zdubluje się. Identyczne partial fille
  * (3× "CLOSE BUY VRC.PL 1/3") wstawiamy w JEDNYM wywołaniu, żeby dedup policzył
  * krotność, a nie uznał kolejnych za duplikat pierwszego.
+ *
+ * Druga ścieżka w tym pliku (`reprocessXtbCostQuarantine`) robi to samo dla
+ * wierszy odrzuconych jako nieznany TYP, który parser dziś księguje jako koszt
+ * gotówkowy ("Stamp duty", "Custody fee") — wynikiem jest operacja, nie transakcja.
  */
 
 import ExcelJS from 'exceljs';
-import type { Transaction } from 'shared';
+import type { CashOperation, Transaction } from 'shared';
 import { getDb } from '../db/connection.js';
 import { insertTransactionsWithDedup } from '../db/transactions-repo.js';
+import { insertOperationsWithDedup } from '../db/operations-repo.js';
 import { resolveQuarantineRow } from '../db/quarantine-repo.js';
 import { parseXtbFile } from '../parsers/xtb-transactions.js';
 
@@ -196,6 +201,169 @@ export async function reprocessXtbQuarantine(
         resolveQuarantineRow(
           item.quarantineId,
           { kind: 'transaction', note: RESOLVE_NOTE },
+          portfolioId,
+        )
+      ) {
+        resolved++;
+      }
+    }
+  })();
+
+  return { items, alreadyPresent, inserted, resolved };
+}
+
+// ── Typy kosztowe dodane do parsera po fakcie (Stamp duty, Custody fee) ──────
+
+/**
+ * Typy, które parser XTB odrzucał jako `unknown_type`, a dziś księguje jako
+ * koszt gotówkowy. Klucz = `raw_type` skrzynki (lower+trim nazwy typu z pliku).
+ */
+export const XTB_COST_RAW_TYPES: readonly string[] = ['stamp duty', 'custody fee'];
+
+const COST_RESOLVE_NOTE =
+  'auto: ponowne przetworzenie po dodaniu typu do parsera XTB (Stamp duty / Custody fee)';
+
+interface CostQuarantineRow extends QuarantineRow {
+  raw_type: string | null;
+  hint_json: string | null;
+}
+
+export interface CostReprocessItem {
+  quarantineId: number;
+  status: string;
+  importBatch: string;
+  fileName: string | null;
+  rawType: string;
+  op?: CashOperation;
+  /** Powód, dla którego wiersza nie da się zaksięgować automatycznie. */
+  error?: string;
+}
+
+export interface CostReprocessResult {
+  items: CostReprocessItem[];
+  /** Wiersze pokryte operacją już obecną w portfelu (np. dodaną ręcznie). */
+  alreadyPresent: number;
+  inserted: number;
+  resolved: number;
+}
+
+async function parseCostRow(row: CostQuarantineRow): Promise<CostReprocessItem> {
+  const headers = JSON.parse(row.headers_json ?? '[]') as string[];
+  const cells = JSON.parse(row.raw_cells_json) as string[];
+  const base: CostReprocessItem = {
+    quarantineId: row.id,
+    status: row.status,
+    importBatch: row.import_batch,
+    fileName: row.file_name,
+    rawType: row.raw_type ?? '',
+  };
+  if (!headers.includes('Time') || !headers.includes('Type') || !headers.includes('Amount')) {
+    return { ...base, error: `nieoczekiwane nagłówki: ${headers.join(' | ')}` };
+  }
+
+  const buf = await buildSingleRowWorkbook(headers, cells);
+  const { transactions, operations } = await parseXtbFile(
+    buf,
+    row.import_batch,
+    row.file_name ?? undefined,
+  );
+  if (
+    operations.data.length !== 1 ||
+    operations.skipped.length > 0 ||
+    transactions.data.length > 0
+  ) {
+    const reason = operations.skipped[0]?.reason ?? `${operations.data.length} operacji`;
+    return { ...base, error: `parser nie dał jednej operacji (${reason})` };
+  }
+
+  const op = operations.data[0];
+  // Waluta konta z chwili importu. Jednowierszowy arkusz nie ma komórki
+  // metadanych, z której parser ją wtedy odczytał — a nazwa pliku jej nie niesie
+  // w starym szablonie ("account_1234_pl_xlsx_…"), gdzie spadłby do PLN.
+  const hint = row.hint_json ? (JSON.parse(row.hint_json) as { currency?: string }) : null;
+  if (hint?.currency) op.currency = hint.currency;
+  return { ...base, op };
+}
+
+function costDedupKey(op: CashOperation): string {
+  return `${op.date}|${op.operationType}|${op.amount}|${op.currency}|${op.ticker || ''}`;
+}
+
+/**
+ * Księguje wiersze skrzynki z typami z {@link XTB_COST_RAW_TYPES}. Każdy wiersz
+ * idzie OSOBNO przez `parseXtbFile` (ta sama gałąź co przy imporcie); zapis przez
+ * `insertOperationsWithDedup`, więc koszt dodany wcześniej ręcznie z identyczną
+ * datą/kwotą się nie zdubluje. Bez `apply` niczego nie zapisuje.
+ */
+export async function reprocessXtbCostQuarantine(
+  portfolioId: string,
+  opts: { apply: boolean },
+): Promise<CostReprocessResult> {
+  const db = getDb(portfolioId);
+  const placeholders = XTB_COST_RAW_TYPES.map(() => '?').join(', ');
+  const rows = db
+    .prepare(
+      `SELECT id, import_batch, file_name, status, raw_type, headers_json, raw_cells_json, hint_json
+       FROM import_quarantine
+       WHERE source = 'xtb' AND reason = 'unknown_type'
+         AND raw_type IN (${placeholders})
+         AND status IN ('pending', 'reported')
+       ORDER BY id`,
+    )
+    .all(...XTB_COST_RAW_TYPES) as CostQuarantineRow[];
+
+  const items: CostReprocessItem[] = [];
+  for (const row of rows) items.push(await parseCostRow(row));
+
+  const ok = items.filter((i): i is CostReprocessItem & { op: CashOperation } => !!i.op);
+  const groups = new Map<string, number>();
+  for (const item of ok) {
+    const key = costDedupKey(item.op);
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+
+  // Ten sam warunek co dedup operacji przy imporcie.
+  const countStmt = db.prepare(
+    `SELECT COUNT(*) AS cnt FROM cash_operations
+     WHERE date = ? AND operation_type = ? AND amount = ? AND currency = ?
+       AND (ticker IS ? OR (ticker IS NULL AND ? IS NULL))`,
+  );
+  let alreadyPresent = 0;
+  const seen = new Set<string>();
+  for (const { op } of ok) {
+    const key = costDedupKey(op);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const ticker = op.ticker || null;
+    const { cnt } = countStmt.get(
+      op.date,
+      op.operationType,
+      op.amount,
+      op.currency,
+      ticker,
+      ticker,
+    ) as { cnt: number };
+    alreadyPresent += Math.min(cnt, groups.get(key) ?? 0);
+  }
+
+  if (!opts.apply || ok.length === 0) {
+    return { items, alreadyPresent, inserted: 0, resolved: 0 };
+  }
+
+  let inserted = 0;
+  let resolved = 0;
+  db.transaction(() => {
+    // Operacja niesie import_batch swojego wiersza — usunięcie batcha w UI
+    // usuwa też to, co tu dołożymy.
+    inserted = insertOperationsWithDedup(
+      ok.map((i) => i.op),
+      portfolioId,
+    ).inserted;
+    for (const item of ok) {
+      if (
+        resolveQuarantineRow(
+          item.quarantineId,
+          { kind: 'cash_operation', note: COST_RESOLVE_NOTE },
           portfolioId,
         )
       ) {
