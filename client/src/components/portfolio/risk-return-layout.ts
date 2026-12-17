@@ -281,12 +281,7 @@ export function layoutLabels(
         const x1 = dir.dx === 0 ? ax - w / 2 : dir.dx > 0 ? ax : ax - w;
         const y1 = dir.dy === 0 ? ay - h / 2 : dir.dy > 0 ? ay : ay - h;
         const box: Box = { x1, y1, x2: x1 + w, y2: y1 + h };
-        if (
-          box.x1 < bounds.x1 ||
-          box.x2 > bounds.x2 ||
-          box.y1 < bounds.y1 ||
-          box.y2 > bounds.y2
-        ) {
+        if (box.x1 < bounds.x1 || box.x2 > bounds.x2 || box.y1 < bounds.y1 || box.y2 > bounds.y2) {
           continue;
         }
         const pad: Box = { x1: x1 - 2, y1: y1 - 1, x2: x1 + w + 2, y2: y1 + h + 1 };

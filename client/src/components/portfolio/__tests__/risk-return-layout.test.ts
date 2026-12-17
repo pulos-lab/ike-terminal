@@ -98,10 +98,9 @@ function expectCleanLayout(r: ReturnType<typeof render>) {
   const { placed } = r.layout;
   for (let i = 0; i < placed.length; i++) {
     for (let j = i + 1; j < placed.length; j++) {
-      expect(
-        overlaps(placed[i].box, placed[j].box),
-        `${placed[i].text} × ${placed[j].text}`,
-      ).toBe(false);
+      expect(overlaps(placed[i].box, placed[j].box), `${placed[i].text} × ${placed[j].text}`).toBe(
+        false,
+      );
     }
     // Podpis pozycji nie leży na cudzej kropce (odniesienia: kosztem ostateczności)
     if (!placed[i].mustShow) {
