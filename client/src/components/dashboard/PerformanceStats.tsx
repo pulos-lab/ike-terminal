@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatPercent, formatNumber } from '@/lib/formatters';
+import { formatPercent, formatNumber, formatDate } from '@/lib/formatters';
 import {
   computeMetrics,
   pickBest,
@@ -49,7 +49,12 @@ interface CompareTile {
   colorized?: boolean;
   needsBenchmark?: boolean;
   showRfSubtext?: boolean;
+  /** Szczegół per portfel doklejany do tooltipa (np. data najlepszego dnia). */
+  detail?: (m: PerformanceMetrics) => string;
 }
+
+const BEST_DAY_TOOLTIP = 'Najwyższy dzienny zwrot (TWR) w wybranym okresie.';
+const WORST_DAY_TOOLTIP = 'Najniższy dzienny zwrot (TWR) w wybranym okresie.';
 
 const COMPARE_TILES: CompareTile[] = [
   {
@@ -140,6 +145,8 @@ const COMPARE_TILES: CompareTile[] = [
   {
     key: 'bestDay',
     label: () => 'Najlepszy dzień',
+    tooltip: BEST_DAY_TOOLTIP,
+    detail: (m) => formatDate(m.bestDayDate),
     value: (m) => m.bestDay,
     format: (v) => formatPercent(v),
     better: 'high',
@@ -149,6 +156,8 @@ const COMPARE_TILES: CompareTile[] = [
     // Mniej ujemny najgorszy dzień = lepszy, więc kierunek 'high'.
     key: 'worstDay',
     label: () => 'Najgorszy dzień',
+    tooltip: WORST_DAY_TOOLTIP,
+    detail: (m) => formatDate(m.worstDayDate),
     value: (m) => m.worstDay,
     format: (v) => formatPercent(v),
     better: 'high',
@@ -221,11 +230,37 @@ export function PerformanceStats({
                 disabled || !c.metrics ? null : tile.value(c.metrics),
               );
               const best = tile.better === 'none' ? null : pickBest(values, tile.better);
+              const details =
+                tile.detail && !disabled
+                  ? columns.flatMap((c) =>
+                      c.metrics
+                        ? [{ color: c.color, name: c.name, text: tile.detail!(c.metrics) }]
+                        : [],
+                    )
+                  : [];
               return (
                 <MultiStatTile
                   key={tile.key}
                   label={tile.label(benchmarkLabel)}
-                  tooltip={tile.tooltip}
+                  tooltip={
+                    details.length > 0 ? (
+                      <>
+                        {tile.tooltip && <p className="mb-1">{tile.tooltip}</p>}
+                        {details.map((d) => (
+                          <p key={`${d.color}-${d.name}`} className="flex items-center gap-1.5">
+                            <span
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ background: d.color }}
+                            />
+                            <span className="truncate">{d.name}:</span>
+                            <span className="font-semibold tabular-nums">{d.text}</span>
+                          </p>
+                        ))}
+                      </>
+                    ) : (
+                      tile.tooltip
+                    )
+                  }
                   subtext={tile.showRfSubtext && !disabled ? rfLabel : undefined}
                   disabled={disabled}
                   rows={columns.map((c, i) => {
@@ -312,8 +347,18 @@ export function PerformanceStats({
           value={formatNumber(metrics.calmarRatio)}
           tooltip="Roczny zwrot podzielony przez maksymalne obsunięcie (Max Drawdown). Mierzy, ile zysku portfel generuje w stosunku do najgorszego możliwego scenariusza straty."
         />
-        <StatTile label="Najlepszy dzień" value={formatPercent(metrics.bestDay)} color="green" />
-        <StatTile label="Najgorszy dzień" value={formatPercent(metrics.worstDay)} color="red" />
+        <StatTile
+          label="Najlepszy dzień"
+          value={formatPercent(metrics.bestDay)}
+          color="green"
+          tooltip={<DayTooltip text={BEST_DAY_TOOLTIP} date={metrics.bestDayDate} />}
+        />
+        <StatTile
+          label="Najgorszy dzień"
+          value={formatPercent(metrics.worstDay)}
+          color="red"
+          tooltip={<DayTooltip text={WORST_DAY_TOOLTIP} date={metrics.worstDayDate} />}
+        />
         <StatTile label="Win Rate" value={`${formatNumber(metrics.winRate, 1)}%`} />
         <StatTile
           label={`Beta vs ${benchmarkLabel || 'benchmark'}`}
@@ -334,11 +379,21 @@ export function PerformanceStats({
   );
 }
 
+/** Treść tooltipa kafla najlepszego/najgorszego dnia: data na pierwszym planie. */
+function DayTooltip({ text, date }: { text: string; date: string }) {
+  return (
+    <>
+      <p className="font-semibold tabular-nums">{formatDate(date)}</p>
+      <p className="opacity-75">{text}</p>
+    </>
+  );
+}
+
 interface StatTileProps {
   label: string;
   value: string;
   color?: 'default' | 'green' | 'red';
-  tooltip?: string;
+  tooltip?: ReactNode;
   subtext?: string;
   disabled?: boolean;
 }
@@ -385,7 +440,7 @@ function MultiStatTile({
   rows,
 }: {
   label: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
   subtext?: string;
   disabled?: boolean;
   rows: { color: string; name: string; display: string; best?: boolean; className?: string }[];
