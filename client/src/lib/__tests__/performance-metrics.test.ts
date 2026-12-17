@@ -52,7 +52,20 @@ describe('computeMetrics', () => {
     expect(m.maxDrawdown).toBeCloseTo(20, 10);
     expect(m.bestDay).toBeCloseTo(25, 10);
     expect(m.worstDay).toBeCloseTo(-20, 10);
+    // Remis +25% (dzień 1 i 3) → wcześniejszy; data = punkt zamykający zwrot.
+    expect(m.bestDayDate).toBe(isoDate(1));
+    expect(m.worstDayDate).toBe(isoDate(2));
     expect(m.winRate).toBeCloseTo((2 / 3) * 100, 10);
+  });
+
+  it('daty najlepszego/najgorszego dnia pomijają dni z niedodatnim indeksem', () => {
+    // Indeks: 1.00 → 0 (pominięty jako baza) → 1.10 → 1.21 → 0.968
+    // Zwroty liczone: d1 −100%, d3 +10%, d4 −20% (d2 pominięty: poprzedni indeks = 0).
+    const data = [0, -100, 10, 21, -3.2].map((v, i) => pt(isoDate(i), v));
+    const m = computeMetrics(data, 5)!;
+    expect(m.worstDayDate).toBe(isoDate(1));
+    expect(m.bestDayDate).toBe(isoDate(3));
+    expect(m.bestDay).toBeCloseTo(10, 10);
   });
 
   it('totalReturn liczy zwrot MWR za okres chain-linkingiem (nie różnicą p.p.)', () => {

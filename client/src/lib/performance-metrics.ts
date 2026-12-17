@@ -10,7 +10,11 @@ export interface PerformanceMetrics {
   maxDrawdown: number;
   maxDrawdownDuration: number;
   bestDay: number;
+  /** Data (YYYY-MM-DD) dnia z najlepszym zwrotem — punkt, NA KTÓRYM zwrot się zamknął. */
+  bestDayDate: string;
   worstDay: number;
+  /** Data (YYYY-MM-DD) dnia z najgorszym zwrotem. */
+  worstDayDate: string;
   winRate: number;
   calmarRatio: number;
   sortinoRatio: number;
@@ -43,6 +47,9 @@ export function computeMetrics(
   // (sub-okresy przy equity <5% szczytu są zamrażane), więc iloraz indeksu daje
   // sensowny dzienny zwrot także tam, gdzie surowa wartość eksploduje.
   const dailyReturns: number[] = [];
+  // Data punktu zamykającego każdy dzienny zwrot (równoległa do dailyReturns —
+  // pętla pomija dni z niedodatnim indeksem, więc indeksy `data` się rozjeżdżają).
+  const dailyReturnDates: string[] = [];
   // Parowane zwroty (portfel, benchmark) do bety/alfy — para tylko gdy oba
   // indeksy poprzedniego dnia są dodatnie; benchmark bez danych (same zera
   // po nieudanym fetchu) wykluczamy w całości.
@@ -54,6 +61,7 @@ export function computeMetrics(
     if (prevIndex > 0) {
       const portfolioDaily = curIndex / prevIndex - 1;
       dailyReturns.push(portfolioDaily);
+      dailyReturnDates.push(data[i].date);
       if (hasBenchmarkSeries) {
         const prevBench = 1 + data[i - 1].benchmarkTwrPct / 100;
         const curBench = 1 + data[i].benchmarkTwrPct / 100;
@@ -140,9 +148,17 @@ export function computeMetrics(
   // Calmar Ratio (CAGR / Max Drawdown)
   const calmarRatio = maxDrawdown > 0 ? cagr / 100 / maxDrawdown : 0;
 
-  // Best / Worst Day
-  const bestDay = Math.max(...dailyReturns) * 100;
-  const worstDay = Math.min(...dailyReturns) * 100;
+  // Best / Worst Day — przy remisie wygrywa wcześniejszy dzień (pierwsze wystąpienie).
+  let bestIdx = 0;
+  let worstIdx = 0;
+  for (let i = 1; i < dailyReturns.length; i++) {
+    if (dailyReturns[i] > dailyReturns[bestIdx]) bestIdx = i;
+    if (dailyReturns[i] < dailyReturns[worstIdx]) worstIdx = i;
+  }
+  const bestDay = dailyReturns[bestIdx] * 100;
+  const worstDay = dailyReturns[worstIdx] * 100;
+  const bestDayDate = dailyReturnDates[bestIdx];
+  const worstDayDate = dailyReturnDates[worstIdx];
 
   // Win Rate
   const winDays = dailyReturns.filter((r) => r > 0).length;
@@ -162,7 +178,9 @@ export function computeMetrics(
     maxDrawdown: maxDrawdown * 100,
     maxDrawdownDuration,
     bestDay,
+    bestDayDate,
     worstDay,
+    worstDayDate,
     winRate,
     calmarRatio,
     sortinoRatio,
