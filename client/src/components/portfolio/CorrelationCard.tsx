@@ -28,6 +28,7 @@ import {
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
+  heatmapMaxWidthRem,
   normalizedWeights,
   positionCountGenitive,
   sameDirectionShare,
@@ -58,8 +59,12 @@ const SKIP_LABEL: Record<CorrelationSkipReason, string> = {
   'no-fx': 'brak historii kursu waluty',
 };
 
-/** Powyżej tylu instrumentów liczby w komórkach przestają się mieścić — zostaje kolor + podgląd. */
-const MAX_CELLS_WITH_NUMBERS = 12;
+/**
+ * Powyżej tylu instrumentów liczby w komórkach przestają się mieścić — zostaje kolor + podgląd.
+ * Próg celowo wysoko: przełączenie okresu potrafi dodać/odjąć pozycję (inna historia w oknie)
+ * i przy progu tuż nad typowym portfelem piramida „skakała" między dwoma wyglądami.
+ */
+const MAX_CELLS_WITH_NUMBERS = 16;
 /** Do tylu instrumentów komórki są powiększone. */
 const LARGE_CELLS_MAX = 8;
 /** Powyżej tylu instrumentów macierz na telefonie jest nieczytelna — zostają listy. */
@@ -372,10 +377,7 @@ export function CorrelationCard({ positions }: Props) {
   const hoverRho = hover && data ? data.matrix[hover.i][hover.j] : null;
   const unit = data?.frequency === 'weekly' ? 'tygodni' : 'sesji';
   const n = data?.tickers.length ?? 0;
-  // Sufit szerokości macierzy: kolumna nie szersza niż ~6rem (mała macierz) —
-  // inaczej na szerokim monitorze komórki stają się płaskimi paskami.
-  const colRem = n <= LARGE_CELLS_MAX ? 6 : n <= MAX_CELLS_WITH_NUMBERS ? 4.5 : 2.5;
-  const heatmapMax = `${n * colRem + 6}rem`;
+  const heatmapMax = `${heatmapMaxWidthRem(n)}rem`;
 
   return (
     <Card>

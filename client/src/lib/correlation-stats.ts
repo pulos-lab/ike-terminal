@@ -228,3 +228,27 @@ export function explainEquivalentPortfolio({
     ? `Głównie przez ${corrPhrase}, a także ${weightPhrase}.`
     : `Głównie przez ${corrPhrase}.`;
 }
+
+// ─── Geometria macierzy ──────────────────────────────────────────────────────
+
+/** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */
+const HEATMAP_COLUMNS_BUDGET_REM = 64;
+const HEATMAP_COL_MIN_REM = 2.5;
+const HEATMAP_COL_MAX_REM = 6;
+/** Kolumna z nazwami wierszy. */
+const HEATMAP_LABELS_REM = 6;
+
+/**
+ * Sufit szerokości macierzy (rem). Szerokość kolumny = budżet / n, przycięta do
+ * [2,5; 6] rem — PŁYNNIE, bez progów: przy 11–25 pozycjach cała piramida ma
+ * stałą szerokość, więc przełączenie okresu, które doda albo odejmie jedną
+ * pozycję, nie zmienia jej rozmiaru skokowo. Dla małych macierzy kolumna nie
+ * przekracza 6 rem (na szerokim monitorze komórki byłyby płaskimi paskami).
+ */
+export function heatmapMaxWidthRem(n: number): number {
+  const col = Math.min(
+    HEATMAP_COL_MAX_REM,
+    Math.max(HEATMAP_COL_MIN_REM, HEATMAP_COLUMNS_BUDGET_REM / Math.max(1, n)),
+  );
+  return n * col + HEATMAP_LABELS_REM;
+}

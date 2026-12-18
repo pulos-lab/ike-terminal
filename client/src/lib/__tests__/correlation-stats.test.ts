@@ -5,6 +5,7 @@ import {
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
+  heatmapMaxWidthRem,
   normalizedWeights,
   positionCountGenitive,
   sameDirectionShare,
@@ -183,5 +184,20 @@ describe('explainEquivalentPortfolio', () => {
     expect(explainEquivalentPortfolio({ tickers: T6, matrix: m, weights: demoWeights })).toMatch(
       /porusza się przeciwnie do reszty i częściowo to równoważy\.$/,
     );
+  });
+});
+
+describe('heatmapMaxWidthRem', () => {
+  it('stała szerokość dla 11–25 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
+    expect(heatmapMaxWidthRem(12)).toBe(heatmapMaxWidthRem(13));
+    for (let n = 11; n <= 25; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(70, 10);
+  });
+
+  it('mała macierz: kolumna max 6 rem; duża: min 2,5 rem; bez skoków w dół', () => {
+    expect(heatmapMaxWidthRem(6)).toBe(6 * 6 + 6);
+    expect(heatmapMaxWidthRem(40)).toBe(40 * 2.5 + 6);
+    for (let n = 2; n < 60; n++) {
+      expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
+    }
   });
 });
