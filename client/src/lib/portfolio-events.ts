@@ -115,3 +115,13 @@ export function formatEventWhen(date: string, daysUntil: number): string {
   if (Number.isNaN(parsed.getTime())) return date;
   return `${WEEKDAYS[parsed.getUTCDay()]} ${date.slice(8, 10)}.${date.slice(5, 7)}`;
 }
+
+/** Kafelek kalendarza: „22" + „wt." — dzień tygodnia z daty kalendarzowej (UTC). */
+export function eventDateParts(date: string): { day: string; weekday: string } | null {
+  const parsed = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return {
+    day: String(parsed.getUTCDate()),
+    weekday: WEEKDAYS[parsed.getUTCDay()].replace('.', ''),
+  };
+}

@@ -1,28 +1,34 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Clock, Coins, TrendingDown, TrendingUp } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import type { PortfolioHistoryPoint } from 'shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { plColor } from '@/components/ui/pl-badge';
+import { InfoPopover } from '@/components/ui/info-popover';
 import { api } from '@/lib/api-client';
 import { formatCurrency, formatPercent } from '@/lib/formatters';
-import { describeDayChange, formatSessionDay, quoteFreshnessText } from '@/lib/day-change';
+import { describeDayChange, formatSessionDay } from '@/lib/day-change';
 import {
   selectDayContributions,
-  type ContributionMode,
   type DayContribution,
   type StaleContributions,
 } from '@/lib/day-contributions';
-import { describeBenchmarkDay, describeDayInHistory, localIsoDate } from '@/lib/day-fact';
+import { buildWaterfall, type WaterfallStep } from '@/lib/day-waterfall';
+import {
+  compareWithBenchmark,
+  describeDayInHistory,
+  localIsoDate,
+  type BenchmarkComparison,
+  type DayFact,
+} from '@/lib/day-fact';
 import {
   buildPortfolioEvents,
+  eventDateParts,
   EVENTS_WINDOW_DAYS,
   formatEventWhen,
   type PortfolioEvent,
 } from '@/lib/portfolio-events';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { useLocalStorage } from '@/lib/use-local-storage';
 import { usePositionsQuery } from '@/lib/use-positions-query';
 import { cn } from '@/lib/utils';
 
@@ -30,7 +36,29 @@ import { cn } from '@/lib/utils';
 const MAX_EVENTS = 4;
 
 const SECTION_LABEL =
-  'mb-2.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground';
+  'mb-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground';
+
+// ── Kolory ───────────────────────────────────────────────────────────────────
+
+/**
+ * Zysk i strata w tych samych kolorach co reszta aplikacji (pasek metryk,
+ * tabela Portfela). Bursztyn zostaje kolorem PORTFELA (linia wykresu, słupek
+ * porównania z indeksem), nie kierunku: w trybie ciemnym ma odcień --warning,
+ * więc wzrost w bursztynie czytałby się jak alarm.
+ */
+const GAIN = 'var(--gain)';
+const LOSS = 'var(--loss)';
+
+function directionColor(value: number): string {
+  return value >= 0 ? GAIN : LOSS;
+}
+
+/** Kolor w przezroczystości — tła plakietek, kolumny pozycji, pasek percentyla. */
+function wash(base: string, percent: number): string {
+  return `color-mix(in oklch, ${base} ${percent}%, transparent)`;
+}
+
+// ── Panel ────────────────────────────────────────────────────────────────────
 
 interface TodayPanelProps {
   /** Pełna historia portfela (nie przycięta do zakresu wykresu) — tło dla ciekawostki. */
@@ -49,8 +77,6 @@ interface TodayPanelProps {
  */
 export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelProps) {
   const { data } = usePositionsQuery();
-  const [storedMode, setMode] = useLocalStorage<ContributionMode>('dashboard-movers-mode', 'value');
-  const mode: ContributionMode = storedMode === 'pct' ? 'pct' : 'value';
 
   const { data: dividends } = useQuery({
     queryKey: QUERY_KEYS.upcomingDividends,
@@ -66,10 +92,15 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
   });
 
   const baseCurrency = data?.baseCurrency || 'PLN';
+  // Wkład w walucie portfela: kolumny kaskady muszą dochodzić do wyniku
+  // z nagłówka, a tylko kwoty w jednej walucie da się zsumować.
   const contributions = useMemo(
     () =>
-      selectDayContributions(data?.positions ?? [], { mode, useNative: baseCurrency !== 'PLN' }),
-    [data?.positions, mode, baseCurrency],
+      selectDayContributions(data?.positions ?? [], {
+        mode: 'value',
+        useNative: baseCurrency !== 'PLN',
+      }),
+    [data?.positions, baseCurrency],
   );
 
   const now = new Date();
@@ -96,147 +127,81 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
     // sesję (USA przed 15:30) — nawet jeśli w tej chwili żaden rynek nie handluje.
     provisional: Boolean(data.quotes?.marketOpen) || (isToday && contributions.stale !== null),
   });
-  const benchmarkText =
+  const comparison =
     benchmark === 'none'
       ? null
-      : describeBenchmarkDay(benchmarkDay, benchmarkLabel, dayView.pct, sessionDate);
+      : compareWithBenchmark(benchmarkDay, benchmarkLabel, dayView.pct, sessionDate);
   const notes = [dayView.coverageNote, dayView.fxNote].filter(Boolean).join(' · ');
-  const FactIcon = fact?.direction === 'down' ? TrendingDown : TrendingUp;
 
   return (
-    <Card className="gap-4">
+    <Card className="gap-5">
       <CardHeader className="gap-0 pb-0">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <CardTitle className="text-sm font-semibold">
-              {isToday ? 'Dziś w portfelu' : 'Ostatnia sesja w portfelu'}
-            </CardTitle>
-            {data.quotes && (
-              <span className="text-[11px] text-muted-foreground">
-                {quoteFreshnessText(data.quotes, now)}
-              </span>
-            )}
-          </div>
-          <div
-            role="group"
-            aria-label="Sposób rankingu"
-            className="flex shrink-0 rounded-md border border-border p-0.5 text-xs"
-          >
-            {(
-              [
-                ['value', 'Kwota'],
-                ['pct', '%'],
-              ] as const
-            ).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mode === value}
-                onClick={() => setMode(value)}
-                className={cn(
-                  'rounded px-2 py-0.5 font-medium transition-colors',
-                  mode === value
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-        </div>
+        <CardTitle className="text-sm font-semibold">
+          {isToday ? 'Dziś w portfelu' : 'Ostatnia sesja w portfelu'}
+        </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 tabular-nums">
-            <span
-              className={cn(
-                'text-2xl font-bold leading-none tracking-tight',
-                plColor(dayView.amount),
-              )}
-            >
-              {signed(dayView.amount, dayView.currency)}
-            </span>
-            {dayView.pct !== null && (
-              <span className={cn('text-lg font-semibold tracking-tight', plColor(dayView.pct))}>
-                {formatPercent(dayView.pct)}
+      <CardContent className="space-y-5">
+        <div className="grid grid-cols-1 gap-x-10 gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)] md:items-end">
+          <div className="min-w-0">
+            {/* Kwota i plakietka w osobnych elementach flex z odstępem — przy
+                dłuższej kwocie plakietka zawija się pod spód zamiast na nią wchodzić. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span
+                className="text-3xl font-semibold leading-tight tracking-tight tabular-nums"
+                style={{ color: directionColor(dayView.amount) }}
+              >
+                {signed(dayView.amount, dayView.currency)}
               </span>
-            )}
-            {benchmarkText && (
-              <span className="basis-full text-xs text-muted-foreground md:ml-auto md:basis-auto">
-                {benchmarkText}
-              </span>
-            )}
+              {dayView.pct !== null && <PctPill value={dayView.pct} />}
+            </div>
+            {notes && <p className="mt-1 text-[11px] text-muted-foreground">{notes}</p>}
           </div>
-          {notes && <p className="text-[11px] text-muted-foreground">{notes}</p>}
+          {comparison && dayView.pct !== null && (
+            <BenchmarkBars
+              portfolioPct={dayView.pct}
+              comparison={comparison}
+              label={benchmarkLabel}
+            />
+          )}
         </div>
 
-        {fact && (
-          <p className="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm leading-snug">
-            <FactIcon
-              className={cn(
-                'mt-0.5 h-4 w-4 shrink-0',
-                fact.direction === 'down' ? 'text-loss' : 'text-gain',
-              )}
-              aria-hidden
-            />
-            <span>
-              <span className="font-semibold">{fact.headline}</span>
-              {fact.detail && <span className="text-muted-foreground"> · {fact.detail}</span>}
-            </span>
-          </p>
-        )}
+        {fact && <PercentileTrack fact={fact} />}
 
         {/* `grid-cols-1` jest konieczne: bez zdefiniowanej kolumny tor siatki rośnie do
             szerokości najdłuższej treści i rozpycha całą stronę w poziomie. */}
-        <div className="grid grid-cols-1 gap-y-4 border-t border-border pt-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-8">
+        <div className="grid grid-cols-1 gap-y-5 border-t border-border pt-5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-10">
           <div className="min-w-0">
-            <p className={SECTION_LABEL}>
-              {mode === 'value' ? 'Co złożyło się na wynik' : 'Największe ruchy cen'}
-            </p>
+            <p className={SECTION_LABEL}>Co złożyło się na wynik</p>
             {contributions.rows.length === 0 ? (
               <p className="text-sm text-muted-foreground">Żadna pozycja nie zmieniła ceny.</p>
             ) : (
-              <ul className="space-y-2.5">
-                {contributions.rows.map((row) => (
-                  <ContributionRow key={row.isin} row={row} mode={mode} currency={baseCurrency} />
-                ))}
-                {contributions.rest && (
-                  <li className={cn(ROW_GRID, 'text-muted-foreground')}>
-                    <span className="truncate">Reszta</span>
-                    <Bar share={contributions.rest.share} className="bg-muted-foreground/40" />
-                    <span className={VALUE_CELL}>
-                      <span className="font-medium md:text-right">
-                        {signed(contributions.rest.amount, baseCurrency)}
-                      </span>
-                      <span className="text-xs md:text-right md:text-sm">
-                        {contributions.rest.count} poz.
-                      </span>
-                    </span>
-                  </li>
-                )}
-              </ul>
+              <DayWaterfall
+                rows={contributions.rows}
+                rest={contributions.rest}
+                totalPct={dayView.pct}
+                baseCurrency={baseCurrency}
+              />
             )}
             {contributions.stale && (
               <StaleNote stale={contributions.stale} isToday={isToday} currency={baseCurrency} />
             )}
           </div>
 
-          <div className="min-w-0 border-t border-border pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+          <div className="min-w-0 border-t border-border pt-5 md:border-l md:border-t-0 md:pl-10 md:pt-0">
             <p className={SECTION_LABEL}>Najbliższe wydarzenia</p>
             {events.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Bez publikacji wyników i dywidend w najbliższych {EVENTS_WINDOW_DAYS} dniach.
               </p>
             ) : (
-              <ul className="space-y-2.5">
+              <ul className="space-y-3">
                 {events.slice(0, MAX_EVENTS).map((event) => (
                   <EventRow key={event.key} event={event} />
                 ))}
               </ul>
             )}
             {events.length > MAX_EVENTS && (
-              <p className="mt-2.5 text-[11px] text-muted-foreground">
+              <p className="mt-3 text-[11px] text-muted-foreground">
                 i jeszcze {events.length - MAX_EVENTS} w ciągu {EVENTS_WINDOW_DAYS} dni
               </p>
             )}
@@ -252,80 +217,352 @@ function signed(amount: number, currency: string): string {
   return `${amount > 0 ? '+' : ''}${formatCurrency(amount, currency)}`;
 }
 
-/**
- * Stałe szerokości kolumn zamiast pary „kwota + procent" dosuniętej do prawej:
- * tylko tak kwoty stoją jedna pod drugą niezależnie od długości procentu.
- * Na telefonie kwota i procent są w jednej komórce, jedna pod drugą.
- */
-const ROW_GRID =
-  'grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 text-sm md:grid-cols-[5.5rem_minmax(0,1fr)_7rem_4rem]';
-const VALUE_CELL = 'flex flex-col items-end leading-tight tabular-nums md:contents';
-/** Procent, którego źródło nie podało („—”) — bez koloru kierunku. */
-const MISSING = 'text-xs text-muted-foreground md:text-sm';
-
-/** Kolor kierunku o stopień cichszy niż `plColor` — dla miary drugoplanowej. */
-function softPlColor(value: number): string {
-  return value >= 0 ? 'text-gain/80' : 'text-loss/80';
-}
-
-function Bar({ share, className }: { share: number; className: string }) {
+function PctPill({ value }: { value: number }) {
+  const color = directionColor(value);
   return (
-    <span className="block" aria-hidden>
-      <span
-        className={cn('block h-2 min-w-1 rounded-full', className)}
-        style={{ width: `${Math.round(share * 100)}%` }}
-      />
+    <span
+      className="rounded-full px-2.5 py-0.5 text-base font-semibold tabular-nums"
+      style={{ color, backgroundColor: wash(color, 16) }}
+    >
+      {formatPercent(value)}
     </span>
   );
 }
 
-function ContributionRow({
-  row,
-  mode,
-  currency,
+/**
+ * Portfel i indeks z tej samej sesji jako dwa słupki — długość względem
+ * większego z ruchów, znak niosą liczby.
+ */
+function BenchmarkBars({
+  portfolioPct,
+  comparison,
+  label,
 }: {
-  row: DayContribution;
-  mode: ContributionMode;
-  currency: string;
+  portfolioPct: number;
+  comparison: BenchmarkComparison;
+  label: string;
 }) {
-  const direction = mode === 'value' ? row.amount : (row.pct ?? 0);
-  // Obie miary tym samym krojem, rozmiarem i kolorem kierunku — różni je tylko
-  // waga i nasycenie. Szary, mniejszy procent obok zielonej kwoty wyglądał jak
-  // dopisek z innego zestawu liczb.
-  const emphasis = cn('font-semibold', plColor(direction));
-  const quiet = cn('text-xs font-medium md:text-sm', softPlColor(direction));
+  const max = Math.max(Math.abs(portfolioPct), Math.abs(comparison.benchmarkPct));
+  const width = (v: number) => `${max > 0 ? Math.max(2, (Math.abs(v) / max) * 100) : 2}%`;
+  const better = comparison.diffPp !== null && comparison.diffPp >= 0;
   return (
-    <li className={ROW_GRID}>
+    <div className="space-y-2 text-xs tabular-nums">
+      <BarLine
+        name="Portfel"
+        value={formatPercent(portfolioPct)}
+        width={width(portfolioPct)}
+        color="var(--chart-1)"
+        strong
+      />
+      <BarLine
+        name={label}
+        value={formatPercent(comparison.benchmarkPct)}
+        width={width(comparison.benchmarkPct)}
+        color="var(--chart-2)"
+      />
+      {comparison.verdict && (
+        <p
+          className="text-right font-medium"
+          style={{
+            color: comparison.diffPp === null ? undefined : better ? GAIN : LOSS,
+          }}
+        >
+          {comparison.verdict}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function BarLine({
+  name,
+  value,
+  width,
+  color,
+  strong = false,
+}: {
+  name: string;
+  value: string;
+  width: string;
+  color: string;
+  strong?: boolean;
+}) {
+  return (
+    <div>
+      <div className="flex justify-between gap-3">
+        <span className="truncate text-muted-foreground">{name}</span>
+        <span className={strong ? 'font-semibold' : 'text-muted-foreground'}>{value}</span>
+      </div>
+      <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
+        <div className="h-1.5 rounded-full" style={{ width, backgroundColor: color }} />
+      </div>
+    </div>
+  );
+}
+
+/** Ciekawostka z historii + pasek „najgorsza → najlepsza sesja" ze znacznikiem dnia. */
+function PercentileTrack({ fact }: { fact: DayFact }) {
+  const color = fact.direction === 'down' ? LOSS : GAIN;
+  const left = `${Math.min(100, Math.max(0, fact.position * 100))}%`;
+  return (
+    <div>
+      <p className="text-sm leading-snug">
+        <span className="font-semibold">{fact.headline}</span>
+        {fact.detail && <span className="text-muted-foreground"> · {fact.detail}</span>}
+      </p>
+      <div className="relative mt-2.5 h-1.5 rounded-full bg-muted" aria-hidden>
+        <div
+          className="absolute inset-y-0 left-0 rounded-full"
+          style={{ width: left, backgroundColor: wash(color, 30) }}
+        />
+        <div
+          className="absolute -top-1 h-3.5 w-1 -translate-x-1/2 rounded-full"
+          style={{ left, backgroundColor: color }}
+        />
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+        <span>najgorsza sesja</span>
+        <span>najlepsza</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Kaskada „Co złożyło się na wynik" ───────────────────────────────────────
+
+/** Wysokość pola wykresu i zapas na etykiety procentów nad/pod kolumnami (px). */
+const PLOT_HEIGHT = 176;
+const PAD_TOP = 22;
+const PAD_BOTTOM = 20;
+const REST_COLOR = 'color-mix(in oklch, var(--muted-foreground) 45%, transparent)';
+
+/**
+ * Wkład pozycji jako wykres kaskadowy: każda kolumna zaczyna się tam, gdzie
+ * skończyła poprzednia — wzrosty wspinają się, spadki schodzą, ostatnia
+ * kolumna to wynik dnia (ta sama kwota co w nagłówku).
+ *
+ * Wysokość = wkład w walucie portfela, etykieta = ruch ceny w %. Kwota
+ * w walucie papieru stoi pod tickerem (od `md`) i w podpowiedzi kolumny —
+ * na telefonie zostaje tylko podpowiedź, bo w 40 px się nie mieści.
+ */
+function DayWaterfall({
+  rows,
+  rest,
+  totalPct,
+  baseCurrency,
+}: {
+  rows: DayContribution[];
+  rest: { amount: number; count: number } | null;
+  totalPct: number | null;
+  baseCurrency: string;
+}) {
+  const { steps, min, max } = buildWaterfall(rows, rest);
+  const span = max - min || 1;
+  const y = (value: number) =>
+    PAD_TOP + ((max - value) / span) * (PLOT_HEIGHT - PAD_TOP - PAD_BOTTOM);
+  const columns = { gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` };
+
+  return (
+    <>
+      <ul className="sr-only">
+        {steps.map((step) => (
+          <li key={step.key}>{describeStep(step, totalPct, baseCurrency)}</li>
+        ))}
+      </ul>
+      <div className="relative" style={{ height: PLOT_HEIGHT }} aria-hidden>
+        <div className="absolute inset-x-0 border-t border-border" style={{ top: y(0) }} />
+        <div className="absolute inset-0 grid" style={columns}>
+          {steps.map((step, index) => (
+            <WaterfallColumn
+              key={step.key}
+              step={step}
+              y={y}
+              totalPct={totalPct}
+              baseCurrency={baseCurrency}
+              connectNext={index < steps.length - 1}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="mt-1.5 grid gap-x-1" style={columns} aria-hidden>
+        {steps.map((step) => (
+          <StepLabel key={step.key} step={step} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function stepColor(step: WaterfallStep): string {
+  if (step.kind === 'rest') return REST_COLOR;
+  const amount = step.end - step.start;
+  // Wynik pełnym kolorem, pozycje o stopień lżejsze — suma ma się wyróżniać.
+  return step.kind === 'total' ? directionColor(amount) : wash(directionColor(amount), 72);
+}
+
+function WaterfallColumn({
+  step,
+  y,
+  totalPct,
+  baseCurrency,
+  connectNext,
+}: {
+  step: WaterfallStep;
+  y: (value: number) => number;
+  totalPct: number | null;
+  baseCurrency: string;
+  connectNext: boolean;
+}) {
+  const top = y(Math.max(step.start, step.end));
+  const bottom = y(Math.min(step.start, step.end));
+  const up = step.end >= step.start;
+  const pct = step.kind === 'position' ? step.row.pct : step.kind === 'total' ? totalPct : null;
+  // Etykieta procentu nad kolumną idącą w górę, pod schodzącą w dół. Kolor
+  // z wkładu (kwoty), nie z procentu: dla shorta wzrost ceny jest stratą.
+  const label =
+    step.kind === 'rest' ? `${step.count} poz.` : pct === null ? '—' : formatPercent(pct);
+  const labelColor =
+    step.kind === 'rest' || pct === null ? undefined : directionColor(step.end - step.start);
+
+  return (
+    <div className="relative">
+      {connectNext && (
+        // Kreska do następnej kolumny na poziomie sumy narastającej.
+        <span
+          className="absolute border-t border-dashed border-muted-foreground/40"
+          style={{ top: y(step.end), left: '78%', width: '44%' }}
+        />
+      )}
+      <InfoPopover
+        label={describeStep(step, totalPct, baseCurrency)}
+        triggerClassName="absolute inset-0 block cursor-pointer"
+        trigger={
+          <>
+            <span
+              className="absolute inset-x-[22%] rounded-[3px] transition-opacity hover:opacity-80"
+              style={{
+                top,
+                height: Math.max(2, bottom - top),
+                backgroundColor: stepColor(step),
+              }}
+            />
+            <span
+              className={cn(
+                'absolute inset-x-0 text-center text-[11px] font-semibold leading-none tabular-nums',
+                labelColor === undefined && 'font-medium text-muted-foreground',
+              )}
+              style={{ top: up ? top - 15 : bottom + 4, color: labelColor }}
+            >
+              {label}
+            </span>
+          </>
+        }
+      >
+        <StepDetails step={step} totalPct={totalPct} baseCurrency={baseCurrency} />
+      </InfoPopover>
+    </div>
+  );
+}
+
+/** `VWCE.DE` → `VWCE` — na telefonie kolumna ma ok. 40 px. */
+function shortTicker(ticker: string): string {
+  const dot = ticker.indexOf('.');
+  return dot > 0 ? ticker.slice(0, dot) : ticker;
+}
+
+/** Kwota w walucie papieru pod tickerem: bez groszy od 10 w górę, żeby się zmieściła. */
+function compactSigned(amount: number, currency: string): string {
+  const whole = Math.abs(amount) >= 10;
+  const text = new Intl.NumberFormat('pl-PL', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(amount);
+  return `${amount > 0 ? '+' : ''}${text}`;
+}
+
+function StepLabel({ step }: { step: WaterfallStep }) {
+  if (step.kind !== 'position') {
+    return (
+      <span
+        className={cn(
+          'truncate text-center text-[11px]',
+          step.kind === 'total' ? 'font-semibold' : 'text-muted-foreground',
+        )}
+      >
+        {step.kind === 'total' ? 'Wynik' : 'Reszta'}
+      </span>
+    );
+  }
+  const { row } = step;
+  const name = (
+    <>
+      <span className="md:hidden">{shortTicker(row.ticker)}</span>
+      <span className="hidden md:inline">{row.ticker}</span>
+    </>
+  );
+  return (
+    <span className="flex min-w-0 flex-col items-center leading-tight">
       {row.linkable ? (
         <Link
           to={`/app/instrument/${encodeURIComponent(row.isin)}`}
           title={row.name}
-          className="truncate font-semibold hover:underline"
+          className="max-w-full truncate text-[11px] font-semibold hover:underline"
         >
-          {row.ticker}
+          {name}
         </Link>
       ) : (
-        <span title={row.name} className="truncate font-semibold">
-          {row.ticker}
+        <span title={row.name} className="max-w-full truncate text-[11px] font-semibold">
+          {name}
         </span>
       )}
-      <Bar share={row.share} className={direction >= 0 ? 'bg-gain' : 'bg-loss'} />
-      {/* Kolejność kolumn jest stała (kwota, procent) — przełącznik zmienia ranking
-          i to, która miara jest wyróżniona, a nie miejsce liczb na ekranie. */}
-      <span className={VALUE_CELL}>
-        <span className={cn('md:text-right', mode === 'value' ? emphasis : quiet)}>
-          {signed(row.amount, currency)}
-        </span>
-        <span
-          className={cn(
-            'md:text-right',
-            row.pct === null ? MISSING : mode === 'pct' ? emphasis : quiet,
-          )}
-        >
-          {formatPercent(row.pct)}
-        </span>
+      <span className="hidden max-w-full truncate text-[10px] text-muted-foreground tabular-nums md:block">
+        {compactSigned(row.nativeAmount, row.currency)}
       </span>
-    </li>
+    </span>
+  );
+}
+
+/** Jedno zdanie o kolumnie — dla czytnika ekranu i jako etykieta przycisku. */
+function describeStep(step: WaterfallStep, totalPct: number | null, baseCurrency: string): string {
+  if (step.kind === 'total') {
+    return `Wynik dnia ${signed(step.end, baseCurrency)}${totalPct === null ? '' : ` (${formatPercent(totalPct)})`}`;
+  }
+  if (step.kind === 'rest') {
+    return `Reszta, ${step.count} poz.: ${signed(step.amount, baseCurrency)}`;
+  }
+  const { row } = step;
+  const inBase = row.currency === baseCurrency ? '' : ` (${signed(row.amount, baseCurrency)})`;
+  return `${row.ticker}: cena ${formatPercent(row.pct)}, ${signed(row.nativeAmount, row.currency)}${inBase}`;
+}
+
+function StepDetails({
+  step,
+  totalPct,
+  baseCurrency,
+}: {
+  step: WaterfallStep;
+  totalPct: number | null;
+  baseCurrency: string;
+}) {
+  if (step.kind !== 'position') {
+    return <p className="tabular-nums">{describeStep(step, totalPct, baseCurrency)}</p>;
+  }
+  const { row } = step;
+  return (
+    <div className="space-y-0.5 tabular-nums">
+      <p className="font-semibold">
+        {row.ticker} <span className="font-normal opacity-70">· {row.name}</span>
+      </p>
+      <p>Cena: {formatPercent(row.pct)}</p>
+      <p>
+        Zmiana: {signed(row.nativeAmount, row.currency)}
+        {row.currency !== baseCurrency && (
+          <span className="opacity-70"> · {signed(row.amount, baseCurrency)}</span>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -343,7 +580,7 @@ const MAX_STALE_TICKERS = 4;
 /**
  * Pozycje, których rynek tego dnia jeszcze nie handlował. Ich ostatni ruch jest
  * z wcześniejszej sesji i do wyniku w nagłówku NIE wchodzi — dlatego stoi pod
- * listą, szary, bez słupka i poza kolumną kwot, które się sumują.
+ * kaskadą, szary, poza kolumnami, które sumują się do wyniku.
  */
 function StaleNote({
   stale,
@@ -357,7 +594,7 @@ function StaleNote({
   const named = stale.tickers.slice(0, MAX_STALE_TICKERS).join(', ');
   const more = stale.count - Math.min(stale.count, MAX_STALE_TICKERS);
   return (
-    <p className="mt-3 flex items-start gap-2 text-xs leading-snug text-muted-foreground">
+    <p className="mt-3.5 flex items-start gap-2 text-xs leading-snug text-muted-foreground">
       <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
       <span>
         <span className="font-medium text-foreground/80">
@@ -374,29 +611,42 @@ function StaleNote({
   );
 }
 
+const EVENT_KIND_LABEL: Record<PortfolioEvent['kind'], string> = {
+  earnings: 'Wyniki',
+  'ex-dividend': 'Dywidenda',
+  'dividend-payment': 'Dywidenda',
+};
+
 function EventRow({ event }: { event: PortfolioEvent }) {
-  const Icon = event.kind === 'earnings' ? CalendarClock : Coins;
-  const when = formatEventWhen(event.date, event.daysUntil);
+  const parts = eventDateParts(event.date);
+  // Dziś i jutro — słowem i kolorem ostrzeżenia, jak ikona wyników w tabeli Portfela.
+  const soon = event.daysUntil <= 1;
   return (
-    <li className="flex items-start gap-2.5 text-sm">
-      <Icon
-        className={cn(
-          'mt-0.5 h-3.5 w-3.5 shrink-0',
-          // Dziś i jutro — jak ikona wyników w tabeli Portfela.
-          event.daysUntil <= 1 ? 'text-warning' : 'text-muted-foreground',
-        )}
-        aria-hidden
-      />
+    <li className="flex items-center gap-3 text-sm">
+      <span
+        className="flex w-10 shrink-0 flex-col items-center rounded-md bg-muted py-1 leading-none"
+        title={EVENT_KIND_LABEL[event.kind]}
+      >
+        <span className="text-base font-semibold tabular-nums">{parts?.day ?? '—'}</span>
+        <span
+          className={cn(
+            'mt-1 text-[10px] font-medium uppercase',
+            soon ? 'text-warning' : 'text-muted-foreground',
+          )}
+        >
+          {soon ? formatEventWhen(event.date, event.daysUntil) : (parts?.weekday ?? '')}
+        </span>
+      </span>
       <div className="min-w-0 leading-tight">
         {/* Bez przycinania: okres raportu („III kwartał 2026") nie mieścił się w wąskiej
             kolumnie i znikał za wielokropkiem. */}
         <p className="break-words">
-          <span className="font-semibold">{event.ticker}</span> · {event.title}
+          <span className="font-semibold">{event.ticker}</span>{' '}
+          <span className="text-muted-foreground">· {event.title}</span>
         </p>
-        <p className="text-xs text-muted-foreground">
-          {when}
-          {event.detail ? ` · ${event.detail}` : ''}
-        </p>
+        {event.detail && (
+          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{event.detail}</p>
+        )}
       </div>
     </li>
   );

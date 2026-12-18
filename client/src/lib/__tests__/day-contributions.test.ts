@@ -9,12 +9,14 @@ const pos = (
     shares: number;
     category: 'stock' | 'option';
     native: number | null;
+    currency: string;
     stale: string;
   }> = {},
 ) => ({
   isin: `ISIN_${ticker}`,
   ticker,
   paperName: `${ticker} S.A.`,
+  currency: over.currency ?? 'PLN',
   shares: over.shares ?? 10,
   category: over.category ?? ('stock' as const),
   dailyChangePct: pct,
@@ -157,5 +159,21 @@ describe('selectDayContributions — pozycje bez sesji tego dnia', () => {
 
   it('bez takich pozycji pole jest puste', () => {
     expect(selectDayContributions([pos('PKN', 300, 1.5)]).stale).toBeNull();
+  });
+});
+
+describe('selectDayContributions — waluta papieru', () => {
+  it('wiersz niesie kwotę w walucie notowania obok kwoty w walucie portfela', () => {
+    const r = selectDayContributions([
+      pos('NVDA', 2772.45, 11.54, { native: 769.4, currency: 'USD' }),
+      pos('PKN', 120, 1.2),
+    ]);
+    expect(r.rows[0]).toMatchObject({
+      ticker: 'NVDA',
+      amount: 2772.45,
+      nativeAmount: 769.4,
+      currency: 'USD',
+    });
+    expect(r.rows[1]).toMatchObject({ ticker: 'PKN', nativeAmount: 120, currency: 'PLN' });
   });
 });

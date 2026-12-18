@@ -8,6 +8,10 @@ export interface DayContribution {
   name: string;
   /** Kwota zmiany w walucie bazowej portfela — te kwoty sumują się do wyniku dnia. */
   amount: number;
+  /** Ta sama zmiana w walucie notowania papieru (USD dla NVDA) — do wyświetlenia przy pozycji. */
+  nativeAmount: number;
+  /** Waluta notowania papieru (waluta `nativeAmount`). */
+  currency: string;
   /** Dzienna zmiana ceny w %; null, gdy źródło jej nie podało. */
   pct: number | null;
   /** Długość słupka 0..1 względem największego ruchu na liście. */
@@ -50,6 +54,7 @@ type ContributionSource = Pick<
   | 'isin'
   | 'ticker'
   | 'paperName'
+  | 'currency'
   | 'shares'
   | 'category'
   | 'dailyChangePct'
@@ -102,6 +107,8 @@ export function selectDayContributions(
       ticker: p.ticker,
       name: p.paperName,
       amount: useNative ? p.dailyChangeValue : p.dailyChangeValuePln,
+      nativeAmount: p.dailyChangeValue,
+      currency: p.currency,
       pct: p.dailyChangePct,
       linkable: p.category !== 'option',
       rankable: p.dailyChangePct != null && p.category !== 'option' && p.shares > 0,

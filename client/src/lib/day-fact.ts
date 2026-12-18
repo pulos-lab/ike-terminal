@@ -14,6 +14,13 @@ export interface DayFact {
   direction: 'up' | 'down';
   headline: string;
   detail: string | null;
+  /**
+   * Miejsce dnia na osi „najgorsza → najlepsza sesja": odsetek sesji z historii
+   * słabszych od dzisiejszej, 0..1. Do paska percentyla w panelu.
+   */
+  position: number;
+  /** Liczba sesji, na tle których liczony jest fakt. */
+  sessions: number;
 }
 
 type HistoryPoint = Pick<PortfolioHistoryPoint, 'date' | 'twrPct'>;
@@ -93,8 +100,13 @@ export function describeDayInHistory(
   const rank = n - beaten + 1; // 1 = rekord; remis z dawną sesją nie daje awansu
   const adjective = up ? 'najlepszy' : 'najsłabszy';
   const percentile = `${up ? 'lepszy' : 'gorszy'} niż ${shareText(beaten / n)}`;
-  const finish = (fact: DayFact): DayFact =>
-    provisional ? { ...fact, headline: `Na razie ${lowerFirst(fact.headline)}` } : fact;
+  const position = sessions.filter((s) => s.pct < todayPct).length / n;
+  const finish = (fact: Omit<DayFact, 'position' | 'sessions'>): DayFact => ({
+    ...fact,
+    headline: provisional ? `Na razie ${lowerFirst(fact.headline)}` : fact.headline,
+    position,
+    sessions: n,
+  });
 
   if (rank <= notableRankLimit(n)) {
     return finish({
@@ -156,13 +168,42 @@ export function describeBenchmarkDay(
   portfolioPct: number | null | undefined,
   sessionDate: string,
 ): string | null {
+  const cmp = compareWithBenchmark(benchmark, label, portfolioPct, sessionDate);
+  if (!cmp) return null;
+  const base = `${label} ${formatPercent(cmp.benchmarkPct)}`;
+  return cmp.verdict ? `${base} · ${cmp.verdict}` : base;
+}
+
+export interface BenchmarkComparison {
+  benchmarkPct: number;
+  /** Portfel minus indeks w punktach procentowych; null bez wyniku portfela. */
+  diffPp: number | null;
+  /** „lepiej o 0.51 pp" / „gorzej o …" / „tak samo"; null bez wyniku portfela. */
+  verdict: string | null;
+}
+
+/**
+ * Wynik indeksu z tej samej sesji co portfel — liczby do zestawienia obok
+ * siebie. Ta sama reguła dnia co w `describeBenchmarkDay`.
+ */
+export function compareWithBenchmark(
+  benchmark: BenchmarkDayChange | null | undefined,
+  label: string,
+  portfolioPct: number | null | undefined,
+  sessionDate: string,
+): BenchmarkComparison | null {
   if (!benchmark || benchmark.changePct == null || !benchmark.asOf || !label) return null;
   const asOf = new Date(benchmark.asOf);
   if (Number.isNaN(asOf.getTime()) || localIsoDate(asOf) !== sessionDate) return null;
 
-  const base = `${label} ${formatPercent(benchmark.changePct)}`;
-  if (portfolioPct == null || !Number.isFinite(portfolioPct)) return base;
-  const diff = portfolioPct - benchmark.changePct;
-  if (Math.abs(diff) < 0.005) return `${base} · tak samo`;
-  return `${base} · ${diff > 0 ? 'lepiej' : 'gorzej'} o ${Math.abs(diff).toFixed(2)} pp`;
+  const benchmarkPct = benchmark.changePct;
+  if (portfolioPct == null || !Number.isFinite(portfolioPct)) {
+    return { benchmarkPct, diffPp: null, verdict: null };
+  }
+  const diffPp = portfolioPct - benchmarkPct;
+  const verdict =
+    Math.abs(diffPp) < 0.005
+      ? 'tak samo'
+      : `${diffPp > 0 ? 'lepiej' : 'gorzej'} o ${Math.abs(diffPp).toFixed(2)} pp`;
+  return { benchmarkPct, diffPp, verdict };
 }
