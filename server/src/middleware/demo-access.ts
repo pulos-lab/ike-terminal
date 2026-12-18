@@ -21,10 +21,14 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /**
  * Read-only endpointy, które z przyczyn historycznych używają POST (body z
  * parametrami zapytania). Dashboard woła POST /history, a Portfel POST
- * /risk-return automatycznie przy wejściu — bez tych wyjątków demo nie
- * wyrenderuje wykresów.
+ * /risk-return i /correlation automatycznie przy wejściu — bez tych wyjątków
+ * demo nie wyrenderuje wykresów (karta pokazałaby błąd zamiast danych).
  */
-const READ_POST_WHITELIST = new Set(['/api/portfolio/history', '/api/portfolio/risk-return']);
+const READ_POST_WHITELIST = new Set([
+  '/api/portfolio/history',
+  '/api/portfolio/risk-return',
+  '/api/portfolio/correlation',
+]);
 
 function isReadRequest(req: Request): boolean {
   if (READ_METHODS.has(req.method)) return true;

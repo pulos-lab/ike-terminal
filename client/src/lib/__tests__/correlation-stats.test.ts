@@ -1,0 +1,187 @@
+import { describe, it, expect } from 'vitest';
+import {
+  bestDiversifiers,
+  correlationCellBackground,
+  effectiveBets,
+  equivalentPortfolioSize,
+  explainEquivalentPortfolio,
+  normalizedWeights,
+  positionCountGenitive,
+  sameDirectionShare,
+  strongPairs,
+} from '../correlation-stats';
+
+const ident = (n: number, rho: number | null) =>
+  Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : rho)));
+
+describe('normalizedWeights', () => {
+  it('normalizuje do 1 w obrębie tickerów; brak udziałów → równe', () => {
+    const w = new Map([
+      ['A', 30],
+      ['B', 10],
+      ['X', 60],
+    ]);
+    expect(normalizedWeights(['A', 'B'], w)).toEqual([0.75, 0.25]);
+    expect(normalizedWeights(['C', 'D'], w)).toEqual([0.5, 0.5]);
+  });
+});
+
+describe('effectiveBets', () => {
+  it('wszystkie ρ=1 → 1; ρ=0 przy równych udziałach → N', () => {
+    expect(effectiveBets(ident(4, 1), [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(1, 10);
+    expect(effectiveBets(ident(4, 0), [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(4, 10);
+  });
+
+  it('ρ=0 przy nierównych udziałach → odwrotność HHI', () => {
+    const w = [0.5, 0.3, 0.2];
+    expect(effectiveBets(ident(3, 0), w)).toBeCloseTo(1 / (0.25 + 0.09 + 0.04), 10);
+  });
+
+  it('null liczy się jak 0', () => {
+    expect(effectiveBets(ident(2, null), [0.5, 0.5])).toBeCloseTo(2, 10);
+  });
+
+  it('dwie pary bliźniaków → ~2 niezależne zakłady', () => {
+    const m = [
+      [1, 1, 0, 0],
+      [1, 1, 0, 0],
+      [0, 0, 1, 1],
+      [0, 0, 1, 1],
+    ];
+    expect(effectiveBets(m, [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(2, 10);
+  });
+});
+
+describe('strongPairs / bestDiversifiers', () => {
+  const tickers = ['PKO', 'PEO', 'GOLD', 'CDR'];
+  const m = [
+    [1, 0.86, -0.1, 0.4],
+    [0.86, 1, -0.05, 0.72],
+    [-0.1, -0.05, 1, 0.0],
+    [0.4, 0.72, 0.0, 1],
+  ];
+
+  it('pary ≥0,7 malejąco', () => {
+    expect(strongPairs(tickers, m)).toEqual([
+      { a: 'PKO', b: 'PEO', rho: 0.86 },
+      { a: 'PEO', b: 'CDR', rho: 0.72 },
+    ]);
+  });
+
+  it('dywersyfikator = najniższa średnia korelacja z resztą', () => {
+    const d = bestDiversifiers(tickers, m, [0.25, 0.25, 0.25, 0.25]);
+    expect(d[0].ticker).toBe('GOLD');
+    expect(d[0].avgRho).toBeCloseTo((-0.1 - 0.05 + 0) / 3, 10);
+    expect(bestDiversifiers(['A', 'B'], ident(2, 0.5), [0.5, 0.5])).toEqual([]);
+  });
+});
+
+describe('correlationCellBackground', () => {
+  it('biegun dodatni ciepły, ujemny chłodny, null bez tła', () => {
+    expect(correlationCellBackground(0.9)).toContain('var(--loss)');
+    expect(correlationCellBackground(-0.9)).toContain('var(--info)');
+    expect(correlationCellBackground(null)).toBeUndefined();
+    expect(correlationCellBackground(1)).toContain('80%');
+  });
+});
+
+describe('opis słowny', () => {
+  it('wynik zaokrąglony do całych pozycji, minimum 1', () => {
+    expect(equivalentPortfolioSize(2.2)).toBe(2);
+    expect(equivalentPortfolioSize(2.5)).toBe(3);
+    expect(equivalentPortfolioSize(0.8)).toBe(1);
+  });
+
+  it('odmiana po „portfel"', () => {
+    expect(positionCountGenitive(1)).toBe('jednej');
+    expect(positionCountGenitive(2)).toBe('2');
+    expect(positionCountGenitive(6)).toBe('6');
+  });
+
+  it('odsetek ruchów w tę samą stronę (Sheppard)', () => {
+    expect(sameDirectionShare(0)).toBeCloseTo(0.5, 10);
+    expect(sameDirectionShare(1)).toBeCloseTo(1, 10);
+    expect(sameDirectionShare(-1)).toBeCloseTo(0, 10);
+    expect(Math.round(sameDirectionShare(0.5) * 100)).toBe(67);
+    expect(Math.round(sameDirectionShare(0.9) * 100)).toBe(86);
+  });
+});
+
+describe('explainEquivalentPortfolio', () => {
+  const T6 = ['VWCE.DE', 'PKO.WA', 'CDR.WA', 'AAPL', 'PZU.WA', 'MSFT'];
+  const eq6 = Array(6).fill(1 / 6);
+  const demoWeights = [0.366, 0.206, 0.12, 0.111, 0.106, 0.091];
+
+  it('portfel liczy się jak pełny → brak wyjaśnienia', () => {
+    expect(
+      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0), weights: eq6 }),
+    ).toBeNull();
+  });
+
+  // Demo: udziały odbierają 6 → 4,5, a słabe (0,24) korelacje 4,5 → 2,2 — korelacje są
+  // przyczyną GŁÓWNĄ. PKO.WA (21%) nie przekracza 1,5× równego udziału (25%), więc nie jest wymienione.
+  it('demo: słabe korelacje wszędzie jako przyczyna główna, udział VWCE jako współprzyczyna', () => {
+    expect(
+      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0.24), weights: demoWeights }),
+    ).toBe(
+      'Głównie przez to, że korelacje — choć słabe — dotyczą prawie wszystkich par, a także duży udział VWCE.DE (37%).',
+    );
+  });
+
+  it('udziały główne, słabe korelacje wszędzie jako współprzyczyna', () => {
+    // udziały 6 → 3,3 (strata 2,7), korelacje 0,2 → 2,3 (strata 1,1)
+    expect(
+      explainEquivalentPortfolio({
+        tickers: T6,
+        matrix: ident(6, 0.2),
+        weights: [0.5, 0.1, 0.1, 0.1, 0.1, 0.1],
+      }),
+    ).toBe(
+      'Głównie przez duży udział VWCE.DE (50%) — korelacje są słabe, ale dotyczą prawie wszystkich par.',
+    );
+  });
+
+  it('same udziały (korelacje zerowe)', () => {
+    expect(
+      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0), weights: demoWeights }),
+    ).toBe('Głównie przez duży udział VWCE.DE (37%).');
+  });
+
+  it('równe udziały, jedna silna para jako przyczyna główna', () => {
+    const m = ident(4, 0);
+    m[0][1] = m[1][0] = 0.9;
+    expect(
+      explainEquivalentPortfolio({
+        tickers: ['PKO', 'PEO', 'CDR', 'GOLD'],
+        matrix: m,
+        weights: Array(4).fill(0.25),
+      }),
+    ).toBe('Głównie przez silne powiązanie PKO i PEO (0,90).');
+  });
+
+  it('równe udziały, słabe korelacje wszędzie', () => {
+    expect(explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0.3), weights: eq6 })).toBe(
+      'Głównie przez to, że korelacje — choć słabe — dotyczą prawie wszystkich par.',
+    );
+  });
+
+  it('kilka silnych par + nierówne udziały jako współprzyczyna', () => {
+    const m = ident(4, 0.75);
+    expect(
+      explainEquivalentPortfolio({
+        tickers: ['A', 'B', 'C', 'D'],
+        matrix: m,
+        weights: [0.55, 0.15, 0.15, 0.15],
+      }),
+    ).toBe(
+      'Głównie przez silne powiązania między pozycjami (najmocniej A i B: 0,75), a także duży udział A (55%).',
+    );
+  });
+
+  it('ujemne korelacje częściowo równoważą udziały', () => {
+    const m = ident(6, -0.05); // wynik 5,4: udziały 6 → 4,5, korelacje podnoszą z powrotem
+    expect(explainEquivalentPortfolio({ tickers: T6, matrix: m, weights: demoWeights })).toMatch(
+      /porusza się przeciwnie do reszty i częściowo to równoważy\.$/,
+    );
+  });
+});

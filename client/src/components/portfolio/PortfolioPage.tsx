@@ -41,6 +41,7 @@ import { usePositionsQuery } from '@/lib/use-positions-query';
 import { staleDayChangeTitle } from '@/lib/day-change';
 import { PortfolioDiversification } from './PortfolioDiversification';
 import { RiskReturnScatter } from './RiskReturnScatter';
+import { CorrelationCard } from './CorrelationCard';
 import { PortfolioOptionsCard } from './PortfolioOptionsCard';
 import { PortfolioPositionCardMobile } from './PortfolioPositionCardMobile';
 import { EarningsBadge } from './EarningsBadge';
@@ -774,6 +775,8 @@ export function PortfolioPage() {
       )}
 
       {regularPositions.length > 1 && <RiskReturnScatter positions={regularPositions} />}
+
+      {regularPositions.length > 1 && <CorrelationCard positions={regularPositions} />}
 
       <InstrumentSheet
         position={sheetPos}
