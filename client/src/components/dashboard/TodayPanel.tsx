@@ -212,6 +212,17 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
   );
 }
 
+/**
+ * Procent dnia: ruch mniejszy niż połowa setnej to „+<0.01%", nie „+0.00%"
+ * — zero w zielonej plakietce przy dodatniej kwocie wyglądało jak błąd.
+ */
+function formatDayPct(value: number | null | undefined): string {
+  if (value != null && value !== 0 && Math.abs(value) < 0.005) {
+    return `${value > 0 ? '+' : '-'}<0.01%`;
+  }
+  return formatPercent(value);
+}
+
 /** Kwota ze znakiem; minus dostawia formatter, plus trzeba dopisać. */
 function signed(amount: number, currency: string): string {
   return `${amount > 0 ? '+' : ''}${formatCurrency(amount, currency)}`;
@@ -224,7 +235,7 @@ function PctPill({ value }: { value: number }) {
       className="rounded-full px-2.5 py-0.5 text-base font-semibold tabular-nums"
       style={{ color, backgroundColor: wash(color, 16) }}
     >
-      {formatPercent(value)}
+      {formatDayPct(value)}
     </span>
   );
 }
@@ -249,7 +260,7 @@ function BenchmarkBars({
     <div className="space-y-2 text-xs tabular-nums">
       <BarLine
         name="Portfel"
-        value={formatPercent(portfolioPct)}
+        value={formatDayPct(portfolioPct)}
         width={width(portfolioPct)}
         color="var(--chart-1)"
         strong
@@ -335,6 +346,12 @@ const PLOT_HEIGHT = 176;
 const PAD_TOP = 22;
 const PAD_BOTTOM = 20;
 const REST_COLOR = 'color-mix(in oklch, var(--muted-foreground) 45%, transparent)';
+/**
+ * Szerokość miejsca na jedną kolumnę (px). Stała, a nie ułamek szerokości
+ * panelu — przy dwóch kolumnach rozciągnięcie na całą szerokość dawało
+ * kolumny po ~300 px. Wykres stoi od lewej i kończy się na ostatniej kolumnie.
+ */
+const COLUMN_SLOT = 76;
 
 /**
  * Wkład pozycji jako wykres kaskadowy: każda kolumna zaczyna się tam, gdzie
@@ -357,13 +374,18 @@ function DayWaterfall({
   baseCurrency: string;
 }) {
   const { steps, min, max } = buildWaterfall(rows, rest);
+  // Cały wynik z jednej pozycji: kaskada byłaby kolumną i jej kopią — linijka mówi to samo.
+  const [first] = steps;
+  if (steps.length === 2 && first.kind === 'position') {
+    return <SinglePosition row={first.row} baseCurrency={baseCurrency} />;
+  }
   const span = max - min || 1;
   const y = (value: number) =>
     PAD_TOP + ((max - value) / span) * (PLOT_HEIGHT - PAD_TOP - PAD_BOTTOM);
   const columns = { gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` };
 
   return (
-    <>
+    <div style={{ maxWidth: steps.length * COLUMN_SLOT }}>
       <ul className="sr-only">
         {steps.map((step) => (
           <li key={step.key}>{describeStep(step, totalPct, baseCurrency)}</li>
@@ -389,7 +411,38 @@ function DayWaterfall({
           <StepLabel key={step.key} step={step} />
         ))}
       </div>
-    </>
+    </div>
+  );
+}
+
+/** Wynik dnia z jednej pozycji (np. rano, gdy sesję ma tylko GPW). */
+function SinglePosition({ row, baseCurrency }: { row: DayContribution; baseCurrency: string }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">Cały wynik z jednej pozycji</p>
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm tabular-nums">
+        {row.linkable ? (
+          <Link
+            to={`/app/instrument/${encodeURIComponent(row.isin)}`}
+            title={row.name}
+            className="font-semibold hover:underline"
+          >
+            {row.ticker}
+          </Link>
+        ) : (
+          <span title={row.name} className="font-semibold">
+            {row.ticker}
+          </span>
+        )}
+        <span className="font-semibold" style={{ color: directionColor(row.amount) }}>
+          {formatDayPct(row.pct)}
+        </span>
+        <span className="text-muted-foreground">
+          {signed(row.nativeAmount, row.currency)}
+          {row.currency !== baseCurrency && ` · ${signed(row.amount, baseCurrency)}`}
+        </span>
+      </p>
+    </div>
   );
 }
 
@@ -420,7 +473,7 @@ function WaterfallColumn({
   // Etykieta procentu nad kolumną idącą w górę, pod schodzącą w dół. Kolor
   // z wkładu (kwoty), nie z procentu: dla shorta wzrost ceny jest stratą.
   const label =
-    step.kind === 'rest' ? `${step.count} poz.` : pct === null ? '—' : formatPercent(pct);
+    step.kind === 'rest' ? `${step.count} poz.` : pct === null ? '—' : formatDayPct(pct);
   const labelColor =
     step.kind === 'rest' || pct === null ? undefined : directionColor(step.end - step.start);
 
@@ -527,7 +580,7 @@ function StepLabel({ step }: { step: WaterfallStep }) {
 /** Jedno zdanie o kolumnie — dla czytnika ekranu i jako etykieta przycisku. */
 function describeStep(step: WaterfallStep, totalPct: number | null, baseCurrency: string): string {
   if (step.kind === 'total') {
-    return `Wynik dnia ${signed(step.end, baseCurrency)}${totalPct === null ? '' : ` (${formatPercent(totalPct)})`}`;
+    return `Wynik dnia ${signed(step.end, baseCurrency)}${totalPct === null ? '' : ` (${formatDayPct(totalPct)})`}`;
   }
   if (step.kind === 'rest') {
     return `Reszta, ${step.count} poz.: ${signed(step.amount, baseCurrency)}`;
