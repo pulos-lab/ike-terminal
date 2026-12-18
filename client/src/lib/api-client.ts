@@ -93,11 +93,17 @@ function isDemoActive(): boolean {
   return activePortfolioId === DEMO_PORTFOLIO_ID;
 }
 
+/** Read-only POST-y (parametry w body) — lustro READ_POST_WHITELIST w `server/src/middleware/demo-access.ts`. */
+const DEMO_READ_POSTS = new Set([
+  '/portfolio/history',
+  '/portfolio/risk-return',
+  '/portfolio/correlation',
+]);
+
 function demoBlockMutation(method?: string, url?: string): void {
   const m = (method ?? 'GET').toUpperCase();
   if (!isDemoActive() || m === 'GET' || m === 'HEAD') return;
-  // Read-only POST-y (parametry w body) — lustro READ_POST_WHITELIST na serwerze
-  if (m === 'POST' && (url === '/portfolio/history' || url === '/portfolio/risk-return')) return;
+  if (m === 'POST' && url !== undefined && DEMO_READ_POSTS.has(url)) return;
   toast('Przeglądasz wersję demo', {
     description: 'Załóż darmowe konto, aby dodawać własne dane i importować transakcje.',
     action: {
@@ -238,6 +244,11 @@ export const api = {
     request<import('shared').RiskReturnResponse>('/portfolio/risk-return', {
       method: 'POST',
       body: JSON.stringify({ tickers }),
+    }),
+  postCorrelation: (body: import('shared').CorrelationRequest) =>
+    request<import('shared').CorrelationResponse>('/portfolio/correlation', {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   deleteDividend: (id: number) =>
     request<{ success: boolean }>(`/portfolio/dividends/${id}`, {

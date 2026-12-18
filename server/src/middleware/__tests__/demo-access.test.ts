@@ -45,6 +45,9 @@ beforeAll(async () => {
   echo.post('/history', (req, res) =>
     res.json({ userId: req.userId, portfolioId: req.portfolioId }),
   );
+  echo.post('/correlation', (req, res) =>
+    res.json({ userId: req.userId, portfolioId: req.portfolioId }),
+  );
   // Lustro montażu z index.ts (bez demoLimiter — rate limit nie jest przedmiotem testu)
   app.use('/api/portfolio', demoAccess, requireAuthOrDemo, portfolioMiddleware, echo);
 
@@ -94,6 +97,15 @@ describe('demo-access: anonimowy read-only dostęp do portfela demo', () => {
 
   it('read-only POST /history jest na whiteliście (dashboard woła go przy wejściu)', async () => {
     const res = await fetch(`${baseUrl}/api/portfolio/history`, {
+      method: 'POST',
+      headers: { 'X-Portfolio-Id': 'demo' },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ userId: '__demo__', portfolioId: 'demo' });
+  });
+
+  it('read-only POST /correlation jest na whiteliście (karta Korelacje w Portfelu)', async () => {
+    const res = await fetch(`${baseUrl}/api/portfolio/correlation`, {
       method: 'POST',
       headers: { 'X-Portfolio-Id': 'demo' },
     });

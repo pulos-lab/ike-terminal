@@ -1315,6 +1315,58 @@ export interface RiskReturnResponse {
   references: RiskReturnRefPoint[];
 }
 
+// ─── Korelacje pozycji (POST /portfolio/correlation) ─────────────────────────
+
+/** Okno analizy korelacji. */
+export type CorrelationPeriod = '6m' | '1y' | '3y';
+/** Częstotliwość zwrotów: tygodniowe neutralizują różne kalendarze i godziny sesji PL/USA. */
+export type CorrelationFrequency = 'daily' | 'weekly';
+/** `local` = zwroty w walucie notowania (zależność biznesowa), `pln` = po przeliczeniu kursem. */
+export type CorrelationCurrencyMode = 'local' | 'pln';
+
+/** Instrument do analizy — klient przysyła tickery z własnych pozycji (bez drugiego przeliczenia silnika). */
+export interface CorrelationInstrument {
+  ticker: string;
+  /** Waluta notowania (GBX ≡ GBP) — potrzebna tylko w trybie `pln`. */
+  currency: string;
+}
+
+/** Body POST /portfolio/correlation. */
+export interface CorrelationRequest {
+  instruments: CorrelationInstrument[];
+  period: CorrelationPeriod;
+  frequency: CorrelationFrequency;
+  currency: CorrelationCurrencyMode;
+}
+
+/**
+ * Dlaczego instrument nie trafił do macierzy:
+ * `too-short` — za mało zwrotów w oknie (także brak historii w cache),
+ * `flat` — seria w większości płaska (zawieszenie, delisting, brak obrotu),
+ * `no-fx` — tryb PLN bez historii kursu waluty notowania.
+ */
+export type CorrelationSkipReason = 'too-short' | 'flat' | 'no-fx';
+
+export interface CorrelationResponse {
+  /** Tickery w kolejności klastrów (podobnie zachowujące się spółki obok siebie). */
+  tickers: string[];
+  /**
+   * Symetryczna macierz współczynników Pearsona [-1, 1] w kolejności `tickers`;
+   * przekątna = 1; `null` gdy para ma za mało WSPÓLNYCH obserwacji.
+   */
+  matrix: Array<Array<number | null>>;
+  /** Liczba wspólnych zwrotów użytych dla każdej pary (ta sama kolejność). */
+  observations: number[][];
+  skipped: Array<{ ticker: string; reason: CorrelationSkipReason }>;
+  /** Początek okna (ISO). */
+  since: string;
+  period: CorrelationPeriod;
+  frequency: CorrelationFrequency;
+  currency: CorrelationCurrencyMode;
+  /** Próg wspólnych obserwacji, poniżej którego para dostaje `null`. */
+  minObservations: number;
+}
+
 /**
  * GET /portfolio/metrics — celowo NIE jest PortfolioMetrics: endpoint pomija
  * `totalCapitalReturn` (UI topbara go nie pokazuje) i dokłada `baseCurrency`

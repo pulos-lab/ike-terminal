@@ -6,6 +6,7 @@ export const QUERY_KEYS = {
   positions: ['portfolio', 'positions'] as const,
   positionsGreeks: ['portfolio', 'positions', 'greeks'] as const,
   riskReturn: ['portfolio', 'risk-return'] as const,
+  correlation: ['portfolio', 'correlation'] as const,
   transactions: ['portfolio', 'transactions'] as const,
   closedTrades: ['portfolio', 'closed-trades'] as const,
   metrics: ['portfolio', 'metrics'] as const,

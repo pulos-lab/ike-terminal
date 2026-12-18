@@ -92,6 +92,7 @@ import {
   buildDividendIsinResolver,
 } from '../services/dividend-position-link.js';
 import { computeRiskReturnFromPrices } from '../services/risk-return.js';
+import { buildCorrelationResponse, parseCorrelationRequest } from '../services/correlation.js';
 import { loadHistoricalPrices } from '../services/history-cache.js';
 import { fetchStooqHistory } from '../services/stooq.js';
 import {
@@ -1022,6 +1023,19 @@ router.post(
     }
 
     res.json({ metrics, skipped, since, references });
+  }),
+);
+
+// POST /api/portfolio/correlation — macierz korelacji zwrotów pozycji.
+// Jak /risk-return: czyta WYŁĄCZNIE cache price_history.db (zero sieci), a
+// instrumenty przysyła klient z własnych pozycji (bez drugiego przeliczenia silnika).
+router.post(
+  '/correlation',
+  asyncHandler(async (req, res) => {
+    const parsed = parseCorrelationRequest(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const today = new Date().toISOString().slice(0, 10);
+    res.json(buildCorrelationResponse(parsed.value, loadHistoricalPrices, today));
   }),
 );
 
