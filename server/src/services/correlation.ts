@@ -22,6 +22,8 @@ import { currencyBucket } from 'shared';
 import type {
   CorrelationCurrencyMode,
   CorrelationFrequency,
+  CorrelationIndexKey,
+  CorrelationIndexResult,
   CorrelationInstrument,
   CorrelationPeriod,
   CorrelationRequest,
@@ -217,14 +219,18 @@ export interface CorrelationMatrixResult {
   minObservations: number;
 }
 
-export function computeCorrelationMatrix(
+export interface ReturnSeries {
+  ticker: string;
+  returns: Map<string, number>;
+}
+
+/** Ceny → zwroty dla każdego instrumentu; odrzucone trafiają do `skipped` z powodem. */
+export function buildReturnSeries(
   inputs: CorrelationInput[],
   frequency: CorrelationFrequency,
-): CorrelationMatrixResult {
-  const minObs = MIN_CORRELATION_OBSERVATIONS[frequency];
+): { series: ReturnSeries[]; skipped: CorrelationMatrixResult['skipped'] } {
   const skipped: CorrelationMatrixResult['skipped'] = [];
-  const series: Array<{ ticker: string; returns: Map<string, number> }> = [];
-
+  const series: ReturnSeries[] = [];
   for (const input of inputs) {
     if (input.skipReason) {
       skipped.push({ ticker: input.ticker, reason: input.skipReason });
@@ -234,7 +240,23 @@ export function computeCorrelationMatrix(
     if (r.ok) series.push({ ticker: input.ticker, returns: r.returns });
     else skipped.push({ ticker: input.ticker, reason: r.reason });
   }
+  return { series, skipped };
+}
 
+export function computeCorrelationMatrix(
+  inputs: CorrelationInput[],
+  frequency: CorrelationFrequency,
+): CorrelationMatrixResult {
+  const { series, skipped } = buildReturnSeries(inputs, frequency);
+  return matrixFromSeries(series, skipped, frequency);
+}
+
+function matrixFromSeries(
+  series: ReturnSeries[],
+  skipped: CorrelationMatrixResult['skipped'],
+  frequency: CorrelationFrequency,
+): CorrelationMatrixResult {
+  const minObs = MIN_CORRELATION_OBSERVATIONS[frequency];
   const n = series.length;
   const rawMatrix: Array<Array<number | null>> = Array.from({ length: n }, () =>
     Array<number | null>(n).fill(null),
@@ -260,6 +282,74 @@ export function computeCorrelationMatrix(
   };
 }
 
+// ─── Korelacja z indeksem ────────────────────────────────────────────────────
+
+/** Okres wchodzi do serii portfela, gdy zwroty ma pozycje o łącznym udziale ≥ tego progu. */
+const PORTFOLIO_COVERAGE = 0.8;
+
+/**
+ * Zwroty syntetycznego portfela o BIEŻĄCYCH udziałach: w każdym okresie średnia
+ * zwrotów pozycji ważona udziałami tych, które mają w nim notowanie (renormalizacja),
+ * o ile pokrywają ≥80% wagi — inaczej okres pomijamy (np. przed debiutem dużej pozycji).
+ * Suma zwrotów logarytmicznych ważona udziałami to przybliżenie zwrotu portfela —
+ * dla korelacji z tygodniowymi/dziennymi zwrotami indeksu w zupełności wystarcza.
+ */
+export function portfolioReturnSeries(
+  series: ReturnSeries[],
+  weights: Map<string, number>,
+): Map<string, number> {
+  const w = series.map((s) => Math.max(0, weights.get(s.ticker) ?? 0));
+  const total = w.reduce((a, b) => a + b, 0);
+  const out = new Map<string, number>();
+  if (total <= 0) return out;
+  const keys = new Set<string>();
+  for (const s of series) for (const k of s.returns.keys()) keys.add(k);
+  for (const k of keys) {
+    let sumW = 0;
+    let sumWR = 0;
+    series.forEach((s, i) => {
+      const r = s.returns.get(k);
+      if (r === undefined || w[i] === 0) return;
+      sumW += w[i];
+      sumWR += w[i] * r;
+    });
+    if (sumW / total >= PORTFOLIO_COVERAGE) out.set(k, sumWR / sumW);
+  }
+  return out;
+}
+
+export function correlateWithIndex(
+  series: ReturnSeries[],
+  weights: Map<string, number>,
+  indexReturns: Map<string, number>,
+  frequency: CorrelationFrequency,
+): {
+  positions: CorrelationIndexResult['positions'];
+  portfolio: CorrelationIndexResult['portfolio'];
+} {
+  const minObs = MIN_CORRELATION_OBSERVATIONS[frequency];
+  const positions = series
+    .map((s) => {
+      const { rho, n } = pearsonOnCommon(s.returns, indexReturns, minObs);
+      return { ticker: s.ticker, rho, observations: n };
+    })
+    // malejąco po ρ; brak korelacji na końcu, remis — alfabetycznie (deterministycznie)
+    .sort((a, b) =>
+      a.rho === null && b.rho === null
+        ? a.ticker.localeCompare(b.ticker)
+        : a.rho === null
+          ? 1
+          : b.rho === null
+            ? -1
+            : b.rho - a.rho || a.ticker.localeCompare(b.ticker),
+    );
+  const pr = pearsonOnCommon(portfolioReturnSeries(series, weights), indexReturns, minObs);
+  return {
+    positions,
+    portfolio: pr.rho === null ? null : { rho: pr.rho, observations: pr.n },
+  };
+}
+
 // ─── Warstwa żądania: walidacja + złożenie odpowiedzi ───────────────────────
 
 /** Górny limit instrumentów — macierz N×N i średnie łączenie to O(N³). */
@@ -268,6 +358,14 @@ export const MAX_CORRELATION_INSTRUMENTS = 100;
 const PERIODS: readonly CorrelationPeriod[] = ['6m', '1y', '3y'];
 const FREQUENCIES: readonly CorrelationFrequency[] = ['daily', 'weekly'];
 const CURRENCY_MODES: readonly CorrelationCurrencyMode[] = ['local', 'pln'];
+const INDEX_KEYS: readonly CorrelationIndexKey[] = [
+  'sp500',
+  'nasdaq',
+  'wig',
+  'wig20',
+  'mwig40',
+  'swig80',
+];
 
 export function parseCorrelationRequest(
   body: unknown,
@@ -286,7 +384,11 @@ export function parseCorrelationRequest(
     const ticker = r.ticker.trim();
     if (!ticker || seen.has(ticker)) continue;
     seen.add(ticker);
-    instruments.push({ ticker, currency: r.currency.trim() });
+    const weight =
+      typeof r.weight === 'number' && Number.isFinite(r.weight) && r.weight > 0
+        ? r.weight
+        : undefined;
+    instruments.push({ ticker, currency: r.currency.trim(), ...(weight ? { weight } : {}) });
   }
   const period = (b.period ?? '1y') as CorrelationPeriod;
   const frequency = (b.frequency ?? 'weekly') as CorrelationFrequency;
@@ -294,6 +396,10 @@ export function parseCorrelationRequest(
   if (!PERIODS.includes(period)) return { ok: false, error: 'Nieznany okres' };
   if (!FREQUENCIES.includes(frequency)) return { ok: false, error: 'Nieznana częstotliwość' };
   if (!CURRENCY_MODES.includes(currency)) return { ok: false, error: 'Nieznany tryb waluty' };
+  const index = b.index as CorrelationIndexKey | undefined;
+  if (index !== undefined && !INDEX_KEYS.includes(index)) {
+    return { ok: false, error: 'Nieznany indeks' };
+  }
   return {
     ok: true,
     value: {
@@ -301,8 +407,18 @@ export function parseCorrelationRequest(
       period,
       frequency,
       currency,
+      ...(index ? { index } : {}),
     },
   };
+}
+
+/** Historia indeksu podana z zewnątrz (trasa pobiera ją asynchronicznie, cache-first). */
+export interface IndexInput {
+  key: CorrelationIndexKey;
+  label: string;
+  /** Waluta notowania indeksu — w trybie `pln` przeliczamy go jak pozycje. */
+  currency: string;
+  prices: PricePoint[];
 }
 
 /**
@@ -314,6 +430,7 @@ export function buildCorrelationResponse(
   req: CorrelationRequest,
   loadPrices: (ticker: string, since: string) => PricePoint[],
   todayIso: string,
+  index?: IndexInput,
 ): CorrelationResponse {
   const since = correlationSince(req.period, todayIso);
   const fxCache = new Map<string, PricePoint[]>();
@@ -325,24 +442,45 @@ export function buildCorrelationResponse(
     }
     return fx;
   };
+  /** Ceny w walucie trybu; `null` = tryb PLN bez kursu. */
+  const toMode = (prices: PricePoint[], currency: string): PricePoint[] | null => {
+    const bucket = currencyBucket(currency);
+    if (req.currency !== 'pln' || bucket === 'PLN' || bucket === '') return prices;
+    const fx = fxFor(bucket);
+    return fx.length === 0 ? null : convertWithFx(prices, fx);
+  };
 
   const inputs: CorrelationInput[] = req.instruments.map(({ ticker, currency }) => {
-    const prices = loadPrices(ticker, since);
-    const bucket = currencyBucket(currency);
-    if (req.currency !== 'pln' || bucket === 'PLN' || bucket === '') {
-      return { ticker, prices };
-    }
-    const fx = fxFor(bucket);
-    if (fx.length === 0) return { ticker, prices: [], skipReason: 'no-fx' };
-    return { ticker, prices: convertWithFx(prices, fx) };
+    const prices = toMode(loadPrices(ticker, since), currency);
+    return prices === null ? { ticker, prices: [], skipReason: 'no-fx' } : { ticker, prices };
   });
 
-  const result = computeCorrelationMatrix(inputs, req.frequency);
-  return {
+  const { series, skipped } = buildReturnSeries(inputs, req.frequency);
+  const result = matrixFromSeries(series, skipped, req.frequency);
+  const response: CorrelationResponse = {
     ...result,
     since,
     period: req.period,
     frequency: req.frequency,
     currency: req.currency,
   };
+
+  if (req.index && index) {
+    const indexPrices = toMode(
+      index.prices.filter((p) => p.date >= since),
+      index.currency,
+    );
+    const indexSeries = indexPrices ? toReturnSeries(indexPrices, req.frequency) : null;
+    if (indexSeries?.ok) {
+      const weights = new Map(req.instruments.map((i) => [i.ticker, i.weight ?? 0]));
+      response.index = {
+        key: index.key,
+        label: index.label,
+        ...correlateWithIndex(series, weights, indexSeries.returns, req.frequency),
+      };
+    } else {
+      response.index = null;
+    }
+  }
+  return response;
 }

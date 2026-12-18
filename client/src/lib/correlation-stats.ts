@@ -3,6 +3,7 @@
  * Macierz liczy backend (`POST /portfolio/correlation`); tu dochodzą udziały
  * pozycji, które zna tylko klient.
  */
+import { currencyBucket, type CorrelationIndexKey } from 'shared';
 import { formatNumber } from './formatters';
 
 /** Próg pary „silnie powiązanej". */
@@ -227,4 +228,138 @@ export function explainEquivalentPortfolio({
   return weightLoss >= NOTABLE_LOSS
     ? `Głównie przez ${corrPhrase}, a także ${weightPhrase}.`
     : `Głównie przez ${corrPhrase}.`;
+}
+
+// ─── Realny sufit dywersyfikacji ─────────────────────────────────────────────
+
+/** Poniżej tej średniej korelacji sufit jest tak wysoki, że zdanie nic nie wnosi. */
+const CEILING_MIN_RHO = 0.05;
+/** Liczba pozycji w zdaniu porównawczym („nawet 100 pozycji…"). */
+export const CEILING_REFERENCE_N = 100;
+
+/**
+ * Kontekst dla „portfela K pozycji": przy średniej korelacji par ρ̄ nawet
+ * N równych pozycji liczy się jak 1 / (1/N + (1 − 1/N)·ρ̄) — dla N→∞ to 1/ρ̄.
+ * Bez tego zdania niski wynik wygląda jak porażka, choć dla akcji (ρ̄ ≈ 0,2–0,4)
+ * jest normalny. Średnia prosta (nie ważona) — opisuje rynek pozycji, nie udziały.
+ * `null` gdy ρ̄ jest bliska zera/ujemna albo brak par z korelacją.
+ */
+export function diversificationCeiling(
+  matrix: Array<Array<number | null>>,
+): { avgRho: number; ceiling: number } | null {
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < matrix.length; i++) {
+    for (let j = i + 1; j < matrix.length; j++) {
+      const rho = matrix[i][j];
+      if (rho === null) continue;
+      sum += rho;
+      count++;
+    }
+  }
+  if (count === 0) return null;
+  const avgRho = sum / count;
+  if (avgRho < CEILING_MIN_RHO) return null;
+  const n = CEILING_REFERENCE_N;
+  return { avgRho, ceiling: 1 / (1 / n + (1 - 1 / n) * avgRho) };
+}
+
+// ─── Portfel a indeks ────────────────────────────────────────────────────────
+
+/**
+ * „X% wahań portfela wyjaśnia indeks" = R² = ρ² (regresja zwrotów portfela na
+ * zwrotach indeksu) + słowna ocena. Progi: ≥70% portfel to w praktyce indeks,
+ * ≥40% mieszanka, niżej — własny charakter. Ujemna korelacja z indeksem to
+ * rzadki, osobny przypadek (portfel zabezpieczający).
+ */
+export function describeMarketShare(rho: number): { pct: number; verdict: string } {
+  const pct = Math.round(rho * rho * 100);
+  if (rho <= -0.3) {
+    return { pct, verdict: 'Portfel porusza się zwykle przeciwnie do indeksu.' };
+  }
+  const r2 = rho * rho;
+  if (r2 >= 0.7) {
+    return {
+      pct,
+      verdict: 'Portfel w dużej mierze podąża za indeksem — o wyniku decyduje głównie rynek.',
+    };
+  }
+  if (r2 >= 0.4) {
+    return {
+      pct,
+      verdict: 'Indeks wyjaśnia sporą część wahań, ale portfel ma też własny charakter.',
+    };
+  }
+  return {
+    pct,
+    verdict: 'Portfel chodzi głównie własnymi drogami — indeks wyjaśnia niewielką część wahań.',
+  };
+}
+
+// ─── Dobór głównego indeksu ──────────────────────────────────────────────────
+
+export interface MainIndexChoice {
+  key: Extract<CorrelationIndexKey, 'wig' | 'sp500'>;
+  label: string;
+  /** Waluta z największym udziałem w portfelu (GBX liczony jako GBP). */
+  currency: string;
+  /** Jej udział (0–1). */
+  share: number;
+}
+
+/**
+ * Jeden główny indeks do porównania: portfel głównie w PLN → WIG, w każdym
+ * innym przypadku → S&P 500 (USD wprost; EUR/GBP/… bo z dostępnych indeksów
+ * S&P 500 najlepiej oddaje rynki zagraniczne — światowe ETF-y mają z nim ρ≈0,85).
+ * Przesądza waluta z NAJWIĘKSZYM udziałem; remis → PLN (deterministycznie).
+ * Bez udziałów (same zera) liczy pozycje po równo.
+ */
+export function mainIndexForPortfolio(
+  items: Array<{ currency: string; weight: number }>,
+): MainIndexChoice {
+  const byCurrency = new Map<string, number>();
+  const useCount = items.every((i) => !(i.weight > 0));
+  for (const i of items) {
+    const ccy = currencyBucket(i.currency) || 'PLN';
+    byCurrency.set(ccy, (byCurrency.get(ccy) ?? 0) + (useCount ? 1 : Math.max(0, i.weight)));
+  }
+  const total = [...byCurrency.values()].reduce((a, b) => a + b, 0);
+  let top = 'PLN';
+  let topW = -1;
+  for (const [ccy, w] of [...byCurrency.entries()].sort(([a], [b]) =>
+    a === 'PLN' ? -1 : b === 'PLN' ? 1 : a.localeCompare(b),
+  )) {
+    if (w > topW) {
+      top = ccy;
+      topW = w;
+    }
+  }
+  const share = total > 0 ? Math.max(0, topW) / total : 0;
+  return top === 'PLN'
+    ? { key: 'wig', label: 'WIG', currency: top, share }
+    : { key: 'sp500', label: 'S&P 500', currency: top, share };
+}
+
+// ─── Geometria macierzy ──────────────────────────────────────────────────────
+
+/** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */
+const HEATMAP_COLUMNS_BUDGET_REM = 64;
+const HEATMAP_COL_MIN_REM = 2.5;
+const HEATMAP_COL_MAX_REM = 6;
+/** Kolumna z nazwami wierszy. */
+const HEATMAP_LABELS_REM = 6;
+
+/**
+ * Sufit szerokości macierzy (rem). Szerokość kolumny = budżet / n, przycięta do
+ * [2,5; 6] rem — PŁYNNIE, bez progów: przy 11–25 pozycjach cała piramida ma
+ * stałą szerokość, więc przełączenie okresu, które doda albo odejmie jedną
+ * pozycję, nie zmienia jej rozmiaru skokowo. Dla małych macierzy kolumna nie
+ * przekracza 6 rem (na szerokim monitorze komórki byłyby płaskimi paskami).
+ */
+export function heatmapMaxWidthRem(n: number): number {
+  const col = Math.min(
+    HEATMAP_COL_MAX_REM,
+    Math.max(HEATMAP_COL_MIN_REM, HEATMAP_COLUMNS_BUDGET_REM / Math.max(1, n)),
+  );
+  return n * col + HEATMAP_LABELS_REM;
 }

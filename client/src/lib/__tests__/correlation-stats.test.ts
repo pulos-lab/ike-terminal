@@ -2,9 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   bestDiversifiers,
   correlationCellBackground,
+  describeMarketShare,
+  diversificationCeiling,
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
+  heatmapMaxWidthRem,
+  mainIndexForPortfolio,
   normalizedWeights,
   positionCountGenitive,
   sameDirectionShare,
@@ -183,5 +187,109 @@ describe('explainEquivalentPortfolio', () => {
     expect(explainEquivalentPortfolio({ tickers: T6, matrix: m, weights: demoWeights })).toMatch(
       /porusza się przeciwnie do reszty i częściowo to równoważy\.$/,
     );
+  });
+});
+
+describe('heatmapMaxWidthRem', () => {
+  it('stała szerokość dla 11–25 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
+    expect(heatmapMaxWidthRem(12)).toBe(heatmapMaxWidthRem(13));
+    for (let n = 11; n <= 25; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(70, 10);
+  });
+
+  it('mała macierz: kolumna max 6 rem; duża: min 2,5 rem; bez skoków w dół', () => {
+    expect(heatmapMaxWidthRem(6)).toBe(6 * 6 + 6);
+    expect(heatmapMaxWidthRem(40)).toBe(40 * 2.5 + 6);
+    for (let n = 2; n < 60; n++) {
+      expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
+    }
+  });
+});
+
+describe('diversificationCeiling', () => {
+  it('średnia prosta par → sufit dla 100 pozycji ≈ 1/ρ̄', () => {
+    const c = diversificationCeiling(ident(6, 0.24))!;
+    expect(c.avgRho).toBeCloseTo(0.24, 12);
+    expect(c.ceiling).toBeCloseTo(1 / (0.01 + 0.99 * 0.24), 10);
+    expect(Math.round(c.ceiling)).toBe(4);
+  });
+
+  it('pomija null; brak sensu przy ρ̄ ≈ 0 lub ujemnej', () => {
+    const m = ident(3, null);
+    m[0][1] = m[1][0] = 0.3;
+    expect(diversificationCeiling(m)!.avgRho).toBeCloseTo(0.3, 12);
+    expect(diversificationCeiling(ident(4, 0.02))).toBeNull();
+    expect(diversificationCeiling(ident(4, -0.2))).toBeNull();
+    expect(diversificationCeiling(ident(3, null))).toBeNull();
+  });
+});
+
+describe('describeMarketShare', () => {
+  it('R² = ρ² w procentach + ocena wg progów', () => {
+    expect(describeMarketShare(0.9)).toEqual({
+      pct: 81,
+      verdict: 'Portfel w dużej mierze podąża za indeksem — o wyniku decyduje głównie rynek.',
+    });
+    expect(describeMarketShare(0.7).pct).toBe(49);
+    expect(describeMarketShare(0.7).verdict).toMatch(/własny charakter/);
+    expect(describeMarketShare(0.4).pct).toBe(16);
+    expect(describeMarketShare(0.4).verdict).toMatch(/własnymi drogami/);
+    expect(describeMarketShare(-0.5).verdict).toMatch(/przeciwnie do indeksu/);
+  });
+});
+
+describe('mainIndexForPortfolio', () => {
+  it('największa część w PLN → WIG (demo: PLN 43%, EUR 37%, USD 20%)', () => {
+    const r = mainIndexForPortfolio([
+      { currency: 'PLN', weight: 12 },
+      { currency: 'PLN', weight: 20.6 },
+      { currency: 'PLN', weight: 10.6 },
+      { currency: 'EUR', weight: 36.6 },
+      { currency: 'USD', weight: 11.1 },
+      { currency: 'USD', weight: 8.9 },
+    ]);
+    expect(r.key).toBe('wig');
+    expect(r.currency).toBe('PLN');
+    expect(Math.round(r.share * 100)).toBe(43);
+  });
+
+  it('największa część w USD → S&P 500', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 60 },
+        { currency: 'PLN', weight: 40 },
+      ]),
+    ).toEqual({ key: 'sp500', label: 'S&P 500', currency: 'USD', share: 0.6 });
+  });
+
+  it('inna waluta zagraniczna (EUR, GBX≡GBP) → S&P 500', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'EUR', weight: 50 },
+        { currency: 'PLN', weight: 30 },
+        { currency: 'USD', weight: 20 },
+      ]).key,
+    ).toBe('sp500');
+    const gb = mainIndexForPortfolio([
+      { currency: 'GBX', weight: 30 },
+      { currency: 'GBP', weight: 30 },
+      { currency: 'PLN', weight: 40 },
+    ]);
+    expect(gb).toMatchObject({ key: 'sp500', currency: 'GBP' });
+  });
+
+  it('remis → PLN; bez udziałów liczy pozycje po równo', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 50 },
+        { currency: 'PLN', weight: 50 },
+      ]).key,
+    ).toBe('wig');
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 0 },
+        { currency: 'USD', weight: 0 },
+        { currency: 'PLN', weight: 0 },
+      ]),
+    ).toMatchObject({ key: 'sp500', currency: 'USD' });
   });
 });

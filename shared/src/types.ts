@@ -1329,7 +1329,12 @@ export interface CorrelationInstrument {
   ticker: string;
   /** Waluta notowania (GBX ≡ GBP) — potrzebna tylko w trybie `pln`. */
   currency: string;
+  /** Udział pozycji (dowolna skala, normalizowany po stronie serwera) — do korelacji PORTFELA z indeksem. */
+  weight?: number;
 }
+
+/** Indeks, z którym liczymy korelację pozycji (klucze rejestru BENCHMARKS bez `none`). */
+export type CorrelationIndexKey = 'sp500' | 'nasdaq' | 'wig' | 'wig20' | 'mwig40' | 'swig80';
 
 /** Body POST /portfolio/correlation. */
 export interface CorrelationRequest {
@@ -1337,6 +1342,22 @@ export interface CorrelationRequest {
   period: CorrelationPeriod;
   frequency: CorrelationFrequency;
   currency: CorrelationCurrencyMode;
+  /** Gdy podany — odpowiedź zawiera też korelacje pozycji i portfela z tym indeksem. */
+  index?: CorrelationIndexKey;
+}
+
+/**
+ * Korelacje z indeksem. Portfel = syntetyczny portfel z BIEŻĄCYMI udziałami
+ * pozycji (spójnie z resztą karty: analizujemy to, co jest w portfelu dziś,
+ * nie historyczne składy z TWR).
+ */
+export interface CorrelationIndexResult {
+  key: CorrelationIndexKey;
+  label: string;
+  /** Pozycje malejąco po ρ (null = za mało wspólnej historii z indeksem — na końcu). */
+  positions: Array<{ ticker: string; rho: number | null; observations: number }>;
+  /** ρ portfela z indeksem; R² = ρ² to udział wahań portfela „wyjaśniony" przez indeks. */
+  portfolio: { rho: number; observations: number } | null;
 }
 
 /**
@@ -1365,6 +1386,11 @@ export interface CorrelationResponse {
   currency: CorrelationCurrencyMode;
   /** Próg wspólnych obserwacji, poniżej którego para dostaje `null`. */
   minObservations: number;
+  /**
+   * Korelacje z indeksem — tylko gdy żądanie miało `index`. `null` = indeks
+   * bez historii w wybranym oknie (np. źródło niedostępne).
+   */
+  index?: CorrelationIndexResult | null;
 }
 
 /**

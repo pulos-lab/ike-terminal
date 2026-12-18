@@ -3,7 +3,9 @@ import {
   MAX_CORRELATION_INSTRUMENTS,
   MIN_CORRELATION_OBSERVATIONS,
   buildCorrelationResponse,
+  correlateWithIndex,
   parseCorrelationRequest,
+  portfolioReturnSeries,
   clusterOrder,
   computeCorrelationMatrix,
   convertWithFx,
@@ -346,5 +348,186 @@ describe('buildCorrelationResponse', () => {
     expect(rho(pln)).toBeGreaterThan(rho(local) + 0.3);
     expect(pln.skipped).toEqual([{ ticker: 'SAP.DE', reason: 'no-fx' }]);
     expect(local.skipped).toEqual([{ ticker: 'SAP.DE', reason: 'too-short' }]);
+  });
+});
+
+describe('portfolioReturnSeries', () => {
+  const mk = (entries: Array<[string, number]>) => new Map(entries);
+
+  it('średnia ważona udziałami, renormalizowana do pozycji z notowaniem', () => {
+    const series = [
+      {
+        ticker: 'A',
+        returns: mk([
+          ['w1', 0.1],
+          ['w2', 0.2],
+        ]),
+      },
+      {
+        ticker: 'B',
+        returns: mk([
+          ['w1', -0.1],
+          ['w2', 0.0],
+        ]),
+      },
+      { ticker: 'C', returns: mk([['w1', 0.3]]) }, // w2 bez notowania
+    ];
+    const weights = new Map([
+      ['A', 0.6],
+      ['B', 0.3],
+      ['C', 0.1],
+    ]);
+    const out = portfolioReturnSeries(series, weights);
+    expect(out.get('w1')).toBeCloseTo(0.6 * 0.1 + 0.3 * -0.1 + 0.1 * 0.3, 12);
+    // w2: pokrycie 90% ≥ 80% → renormalizacja po A i B
+    expect(out.get('w2')).toBeCloseTo((0.6 * 0.2 + 0.3 * 0.0) / 0.9, 12);
+  });
+
+  it('okres z pokryciem < 80% wagi jest pomijany; brak udziałów → pusta seria', () => {
+    const series = [
+      { ticker: 'A', returns: mk([['w1', 0.1]]) },
+      {
+        ticker: 'B',
+        returns: mk([
+          ['w1', 0.1],
+          ['w2', 0.1],
+        ]),
+      },
+    ];
+    const out = portfolioReturnSeries(
+      series,
+      new Map([
+        ['A', 0.7],
+        ['B', 0.3],
+      ]),
+    );
+    expect([...out.keys()]).toEqual(['w1']);
+    expect(portfolioReturnSeries(series, new Map()).size).toBe(0);
+  });
+});
+
+describe('correlateWithIndex', () => {
+  const keys = businessDays(80);
+  const mk = (vals: number[]) => new Map(keys.map((k, i) => [k, vals[i]]));
+  const market = noise(40, 80);
+
+  it('pozycje malejąco po ρ, brak wspólnej historii na końcu; portfel z udziałów', () => {
+    const series = [
+      { ticker: 'IDIO', returns: mk(noise(41, 80)) },
+      { ticker: 'BETA', returns: mk(market.map((m, i) => m + noise(42, 80, 0.002)[i])) },
+      { ticker: 'NEW', returns: new Map([...mk(market)].slice(-10)) },
+    ];
+    const res = correlateWithIndex(
+      series,
+      new Map([
+        ['IDIO', 0.5],
+        ['BETA', 0.5],
+        ['NEW', 0],
+      ]),
+      mk(market),
+      'daily',
+    );
+    expect(res.positions.map((p) => p.ticker)).toEqual(['BETA', 'IDIO', 'NEW']);
+    expect(res.positions[0].rho).toBeGreaterThan(0.95);
+    expect(res.positions[2]).toEqual({ ticker: 'NEW', rho: null, observations: 10 });
+    // pół rynku + pół szumu o tej samej zmienności → ρ ≈ 1/√2
+    expect(res.portfolio!.rho).toBeGreaterThan(0.5);
+    expect(res.portfolio!.rho).toBeLessThan(0.9);
+  });
+});
+
+describe('buildCorrelationResponse — indeks', () => {
+  const dates = businessDays(260);
+  const mkt = noise(50, 260, 0.01);
+  const fx = noise(51, 260, 0.02);
+  const store: Record<string, PricePoint[]> = {
+    'PKO.WA': pricesFrom(
+      dates,
+      mkt.map((m, i) => m + noise(52, 260, 0.003)[i]),
+    ),
+    'CDR.WA': pricesFrom(dates, noise(53, 260, 0.01)),
+    'USDPLN=X': pricesFrom(dates, fx, 4),
+  };
+  const load = (t: string, since: string) => (store[t] ?? []).filter((p) => p.date >= since);
+  const req = {
+    instruments: [
+      { ticker: 'PKO.WA', currency: 'PLN', weight: 70 },
+      { ticker: 'CDR.WA', currency: 'PLN', weight: 30 },
+    ],
+    period: '3y' as const,
+    frequency: 'daily' as const,
+    currency: 'local' as const,
+    index: 'wig' as const,
+  };
+
+  it('bez `index` w żądaniu odpowiedź nie ma sekcji indeksu', () => {
+    const { index: _omit, ...noIndex } = req;
+    expect(buildCorrelationResponse(noIndex, load, '2026-01-30')).not.toHaveProperty('index');
+  });
+
+  it('korelacje pozycji i portfela z indeksem', () => {
+    const res = buildCorrelationResponse(req, load, '2026-01-30', {
+      key: 'wig',
+      label: 'WIG',
+      currency: 'PLN',
+      prices: pricesFrom(dates, mkt),
+    });
+    expect(res.index!.label).toBe('WIG');
+    expect(res.index!.positions[0].ticker).toBe('PKO.WA');
+    expect(res.index!.positions[0].rho).toBeGreaterThan(0.9);
+    expect(Math.abs(res.index!.positions[1].rho!)).toBeLessThan(0.3);
+    expect(res.index!.portfolio!.rho).toBeGreaterThan(0.7);
+  });
+
+  it('tryb PLN przelicza indeks w USD kursem — wspólny dolar podnosi korelację', () => {
+    const usdStock = pricesFrom(
+      dates,
+      fx.map((v, i) => v + noise(54, 260, 0.002)[i]),
+    );
+    store['FXSTOCK.WA'] = usdStock;
+    const sp = pricesFrom(dates, noise(55, 260, 0.01)); // indeks niezależny od kursu
+    const base = {
+      ...req,
+      instruments: [
+        { ticker: 'FXSTOCK.WA', currency: 'PLN', weight: 1 },
+        { ticker: 'CDR.WA', currency: 'PLN', weight: 1 },
+      ],
+      index: 'sp500' as const,
+    };
+    const idx = { key: 'sp500' as const, label: 'S&P 500', currency: 'USD', prices: sp };
+    const local = buildCorrelationResponse({ ...base, currency: 'local' }, load, '2026-01-30', idx);
+    const pln = buildCorrelationResponse({ ...base, currency: 'pln' }, load, '2026-01-30', idx);
+    const rho = (r: typeof local) =>
+      r.index!.positions.find((p) => p.ticker === 'FXSTOCK.WA')!.rho!;
+    expect(rho(pln)).toBeGreaterThan(rho(local) + 0.3);
+  });
+
+  it('indeks bez historii → index: null (macierz liczy się dalej)', () => {
+    const res = buildCorrelationResponse(req, load, '2026-01-30', {
+      key: 'wig',
+      label: 'WIG',
+      currency: 'PLN',
+      prices: [],
+    });
+    expect(res.index).toBeNull();
+    expect(res.tickers).toHaveLength(2);
+  });
+
+  it('walidacja: nieznany indeks → 400, udział ≤0/nieliczbowy pomijany', () => {
+    expect(parseCorrelationRequest({ instruments: [], index: 'dax' }).ok).toBe(false);
+    const r = parseCorrelationRequest({
+      instruments: [
+        { ticker: 'A', currency: 'PLN', weight: 10 },
+        { ticker: 'B', currency: 'PLN', weight: -1 },
+        { ticker: 'C', currency: 'PLN', weight: 'x' },
+      ],
+      index: 'wig',
+    });
+    expect(r.ok && r.value.instruments).toEqual([
+      { ticker: 'A', currency: 'PLN', weight: 10 },
+      { ticker: 'B', currency: 'PLN' },
+      { ticker: 'C', currency: 'PLN' },
+    ]);
+    expect(r.ok && r.value.index).toBe('wig');
   });
 });
