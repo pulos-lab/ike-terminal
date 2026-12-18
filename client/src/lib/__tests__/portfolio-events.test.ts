@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { UpcomingDividend, UpcomingEarnings } from 'shared';
-import { buildPortfolioEvents, formatEventWhen } from '../portfolio-events';
+import { buildPortfolioEvents, eventDateParts, formatEventWhen } from '../portfolio-events';
 
 const TODAY = '2026-11-23'; // poniedziałek
 
@@ -116,5 +116,16 @@ describe('formatEventWhen', () => {
     expect(formatEventWhen('2026-11-24', 1)).toBe('jutro');
     expect(formatEventWhen('2026-11-26', 3)).toBe('czw. 26.11');
     expect(formatEventWhen('2026-12-10', 17)).toBe('czw. 10.12');
+  });
+});
+
+describe('eventDateParts', () => {
+  it('dzień miesiąca i skrót dnia tygodnia do kafelka kalendarza', () => {
+    expect(eventDateParts('2026-12-22')).toEqual({ day: '22', weekday: 'wt' });
+    expect(eventDateParts('2026-12-06')).toEqual({ day: '6', weekday: 'niedz' });
+  });
+
+  it('nieczytelna data — null', () => {
+    expect(eventDateParts('wkrótce')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  compareWithBenchmark,
   describeBenchmarkDay,
   describeDayInHistory,
   localIsoDate,
@@ -147,5 +148,41 @@ describe('describeBenchmarkDay', () => {
 
   it('bez procentu portfela zostaje sama zmiana indeksu', () => {
     expect(describeBenchmarkDay(bench(-1.5), 'WIG', null, sessionDate)).toBe('WIG -1.50%');
+  });
+});
+
+describe('compareWithBenchmark', () => {
+  const noon = new Date(2026, 10, 23, 12, 0, 0);
+  const sessionDate = localIsoDate(noon);
+  const bench = (changePct: number | null) => ({
+    benchmark: 'sp500',
+    changePct,
+    asOf: noon.toISOString(),
+  });
+
+  it('podaje liczby do słupków: zmianę indeksu i różnicę w pp', () => {
+    const r = compareWithBenchmark(bench(3.14), 'S&P 500', 3.65, sessionDate);
+    expect(r?.benchmarkPct).toBe(3.14);
+    expect(r?.diffPp).toBeCloseTo(0.51, 10);
+    expect(r?.verdict).toBe('lepiej o 0.51 pp');
+  });
+
+  it('bez wyniku portfela — sam indeks, bez werdyktu', () => {
+    expect(compareWithBenchmark(bench(-1.5), 'WIG', null, sessionDate)).toEqual({
+      benchmarkPct: -1.5,
+      diffPp: null,
+      verdict: null,
+    });
+  });
+});
+
+describe('describeDayInHistory — pozycja na osi sesji', () => {
+  it('odsetek sesji słabszych od dzisiejszej — dla wzrostu i dla spadku', () => {
+    const history = historyFrom(spread(100));
+    const up = describeDayInHistory(history, 0.5, FAR);
+    expect(up?.sessions).toBe(100);
+    expect(up?.position).toBeCloseTo(0.75, 1);
+    const down = describeDayInHistory(history, -0.5, FAR);
+    expect(down?.position).toBeCloseTo(0.25, 1);
   });
 });
