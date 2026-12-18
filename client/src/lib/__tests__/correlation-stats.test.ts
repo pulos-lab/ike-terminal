@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   bestDiversifiers,
   correlationCellBackground,
+  describeMarketShare,
+  diversificationCeiling,
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
@@ -199,5 +201,37 @@ describe('heatmapMaxWidthRem', () => {
     for (let n = 2; n < 60; n++) {
       expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
     }
+  });
+});
+
+describe('diversificationCeiling', () => {
+  it('średnia prosta par → sufit dla 100 pozycji ≈ 1/ρ̄', () => {
+    const c = diversificationCeiling(ident(6, 0.24))!;
+    expect(c.avgRho).toBeCloseTo(0.24, 12);
+    expect(c.ceiling).toBeCloseTo(1 / (0.01 + 0.99 * 0.24), 10);
+    expect(Math.round(c.ceiling)).toBe(4);
+  });
+
+  it('pomija null; brak sensu przy ρ̄ ≈ 0 lub ujemnej', () => {
+    const m = ident(3, null);
+    m[0][1] = m[1][0] = 0.3;
+    expect(diversificationCeiling(m)!.avgRho).toBeCloseTo(0.3, 12);
+    expect(diversificationCeiling(ident(4, 0.02))).toBeNull();
+    expect(diversificationCeiling(ident(4, -0.2))).toBeNull();
+    expect(diversificationCeiling(ident(3, null))).toBeNull();
+  });
+});
+
+describe('describeMarketShare', () => {
+  it('R² = ρ² w procentach + ocena wg progów', () => {
+    expect(describeMarketShare(0.9)).toEqual({
+      pct: 81,
+      verdict: 'Portfel w dużej mierze podąża za indeksem — o wyniku decyduje głównie rynek.',
+    });
+    expect(describeMarketShare(0.7).pct).toBe(49);
+    expect(describeMarketShare(0.7).verdict).toMatch(/własny charakter/);
+    expect(describeMarketShare(0.4).pct).toBe(16);
+    expect(describeMarketShare(0.4).verdict).toMatch(/własnymi drogami/);
+    expect(describeMarketShare(-0.5).verdict).toMatch(/przeciwnie do indeksu/);
   });
 });

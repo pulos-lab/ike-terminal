@@ -229,6 +229,72 @@ export function explainEquivalentPortfolio({
     : `Głównie przez ${corrPhrase}.`;
 }
 
+// ─── Realny sufit dywersyfikacji ─────────────────────────────────────────────
+
+/** Poniżej tej średniej korelacji sufit jest tak wysoki, że zdanie nic nie wnosi. */
+const CEILING_MIN_RHO = 0.05;
+/** Liczba pozycji w zdaniu porównawczym („nawet 100 pozycji…"). */
+export const CEILING_REFERENCE_N = 100;
+
+/**
+ * Kontekst dla „portfela K pozycji": przy średniej korelacji par ρ̄ nawet
+ * N równych pozycji liczy się jak 1 / (1/N + (1 − 1/N)·ρ̄) — dla N→∞ to 1/ρ̄.
+ * Bez tego zdania niski wynik wygląda jak porażka, choć dla akcji (ρ̄ ≈ 0,2–0,4)
+ * jest normalny. Średnia prosta (nie ważona) — opisuje rynek pozycji, nie udziały.
+ * `null` gdy ρ̄ jest bliska zera/ujemna albo brak par z korelacją.
+ */
+export function diversificationCeiling(
+  matrix: Array<Array<number | null>>,
+): { avgRho: number; ceiling: number } | null {
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < matrix.length; i++) {
+    for (let j = i + 1; j < matrix.length; j++) {
+      const rho = matrix[i][j];
+      if (rho === null) continue;
+      sum += rho;
+      count++;
+    }
+  }
+  if (count === 0) return null;
+  const avgRho = sum / count;
+  if (avgRho < CEILING_MIN_RHO) return null;
+  const n = CEILING_REFERENCE_N;
+  return { avgRho, ceiling: 1 / (1 / n + (1 - 1 / n) * avgRho) };
+}
+
+// ─── Portfel a indeks ────────────────────────────────────────────────────────
+
+/**
+ * „X% wahań portfela wyjaśnia indeks" = R² = ρ² (regresja zwrotów portfela na
+ * zwrotach indeksu) + słowna ocena. Progi: ≥70% portfel to w praktyce indeks,
+ * ≥40% mieszanka, niżej — własny charakter. Ujemna korelacja z indeksem to
+ * rzadki, osobny przypadek (portfel zabezpieczający).
+ */
+export function describeMarketShare(rho: number): { pct: number; verdict: string } {
+  const pct = Math.round(rho * rho * 100);
+  if (rho <= -0.3) {
+    return { pct, verdict: 'Portfel porusza się zwykle przeciwnie do indeksu.' };
+  }
+  const r2 = rho * rho;
+  if (r2 >= 0.7) {
+    return {
+      pct,
+      verdict: 'Portfel w dużej mierze podąża za indeksem — o wyniku decyduje głównie rynek.',
+    };
+  }
+  if (r2 >= 0.4) {
+    return {
+      pct,
+      verdict: 'Indeks wyjaśnia sporą część wahań, ale portfel ma też własny charakter.',
+    };
+  }
+  return {
+    pct,
+    verdict: 'Portfel chodzi głównie własnymi drogami — indeks wyjaśnia niewielką część wahań.',
+  };
+}
+
 // ─── Geometria macierzy ──────────────────────────────────────────────────────
 
 /** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */

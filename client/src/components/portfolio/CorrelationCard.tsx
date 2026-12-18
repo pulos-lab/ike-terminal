@@ -4,6 +4,8 @@ import { Info, Loader2 } from 'lucide-react';
 import type {
   CorrelationCurrencyMode,
   CorrelationFrequency,
+  CorrelationIndexKey,
+  CorrelationIndexResult,
   CorrelationPeriod,
   CorrelationResponse,
   CorrelationSkipReason,
@@ -19,12 +21,23 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useLocalStorage } from '@/lib/use-local-storage';
 import { formatNumber } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import {
   STRONG_CORRELATION,
   bestDiversifiers,
+  CEILING_REFERENCE_N,
+  diversificationCeiling,
   correlationCellBackground,
+  describeMarketShare,
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
@@ -172,6 +185,11 @@ function CorrelationHelp({
         przy tym więcej niż małe. Ciepłe bloki w macierzy to grupy podobnie zachowujących się
         pozycji.
       </p>
+      <p>
+        Widok „Z indeksem" pokazuje, jak mocno każda pozycja chodzi z wybranym indeksem, a „X% wahań
+        portfela wyjaśnia indeks" to kwadrat korelacji portfela z indeksem (R²) — dla dzisiejszych
+        udziałów pozycji.
+      </p>
       <p className="opacity-75">
         Zwroty tygodniowe są domyślne, bo różne dni wolne i godziny sesji GPW/USA zaniżają korelację
         dzienną. „Waluta notowania" pokazuje zależność samych pozycji, „PLN" — także wpływ kursu
@@ -189,12 +207,15 @@ function EquivalentPortfolio({
   n,
   nEff,
   reason,
+  ceiling,
 }: {
   n: number;
   nEff: number;
   reason: string | null;
+  ceiling: { avgRho: number; ceiling: number } | null;
 }) {
-  const count = positionCountGenitive(equivalentPortfolioSize(nEff));
+  const k = equivalentPortfolioSize(nEff);
+  const count = positionCountGenitive(k);
   return (
     <div className="max-w-md space-y-1.5">
       <p className="text-sm leading-snug text-muted-foreground">
@@ -205,6 +226,14 @@ function EquivalentPortfolio({
         <span className="font-medium text-foreground">pozycji</span>
       </p>
       {reason && <p className="text-xs leading-snug text-muted-foreground">{reason}</p>}
+      {/* Kontekst tylko gdy wynik jest niższy od liczby pozycji — wtedy „2" bez
+          porównania wygląda jak porażka, choć dla akcji jest normalne. */}
+      {ceiling && k < n && (
+        <p className="text-xs leading-snug text-muted-foreground">
+          Dla porównania: nawet {CEILING_REFERENCE_N} pozycji o takiej średniej korelacji (
+          {formatNumber(ceiling.avgRho, 2)}) liczyłoby się jak ok. {Math.round(ceiling.ceiling)}.
+        </p>
+      )}
     </div>
   );
 }
@@ -325,11 +354,137 @@ function Heatmap({
  * powiązanych par, najlepsze dywersyfikatory i efektywna liczba niezależnych
  * pozycji. Dane z cache historii cen (bez sieci) — jak „Ryzyko vs zwrot".
  */
+type CorrelationView = 'pairs' | 'index';
+
+const VIEW_OPTIONS: Array<{ value: CorrelationView; label: string }> = [
+  { value: 'pairs', label: 'Między pozycjami' },
+  { value: 'index', label: 'Z indeksem' },
+];
+
+const INDEX_OPTIONS: Array<{ value: CorrelationIndexKey; label: string }> = [
+  { value: 'sp500', label: 'S&P 500' },
+  { value: 'nasdaq', label: 'NASDAQ' },
+  { value: 'wig', label: 'WIG' },
+  { value: 'wig20', label: 'WIG20' },
+  { value: 'mwig40', label: 'mWIG40' },
+  { value: 'swig80', label: 'sWIG80' },
+];
+
+/** Domyślny indeks = benchmark wybrany na dashboardzie (`dashboard-benchmark`), bez „Brak". */
+function dashboardIndexDefault(): CorrelationIndexKey {
+  try {
+    const raw = window.localStorage.getItem('dashboard-benchmark');
+    const v = raw ? (JSON.parse(raw) as string) : null;
+    if (INDEX_OPTIONS.some((o) => o.value === v)) return v as CorrelationIndexKey;
+  } catch {
+    // brak dostępu / zła wartość — domyślny S&P 500 jak na dashboardzie
+  }
+  return 'sp500';
+}
+
+/** Słupek ρ od środka (0) w lewo (ujemna) lub w prawo (dodatnia); długość = |ρ|. */
+function RhoBar({ rho }: { rho: number }) {
+  const width = `${Math.min(1, Math.abs(rho)) * 50}%`;
+  const color =
+    rho >= 0
+      ? 'color-mix(in srgb, var(--loss) 75%, transparent)'
+      : 'color-mix(in srgb, var(--info) 75%, transparent)';
+  return (
+    <div className="relative h-2.5 rounded-sm bg-muted/50" aria-hidden>
+      <div className="absolute inset-y-0 left-1/2 w-px bg-border" />
+      <div
+        className="absolute inset-y-0 rounded-sm"
+        style={{
+          width,
+          backgroundColor: color,
+          ...(rho >= 0 ? { left: '50%' } : { right: '50%' }),
+        }}
+      />
+    </div>
+  );
+}
+
+/** Lista pozycji uszeregowana po korelacji z indeksem (od najbardziej „rynkowych"). */
+function IndexPositions({ result }: { result: CorrelationIndexResult }) {
+  return (
+    <div>
+      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Korelacja pozycji z {result.label}
+      </h3>
+      <ul className="space-y-1.5">
+        {result.positions.map((p) => (
+          <li
+            key={p.ticker}
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)_3rem] items-center gap-3 text-sm"
+            title={
+              p.rho === null
+                ? `${p.ticker}: za mało wspólnej historii z ${result.label}`
+                : `${p.ticker} ↔ ${result.label}: ${formatRho(p.rho)} (${p.observations} wspólnych okresów)`
+            }
+          >
+            <span className="truncate">{p.ticker}</span>
+            {p.rho === null ? (
+              <span className="text-xs text-muted-foreground">za mało historii</span>
+            ) : (
+              <RhoBar rho={p.rho} />
+            )}
+            <span className="text-right tabular-nums text-muted-foreground">
+              {p.rho === null ? '—' : formatRho(p.rho)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1.5 grid grid-cols-[5.5rem_minmax(0,1fr)_3rem] gap-3 text-[10px] text-muted-foreground">
+        <span />
+        <div className="flex justify-between tabular-nums">
+          <span>−1</span>
+          <span>0</span>
+          <span>+1</span>
+        </div>
+        <span />
+      </div>
+    </div>
+  );
+}
+
+/** „X% wahań portfela wyjaśnia indeks" (R² dla dzisiejszych udziałów) + ocena słowna. */
+function IndexSummary({ result }: { result: CorrelationIndexResult }) {
+  if (!result.portfolio) {
+    return (
+      <p className="max-w-md text-sm text-muted-foreground">
+        Za mało wspólnej historii, by policzyć korelację portfela z {result.label}.
+      </p>
+    );
+  }
+  const { pct, verdict } = describeMarketShare(result.portfolio.rho);
+  return (
+    <div className="max-w-md space-y-1.5">
+      <p className="text-sm leading-snug text-muted-foreground">
+        <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
+          {pct}%
+        </span>{' '}
+        wahań Twojego portfela wyjaśnia{' '}
+        <span className="font-medium text-foreground">{result.label}</span>
+      </p>
+      <p className="text-xs leading-snug text-muted-foreground">{verdict}</p>
+      <p className="text-xs leading-snug text-muted-foreground">
+        Korelacja portfela z {result.label}: {formatRho(result.portfolio.rho)} — dla dzisiejszych
+        udziałów pozycji.
+      </p>
+    </div>
+  );
+}
+
 export function CorrelationCard({ positions }: Props) {
   const [period, setPeriod] = useState<CorrelationPeriod>('1y');
   const [frequency, setFrequency] = useState<CorrelationFrequency>('weekly');
   const [currency, setCurrency] = useState<CorrelationCurrencyMode>('local');
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
+  const [view, setView] = useState<CorrelationView>('pairs');
+  const [indexKey, setIndexKey] = useLocalStorage<CorrelationIndexKey>(
+    'correlation-index',
+    dashboardIndexDefault(),
+  );
 
   // Opcje (nieliniowe, krótkie) i obligacje (prawie płaska cena) nic tu nie mówią;
   // shorty pomijamy — ich udział jest ujemny.
@@ -356,11 +511,39 @@ export function CorrelationCard({ positions }: Props) {
     placeholderData: keepPreviousData,
   });
 
+  // Widok indeksu: osobne zapytanie (z udziałami — korelacja PORTFELA od nich zależy).
+  const weightsKey = instruments
+    .map((i) => `${i.ticker}:${(weightByTicker.get(i.ticker) ?? 0).toFixed(2)}`)
+    .join('|');
+  const indexQuery = useQuery({
+    queryKey: [
+      ...QUERY_KEYS.correlation,
+      'index',
+      indexKey,
+      weightsKey,
+      period,
+      frequency,
+      currency,
+    ],
+    queryFn: () =>
+      api.postCorrelation({
+        instruments: instruments.map((i) => ({ ...i, weight: weightByTicker.get(i.ticker) ?? 0 })),
+        period,
+        frequency,
+        currency,
+        index: indexKey,
+      }),
+    enabled: view === 'index' && instruments.length > 1,
+    staleTime: 60 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+
   const stats = useMemo(() => {
     if (!data || data.tickers.length < 2) return null;
     const w = normalizedWeights(data.tickers, weightByTicker);
     return {
       nEff: effectiveBets(data.matrix, w),
+      ceiling: diversificationCeiling(data.matrix),
       reason: explainEquivalentPortfolio({
         tickers: data.tickers,
         matrix: data.matrix,
@@ -394,7 +577,8 @@ export function CorrelationCard({ positions }: Props) {
                   <CorrelationHelp frequency={frequency} nEff={stats?.nEff ?? null} />
                 </TooltipContent>
               </UITooltip>
-              {isFetching && !isLoading && (
+              {((isFetching && !isLoading) ||
+                (view === 'index' && indexQuery.isFetching && !indexQuery.isLoading)) && (
                 <Loader2
                   className="h-3 w-3 animate-spin text-muted-foreground"
                   aria-label="Odświeżanie"
@@ -439,99 +623,161 @@ export function CorrelationCard({ positions }: Props) {
           </p>
         ) : (
           <>
-            {/* Układ wg szerokości KARTY (container query), nie okna — sidebar i
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Segment
+                ariaLabel="Rodzaj korelacji"
+                options={VIEW_OPTIONS}
+                value={view}
+                onChange={setView}
+              />
+              {view === 'index' && (
+                <Select
+                  value={indexKey}
+                  onValueChange={(v) => setIndexKey(v as CorrelationIndexKey)}
+                >
+                  <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Indeks">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {INDEX_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value} className="text-xs">
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            {view === 'index' ? (
+              indexQuery.isLoading ? (
+                <LoadingSpinner />
+              ) : indexQuery.isError || !indexQuery.data ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Nie udało się policzyć korelacji z indeksem.
+                </p>
+              ) : !indexQuery.data.index ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Brak historii indeksu {INDEX_OPTIONS.find((o) => o.value === indexKey)?.label} w
+                  wybranym okresie — wybierz inny indeks lub okres.
+                </p>
+              ) : (
+                <div className="@container">
+                  <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,40rem)_minmax(15rem,1fr)]">
+                    <div className="@3xl:col-start-2 @3xl:row-start-1">
+                      <IndexSummary result={indexQuery.data.index} />
+                    </div>
+                    <div className="min-w-0 @3xl:col-start-1 @3xl:row-start-1">
+                      <IndexPositions result={indexQuery.data.index} />
+                    </div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <>
+                {/* Układ wg szerokości KARTY (container query), nie okna — sidebar i
                 szerokość panelu zmieniają miejsce realnie dostępne. Od @3xl macierz ma
                 naturalną szerokość (auto) i zajmuje 2 wiersze, a podsumowanie i listy
                 wypełniają resztę karty. Kolejność w DOM = kolejność w układzie wąskim
                 (podsumowanie → macierz → listy). */}
-            <div className="@container">
-              <div
-                className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,var(--heatmap-max))_minmax(15rem,1fr)] @3xl:grid-rows-[auto_1fr]"
-                style={{ '--heatmap-max': heatmapMax } as CSSProperties}
-              >
-                {stats && (
-                  <div className="@3xl:col-start-2 @3xl:row-start-1">
-                    {stats.nEff !== null && (
-                      <EquivalentPortfolio n={n} nEff={stats.nEff} reason={stats.reason} />
+                <div className="@container">
+                  <div
+                    className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,var(--heatmap-max))_minmax(15rem,1fr)] @3xl:grid-rows-[auto_1fr]"
+                    style={{ '--heatmap-max': heatmapMax } as CSSProperties}
+                  >
+                    {stats && (
+                      <div className="@3xl:col-start-2 @3xl:row-start-1">
+                        {stats.nEff !== null && (
+                          <EquivalentPortfolio
+                            n={n}
+                            nEff={stats.nEff}
+                            reason={stats.reason}
+                            ceiling={stats.ceiling}
+                          />
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
 
-                <div
-                  className={cn(
-                    // min-w-0: element siatki ma domyślnie min-width:auto i szeroka macierz
-                    // rozpychałaby kartę zamiast przewijać się w swoim overflow-x-auto.
-                    'min-w-0 w-full max-w-[var(--heatmap-max)] @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2',
-                    n > MAX_MOBILE_MATRIX && 'hidden sm:block',
-                  )}
-                >
-                  <Heatmap data={data} hover={hover} onHover={setHover} />
-                  <div className="mt-2 space-y-1">
-                    <ScaleLegend />
-                    <p className="text-[11px] text-muted-foreground tabular-nums min-h-[1rem]">
-                      {hover
-                        ? hoverRho === null
-                          ? `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: za mało wspólnej historii`
-                          : `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: ${formatRho(hoverRho)} · ${data.observations[hover.i][hover.j]} wspólnych ${unit}`
-                        : 'Wskaż komórkę, by zobaczyć parę'}
-                    </p>
+                    <div
+                      className={cn(
+                        // min-w-0: element siatki ma domyślnie min-width:auto i szeroka macierz
+                        // rozpychałaby kartę zamiast przewijać się w swoim overflow-x-auto.
+                        'min-w-0 w-full max-w-[var(--heatmap-max)] @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2',
+                        n > MAX_MOBILE_MATRIX && 'hidden sm:block',
+                      )}
+                    >
+                      <Heatmap data={data} hover={hover} onHover={setHover} />
+                      <div className="mt-2 space-y-1">
+                        <ScaleLegend />
+                        <p className="text-[11px] text-muted-foreground tabular-nums min-h-[1rem]">
+                          {hover
+                            ? hoverRho === null
+                              ? `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: za mało wspólnej historii`
+                              : `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: ${formatRho(hoverRho)} · ${data.observations[hover.i][hover.j]} wspólnych ${unit}`
+                            : 'Wskaż komórkę, by zobaczyć parę'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {stats && (
+                      <div className="grid content-start gap-5 text-sm @md:grid-cols-2 @3xl:col-start-2 @3xl:row-start-2 @3xl:grid-cols-1 @[80rem]:grid-cols-2">
+                        <section>
+                          <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                            Silnie powiązane (≥ {formatRho(STRONG_CORRELATION)})
+                          </h3>
+                          {stats.pairs.length === 0 ? (
+                            <p className="max-w-xs text-xs text-muted-foreground">
+                              Żadna para nie przekracza progu — pozycje są względnie niezależne.
+                            </p>
+                          ) : (
+                            <ul className="max-w-[15rem] space-y-1">
+                              {stats.pairs.map((p) => (
+                                <li
+                                  key={`${p.a}|${p.b}`}
+                                  className="flex items-center justify-between gap-2"
+                                >
+                                  <span className="truncate">
+                                    {p.a} <span className="text-muted-foreground">↔</span> {p.b}
+                                  </span>
+                                  <span className="flex items-center gap-1.5 tabular-nums font-medium">
+                                    <span
+                                      className="inline-block h-2.5 w-2.5 rounded-sm"
+                                      style={{ backgroundColor: correlationCellBackground(p.rho) }}
+                                      aria-hidden
+                                    />
+                                    {formatRho(p.rho)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </section>
+                        {stats.diversifiers.length > 0 && (
+                          <section>
+                            <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                              Najlepiej dywersyfikują
+                            </h3>
+                            <ul className="max-w-[15rem] space-y-1">
+                              {stats.diversifiers.map((d) => (
+                                <li
+                                  key={d.ticker}
+                                  className="flex items-center justify-between gap-2"
+                                >
+                                  <span className="truncate">{d.ticker}</span>
+                                  <span className="tabular-nums text-muted-foreground">
+                                    śr. {formatRho(d.avgRho)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
-
-                {stats && (
-                  <div className="grid content-start gap-5 text-sm @md:grid-cols-2 @3xl:col-start-2 @3xl:row-start-2 @3xl:grid-cols-1 @[80rem]:grid-cols-2">
-                    <section>
-                      <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Silnie powiązane (≥ {formatRho(STRONG_CORRELATION)})
-                      </h3>
-                      {stats.pairs.length === 0 ? (
-                        <p className="max-w-xs text-xs text-muted-foreground">
-                          Żadna para nie przekracza progu — pozycje są względnie niezależne.
-                        </p>
-                      ) : (
-                        <ul className="max-w-[15rem] space-y-1">
-                          {stats.pairs.map((p) => (
-                            <li
-                              key={`${p.a}|${p.b}`}
-                              className="flex items-center justify-between gap-2"
-                            >
-                              <span className="truncate">
-                                {p.a} <span className="text-muted-foreground">↔</span> {p.b}
-                              </span>
-                              <span className="flex items-center gap-1.5 tabular-nums font-medium">
-                                <span
-                                  className="inline-block h-2.5 w-2.5 rounded-sm"
-                                  style={{ backgroundColor: correlationCellBackground(p.rho) }}
-                                  aria-hidden
-                                />
-                                {formatRho(p.rho)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                    {stats.diversifiers.length > 0 && (
-                      <section>
-                        <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                          Najlepiej dywersyfikują
-                        </h3>
-                        <ul className="max-w-[15rem] space-y-1">
-                          {stats.diversifiers.map((d) => (
-                            <li key={d.ticker} className="flex items-center justify-between gap-2">
-                              <span className="truncate">{d.ticker}</span>
-                              <span className="tabular-nums text-muted-foreground">
-                                śr. {formatRho(d.avgRho)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+              </>
+            )}
 
             {data.skipped.length > 0 && (
               <p className="mt-3 text-[11px] text-muted-foreground">

@@ -92,7 +92,12 @@ import {
   buildDividendIsinResolver,
 } from '../services/dividend-position-link.js';
 import { computeRiskReturnFromPrices } from '../services/risk-return.js';
-import { buildCorrelationResponse, parseCorrelationRequest } from '../services/correlation.js';
+import {
+  buildCorrelationResponse,
+  correlationSince,
+  parseCorrelationRequest,
+  type IndexInput,
+} from '../services/correlation.js';
 import { loadHistoricalPrices } from '../services/history-cache.js';
 import { fetchStooqHistory } from '../services/stooq.js';
 import {
@@ -1035,7 +1040,27 @@ router.post(
     const parsed = parseCorrelationRequest(req.body);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
     const today = new Date().toISOString().slice(0, 10);
-    res.json(buildCorrelationResponse(parsed.value, loadHistoricalPrices, today));
+
+    // Indeks: te same źródła co benchmark wykresu (cache-first, sieć tylko przy
+    // braku danych — jedna seria na żądanie). Awaria źródła = sekcja `index: null`,
+    // nie 500 — macierz pozycji liczy się dalej.
+    let index: IndexInput | undefined;
+    const key = parsed.value.index;
+    if (key) {
+      const cfg = BENCHMARKS[key];
+      const since = correlationSince(parsed.value.period, today);
+      let prices: Array<{ date: string; close: number }> = [];
+      try {
+        prices =
+          cfg.source === 'stooq'
+            ? await fetchStooqHistory(cfg.stooqTicker, since)
+            : await fetchYahooHistory(cfg.yahooTicker, since, today);
+      } catch {
+        // źródło niedostępne — sekcja indeksu wróci jako null
+      }
+      index = { key, label: cfg.label, currency: cfg.currency, prices };
+    }
+    res.json(buildCorrelationResponse(parsed.value, loadHistoricalPrices, today, index));
   }),
 );
 
