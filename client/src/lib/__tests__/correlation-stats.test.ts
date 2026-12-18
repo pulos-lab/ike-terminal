@@ -8,6 +8,7 @@ import {
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
   heatmapMaxWidthRem,
+  mainIndexForPortfolio,
   normalizedWeights,
   positionCountGenitive,
   sameDirectionShare,
@@ -233,5 +234,62 @@ describe('describeMarketShare', () => {
     expect(describeMarketShare(0.4).pct).toBe(16);
     expect(describeMarketShare(0.4).verdict).toMatch(/własnymi drogami/);
     expect(describeMarketShare(-0.5).verdict).toMatch(/przeciwnie do indeksu/);
+  });
+});
+
+describe('mainIndexForPortfolio', () => {
+  it('największa część w PLN → WIG (demo: PLN 43%, EUR 37%, USD 20%)', () => {
+    const r = mainIndexForPortfolio([
+      { currency: 'PLN', weight: 12 },
+      { currency: 'PLN', weight: 20.6 },
+      { currency: 'PLN', weight: 10.6 },
+      { currency: 'EUR', weight: 36.6 },
+      { currency: 'USD', weight: 11.1 },
+      { currency: 'USD', weight: 8.9 },
+    ]);
+    expect(r.key).toBe('wig');
+    expect(r.currency).toBe('PLN');
+    expect(Math.round(r.share * 100)).toBe(43);
+  });
+
+  it('największa część w USD → S&P 500', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 60 },
+        { currency: 'PLN', weight: 40 },
+      ]),
+    ).toEqual({ key: 'sp500', label: 'S&P 500', currency: 'USD', share: 0.6 });
+  });
+
+  it('inna waluta zagraniczna (EUR, GBX≡GBP) → S&P 500', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'EUR', weight: 50 },
+        { currency: 'PLN', weight: 30 },
+        { currency: 'USD', weight: 20 },
+      ]).key,
+    ).toBe('sp500');
+    const gb = mainIndexForPortfolio([
+      { currency: 'GBX', weight: 30 },
+      { currency: 'GBP', weight: 30 },
+      { currency: 'PLN', weight: 40 },
+    ]);
+    expect(gb).toMatchObject({ key: 'sp500', currency: 'GBP' });
+  });
+
+  it('remis → PLN; bez udziałów liczy pozycje po równo', () => {
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 50 },
+        { currency: 'PLN', weight: 50 },
+      ]).key,
+    ).toBe('wig');
+    expect(
+      mainIndexForPortfolio([
+        { currency: 'USD', weight: 0 },
+        { currency: 'USD', weight: 0 },
+        { currency: 'PLN', weight: 0 },
+      ]),
+    ).toMatchObject({ key: 'sp500', currency: 'USD' });
   });
 });

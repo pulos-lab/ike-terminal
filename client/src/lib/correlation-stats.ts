@@ -3,6 +3,7 @@
  * Macierz liczy backend (`POST /portfolio/correlation`); tu dochodzą udziały
  * pozycji, które zna tylko klient.
  */
+import { currencyBucket, type CorrelationIndexKey } from 'shared';
 import { formatNumber } from './formatters';
 
 /** Próg pary „silnie powiązanej". */
@@ -293,6 +294,50 @@ export function describeMarketShare(rho: number): { pct: number; verdict: string
     pct,
     verdict: 'Portfel chodzi głównie własnymi drogami — indeks wyjaśnia niewielką część wahań.',
   };
+}
+
+// ─── Dobór głównego indeksu ──────────────────────────────────────────────────
+
+export interface MainIndexChoice {
+  key: Extract<CorrelationIndexKey, 'wig' | 'sp500'>;
+  label: string;
+  /** Waluta z największym udziałem w portfelu (GBX liczony jako GBP). */
+  currency: string;
+  /** Jej udział (0–1). */
+  share: number;
+}
+
+/**
+ * Jeden główny indeks do porównania: portfel głównie w PLN → WIG, w każdym
+ * innym przypadku → S&P 500 (USD wprost; EUR/GBP/… bo z dostępnych indeksów
+ * S&P 500 najlepiej oddaje rynki zagraniczne — światowe ETF-y mają z nim ρ≈0,85).
+ * Przesądza waluta z NAJWIĘKSZYM udziałem; remis → PLN (deterministycznie).
+ * Bez udziałów (same zera) liczy pozycje po równo.
+ */
+export function mainIndexForPortfolio(
+  items: Array<{ currency: string; weight: number }>,
+): MainIndexChoice {
+  const byCurrency = new Map<string, number>();
+  const useCount = items.every((i) => !(i.weight > 0));
+  for (const i of items) {
+    const ccy = currencyBucket(i.currency) || 'PLN';
+    byCurrency.set(ccy, (byCurrency.get(ccy) ?? 0) + (useCount ? 1 : Math.max(0, i.weight)));
+  }
+  const total = [...byCurrency.values()].reduce((a, b) => a + b, 0);
+  let top = 'PLN';
+  let topW = -1;
+  for (const [ccy, w] of [...byCurrency.entries()].sort(([a], [b]) =>
+    a === 'PLN' ? -1 : b === 'PLN' ? 1 : a.localeCompare(b),
+  )) {
+    if (w > topW) {
+      top = ccy;
+      topW = w;
+    }
+  }
+  const share = total > 0 ? Math.max(0, topW) / total : 0;
+  return top === 'PLN'
+    ? { key: 'wig', label: 'WIG', currency: top, share }
+    : { key: 'sp500', label: 'S&P 500', currency: top, share };
 }
 
 // ─── Geometria macierzy ──────────────────────────────────────────────────────

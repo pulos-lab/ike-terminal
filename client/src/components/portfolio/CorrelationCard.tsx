@@ -4,7 +4,6 @@ import { Info, Loader2 } from 'lucide-react';
 import type {
   CorrelationCurrencyMode,
   CorrelationFrequency,
-  CorrelationIndexKey,
   CorrelationIndexResult,
   CorrelationPeriod,
   CorrelationResponse,
@@ -21,14 +20,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { useLocalStorage } from '@/lib/use-local-storage';
 import { formatNumber } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import {
@@ -38,6 +29,7 @@ import {
   diversificationCeiling,
   correlationCellBackground,
   describeMarketShare,
+  mainIndexForPortfolio,
   effectiveBets,
   equivalentPortfolioSize,
   explainEquivalentPortfolio,
@@ -186,9 +178,10 @@ function CorrelationHelp({
         pozycji.
       </p>
       <p>
-        Widok „Z indeksem" pokazuje, jak mocno każda pozycja chodzi z wybranym indeksem, a „X% wahań
-        portfela wyjaśnia indeks" to kwadrat korelacji portfela z indeksem (R²) — dla dzisiejszych
-        udziałów pozycji.
+        Widok „Z indeksem" pokazuje, jak mocno każda pozycja chodzi z głównym indeksem — WIG, gdy
+        największa część portfela jest w PLN, w przeciwnym razie S&P 500. „X% wahań portfela
+        wyjaśnia indeks" to kwadrat korelacji portfela z indeksem (R²) — dla dzisiejszych udziałów
+        pozycji.
       </p>
       <p className="opacity-75">
         Zwroty tygodniowe są domyślne, bo różne dni wolne i godziny sesji GPW/USA zaniżają korelację
@@ -361,27 +354,6 @@ const VIEW_OPTIONS: Array<{ value: CorrelationView; label: string }> = [
   { value: 'index', label: 'Z indeksem' },
 ];
 
-const INDEX_OPTIONS: Array<{ value: CorrelationIndexKey; label: string }> = [
-  { value: 'sp500', label: 'S&P 500' },
-  { value: 'nasdaq', label: 'NASDAQ' },
-  { value: 'wig', label: 'WIG' },
-  { value: 'wig20', label: 'WIG20' },
-  { value: 'mwig40', label: 'mWIG40' },
-  { value: 'swig80', label: 'sWIG80' },
-];
-
-/** Domyślny indeks = benchmark wybrany na dashboardzie (`dashboard-benchmark`), bez „Brak". */
-function dashboardIndexDefault(): CorrelationIndexKey {
-  try {
-    const raw = window.localStorage.getItem('dashboard-benchmark');
-    const v = raw ? (JSON.parse(raw) as string) : null;
-    if (INDEX_OPTIONS.some((o) => o.value === v)) return v as CorrelationIndexKey;
-  } catch {
-    // brak dostępu / zła wartość — domyślny S&P 500 jak na dashboardzie
-  }
-  return 'sp500';
-}
-
 /** Słupek ρ od środka (0) w lewo (ujemna) lub w prawo (dodatnia); długość = |ρ|. */
 function RhoBar({ rho }: { rho: number }) {
   const width = `${Math.min(1, Math.abs(rho)) * 50}%`;
@@ -481,10 +453,6 @@ export function CorrelationCard({ positions }: Props) {
   const [currency, setCurrency] = useState<CorrelationCurrencyMode>('local');
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
   const [view, setView] = useState<CorrelationView>('pairs');
-  const [indexKey, setIndexKey] = useLocalStorage<CorrelationIndexKey>(
-    'correlation-index',
-    dashboardIndexDefault(),
-  );
 
   // Opcje (nieliniowe, krótkie) i obligacje (prawie płaska cena) nic tu nie mówią;
   // shorty pomijamy — ich udział jest ujemny.
@@ -510,6 +478,19 @@ export function CorrelationCard({ positions }: Props) {
     staleTime: 60 * 60 * 1000,
     placeholderData: keepPreviousData,
   });
+
+  // Jeden główny indeks dobrany do portfela: większość w PLN → WIG, inaczej S&P 500.
+  const mainIndex = useMemo(
+    () =>
+      mainIndexForPortfolio(
+        instruments.map((i) => ({
+          currency: i.currency,
+          weight: weightByTicker.get(i.ticker) ?? 0,
+        })),
+      ),
+    [instruments, weightByTicker],
+  );
+  const indexKey = mainIndex.key;
 
   // Widok indeksu: osobne zapytanie (z udziałami — korelacja PORTFELA od nich zależy).
   const weightsKey = instruments
@@ -631,21 +612,15 @@ export function CorrelationCard({ positions }: Props) {
                 onChange={setView}
               />
               {view === 'index' && (
-                <Select
-                  value={indexKey}
-                  onValueChange={(v) => setIndexKey(v as CorrelationIndexKey)}
-                >
-                  <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Indeks">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INDEX_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value} className="text-xs">
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Porównanie z{' '}
+                  <span className="font-medium text-foreground">{mainIndex.label}</span> —
+                  największa część portfela jest w {mainIndex.currency} (
+                  {Math.round(mainIndex.share * 100)}%)
+                  {mainIndex.currency !== 'PLN' && mainIndex.currency !== 'USD'
+                    ? '; dla rynków zagranicznych porównujemy z S&P 500.'
+                    : '.'}
+                </p>
               )}
             </div>
 
@@ -658,8 +633,8 @@ export function CorrelationCard({ positions }: Props) {
                 </p>
               ) : !indexQuery.data.index ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Brak historii indeksu {INDEX_OPTIONS.find((o) => o.value === indexKey)?.label} w
-                  wybranym okresie — wybierz inny indeks lub okres.
+                  Brak historii indeksu {mainIndex.label} w wybranym okresie — spróbuj innego
+                  okresu.
                 </p>
               ) : (
                 <div className="@container">
