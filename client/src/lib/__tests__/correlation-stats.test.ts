@@ -10,6 +10,7 @@ import {
   heatmapCellHeightRem,
   heatmapColumnRem,
   heatmapMaxWidthRem,
+  limitMatrixToLargest,
   mainIndexForPortfolio,
   normalizedWeights,
   sameDirectionShare,
@@ -285,7 +286,10 @@ describe('geometria macierzy', () => {
     expect(heatmapCellHeightRem(6)).toBe(2.5); // 4 × 0,7 = 2,8 → sufit 2,5
     expect(heatmapCellHeightRem(13)).toBeCloseTo((34 / 13) * 0.7, 10);
     expect(heatmapCellHeightRem(13) * 16).toBeLessThan(30);
-    expect(heatmapCellHeightRem(40)).toBeCloseTo(1.575, 10);
+    // bez liczb (> 16 pozycji) — stała niska komórka
+    expect(heatmapCellHeightRem(16)).toBeCloseTo(2.25 * 0.7, 10);
+    expect(heatmapCellHeightRem(17)).toBe(1.25);
+    expect(heatmapCellHeightRem(40)).toBe(1.25);
   });
 });
 
@@ -327,5 +331,40 @@ describe('describeDiversificationAction', () => {
     expect(describeDiversificationAction({ kind: 'balanced' }).title).toBe(
       'Ryzyko jest dobrze rozłożone',
     );
+  });
+});
+
+describe('limitMatrixToLargest', () => {
+  const T = ['A', 'B', 'C', 'D', 'E'];
+  const M = T.map((_, i) => T.map((_, j) => (i === j ? 1 : (i + 1) * 0.1 + (j + 1) * 0.01)));
+  const O = T.map((_, i) => T.map((_, j) => i * 10 + j));
+  const W = new Map([
+    ['A', 5],
+    ['B', 40],
+    ['C', 1],
+    ['D', 30],
+    ['E', 24],
+  ]);
+
+  it('≤ max → bez zmian', () => {
+    const r = limitMatrixToLargest(T, M, O, W, 5);
+    expect(r).toEqual({ tickers: T, matrix: M, observations: O, hidden: 0 });
+  });
+
+  it('największe udziałem, w ORYGINALNEJ kolejności (klastry zostają obok siebie)', () => {
+    const r = limitMatrixToLargest(T, M, O, W, 3);
+    expect(r.tickers).toEqual(['B', 'D', 'E']);
+    expect(r.hidden).toBe(2);
+    expect(r.matrix[0][1]).toBe(M[1][3]);
+    expect(r.matrix[2][2]).toBe(1);
+    expect(r.observations[1][2]).toBe(O[3][4]);
+  });
+
+  it('domyślny limit 20; remis udziałów → kolejność macierzy', () => {
+    const many = Array.from({ length: 25 }, (_, i) => `T${i}`);
+    const m = many.map(() => many.map(() => 0));
+    const r = limitMatrixToLargest(many, m, m, new Map());
+    expect(r.tickers).toEqual(many.slice(0, 20));
+    expect(r.hidden).toBe(5);
   });
 });

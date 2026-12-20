@@ -354,6 +354,45 @@ export function mainIndexForPortfolio(
     : { key: 'sp500', label: 'S&P 500', currency: top, share };
 }
 
+// ─── Ograniczenie macierzy do największych pozycji ───────────────────────────
+
+/** Powyżej tylu pozycji macierz pokazuje tylko największe udziałem (karta rosła liniowo w pionie). */
+export const HEATMAP_MAX_POSITIONS = 20;
+
+/**
+ * Wycinek macierzy dla `max` pozycji o największych udziałach — w ORYGINALNEJ
+ * kolejności (klastry z serwera zostają obok siebie). Wnioski i listy liczy się
+ * dalej na pełnej macierzy; to wyłącznie widok. Remis udziałów → kolejność macierzy.
+ */
+export function limitMatrixToLargest(
+  tickers: string[],
+  matrix: Array<Array<number | null>>,
+  observations: number[][],
+  weightByTicker: Map<string, number>,
+  max = HEATMAP_MAX_POSITIONS,
+): {
+  tickers: string[];
+  matrix: Array<Array<number | null>>;
+  observations: number[][];
+  hidden: number;
+} {
+  if (tickers.length <= max) return { tickers, matrix, observations, hidden: 0 };
+  const keep = new Set(
+    tickers
+      .map((t, i) => ({ i, w: weightByTicker.get(t) ?? 0 }))
+      .sort((a, b) => b.w - a.w || a.i - b.i)
+      .slice(0, max)
+      .map((x) => x.i),
+  );
+  const idx = tickers.map((_, i) => i).filter((i) => keep.has(i));
+  return {
+    tickers: idx.map((i) => tickers[i]),
+    matrix: idx.map((i) => idx.map((j) => matrix[i][j])),
+    observations: idx.map((i) => idx.map((j) => observations[i][j])),
+    hidden: tickers.length - idx.length,
+  };
+}
+
 // ─── Geometria macierzy ──────────────────────────────────────────────────────
 
 /** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */
@@ -388,8 +427,15 @@ export function heatmapMaxWidthRem(n: number): number {
   return n * heatmapColumnRem(n) + HEATMAP_LABELS_REM;
 }
 
-/** Wysokość komórki (rem) — 0,7 szerokości kolumny, w granicach [1,25; 2,5]. */
+/** Do tylu pozycji komórki pokazują liczby; powyżej — sam kolor (wartość w podglądzie pary). */
+export const HEATMAP_NUMBERS_MAX = 16;
+
+/**
+ * Wysokość komórki (rem) — 0,7 szerokości kolumny, w granicach [1,25; 2,5].
+ * Bez liczb (> 16 pozycji) komórka nie potrzebuje miejsca na tekst: stałe 1,25 rem.
+ */
 export function heatmapCellHeightRem(n: number): number {
+  if (n > HEATMAP_NUMBERS_MAX) return HEATMAP_CELL_MIN_H_REM;
   return Math.min(
     HEATMAP_CELL_MAX_H_REM,
     Math.max(HEATMAP_CELL_MIN_H_REM, heatmapColumnRem(n) * HEATMAP_CELL_ASPECT),

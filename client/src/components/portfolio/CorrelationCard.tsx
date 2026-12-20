@@ -32,7 +32,10 @@ import {
   heatmapCellHeightRem,
   type DiversificationAction,
   mainIndexForPortfolio,
+  HEATMAP_MAX_POSITIONS,
+  HEATMAP_NUMBERS_MAX,
   heatmapMaxWidthRem,
+  limitMatrixToLargest,
   normalizedWeights,
   sameDirectionShare,
   strongPairs,
@@ -62,16 +65,13 @@ const SKIP_LABEL: Record<CorrelationSkipReason, string> = {
   'no-fx': 'brak historii kursu waluty',
 };
 
-/**
- * Powyżej tylu instrumentów liczby w komórkach przestają się mieścić — zostaje kolor + podgląd.
- * Próg celowo wysoko: przełączenie okresu potrafi dodać/odjąć pozycję (inna historia w oknie)
- * i przy progu tuż nad typowym portfelem piramida „skakała" między dwoma wyglądami.
- */
-const MAX_CELLS_WITH_NUMBERS = 16;
 /** Do tylu instrumentów komórki są powiększone. */
 const LARGE_CELLS_MAX = 8;
-/** Powyżej tylu instrumentów macierz na telefonie jest nieczytelna — zostają listy. */
-const MAX_MOBILE_MATRIX = 8;
+/**
+ * Powyżej tylu instrumentów macierz na telefonie się nie mieści (zmierzone: 7–8 pozycji
+ * = 321–359 px przy ~309 px miejsca, przewijanie w bok) — zostają wnioski i listy.
+ */
+const MAX_MOBILE_MATRIX = 6;
 
 /** Podpis kolumny bez sufiksu giełdy (`VWCE.DE` → `VWCE`) — wąska kolumna; pełny ticker w `title` i w wierszach. */
 function shortTicker(ticker: string): string {
@@ -222,7 +222,7 @@ function Heatmap({
   onHover: (h: { i: number; j: number } | null) => void;
 }) {
   const n = data.tickers.length;
-  const showNumbers = n <= MAX_CELLS_WITH_NUMBERS;
+  const showNumbers = n <= HEATMAP_NUMBERS_MAX;
   // Tabela ma w-full — kolumny dzielą szerokość swojej części karty (sufit
   // `heatmapMaxWidthRem`), a wysokość komórki to ¾ szerokości kolumny — przy
   // wielu pozycjach komórki są bliżej kwadratu niż szerokie paski.
@@ -529,10 +529,31 @@ export function CorrelationCard({ positions }: Props) {
   if (instruments.length < 2) return null;
 
   const periodTitle = PERIOD_OPTIONS.find((o) => o.value === period)?.title ?? '';
-  const hoverRho = hover && data ? data.matrix[hover.i][hover.j] : null;
   const unit = data?.frequency === 'weekly' ? 'tygodni' : 'sesji';
   const n = data?.tickers.length ?? 0;
-  const heatmapMax = `${heatmapMaxWidthRem(n)}rem`;
+  // Widok macierzy: powyżej 20 pozycji tylko największe udziałem (karta rosła
+  // liniowo w pionie — 30 pozycji = wyższa niż ekran). Wnioski i listy liczą się
+  // na pełnej macierzy (`stats`).
+  const matrixView = data
+    ? limitMatrixToLargest(data.tickers, data.matrix, data.observations, weightByTicker)
+    : null;
+  const heatmapData =
+    data && matrixView
+      ? {
+          ...data,
+          tickers: matrixView.tickers,
+          matrix: matrixView.matrix,
+          observations: matrixView.observations,
+        }
+      : null;
+  const viewN = heatmapData?.tickers.length ?? 0;
+  const heatmapMax = `${heatmapMaxWidthRem(viewN)}rem`;
+  // Indeksy najechania mogą wskazywać poza macierz po zmianie okresu — stąd `?.`.
+  const hoverRho = (hover && heatmapData?.matrix[hover.i]?.[hover.j]) ?? null;
+  const hoverPair =
+    hover && heatmapData && hover.i < viewN && hover.j < viewN
+      ? `${heatmapData.tickers[hover.i]} ↔ ${heatmapData.tickers[hover.j]}`
+      : null;
 
   return (
     <Card>
@@ -662,19 +683,27 @@ export function CorrelationCard({ positions }: Props) {
                         // min-w-0: element siatki ma domyślnie min-width:auto i szeroka macierz
                         // rozpychałaby kartę zamiast przewijać się w swoim overflow-x-auto.
                         'min-w-0 w-full max-w-[var(--heatmap-max)] @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2',
-                        n > MAX_MOBILE_MATRIX && 'hidden sm:block',
+                        viewN > MAX_MOBILE_MATRIX && 'hidden sm:block',
                       )}
                     >
-                      <Heatmap data={data} hover={hover} onHover={setHover} />
+                      {heatmapData && (
+                        <Heatmap data={heatmapData} hover={hover} onHover={setHover} />
+                      )}
                       <div className="mt-2 space-y-1">
                         <ScaleLegend />
                         <p className="text-[11px] text-muted-foreground tabular-nums min-h-[1rem]">
-                          {hover
+                          {hoverPair && hover && heatmapData
                             ? hoverRho === null
-                              ? `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: za mało wspólnej historii`
-                              : `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: ${formatRho(hoverRho)} · ${data.observations[hover.i][hover.j]} wspólnych ${unit}`
+                              ? `${hoverPair}: za mało wspólnej historii`
+                              : `${hoverPair}: ${formatRho(hoverRho)} · ${heatmapData.observations[hover.i][hover.j]} wspólnych ${unit}`
                             : 'Wskaż komórkę, by zobaczyć parę'}
                         </p>
+                        {matrixView && matrixView.hidden > 0 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Macierz: {HEATMAP_MAX_POSITIONS} największych pozycji z {n}. Wnioski i
+                            listy obok liczone są dla wszystkich.
+                          </p>
+                        )}
                       </div>
                     </div>
 
