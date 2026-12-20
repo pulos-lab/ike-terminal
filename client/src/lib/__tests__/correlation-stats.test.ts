@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
+  averagePairCorrelation,
   bestDiversifiers,
+  correlatedGroups,
   correlationCellBackground,
+  describeDiversificationAction,
   describeMarketShare,
-  diversificationCeiling,
-  effectiveBets,
-  equivalentPortfolioSize,
-  explainEquivalentPortfolio,
+  diversificationActions,
+  heatmapCellHeightRem,
+  heatmapColumnRem,
   heatmapMaxWidthRem,
   mainIndexForPortfolio,
   normalizedWeights,
-  positionCountGenitive,
   sameDirectionShare,
   strongPairs,
 } from '../correlation-stats';
@@ -27,32 +28,6 @@ describe('normalizedWeights', () => {
     ]);
     expect(normalizedWeights(['A', 'B'], w)).toEqual([0.75, 0.25]);
     expect(normalizedWeights(['C', 'D'], w)).toEqual([0.5, 0.5]);
-  });
-});
-
-describe('effectiveBets', () => {
-  it('wszystkie ρ=1 → 1; ρ=0 przy równych udziałach → N', () => {
-    expect(effectiveBets(ident(4, 1), [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(1, 10);
-    expect(effectiveBets(ident(4, 0), [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(4, 10);
-  });
-
-  it('ρ=0 przy nierównych udziałach → odwrotność HHI', () => {
-    const w = [0.5, 0.3, 0.2];
-    expect(effectiveBets(ident(3, 0), w)).toBeCloseTo(1 / (0.25 + 0.09 + 0.04), 10);
-  });
-
-  it('null liczy się jak 0', () => {
-    expect(effectiveBets(ident(2, null), [0.5, 0.5])).toBeCloseTo(2, 10);
-  });
-
-  it('dwie pary bliźniaków → ~2 niezależne zakłady', () => {
-    const m = [
-      [1, 1, 0, 0],
-      [1, 1, 0, 0],
-      [0, 0, 1, 1],
-      [0, 0, 1, 1],
-    ];
-    expect(effectiveBets(m, [0.25, 0.25, 0.25, 0.25])).toBeCloseTo(2, 10);
   });
 });
 
@@ -86,140 +61,19 @@ describe('correlationCellBackground', () => {
     expect(correlationCellBackground(-0.9)).toContain('var(--info)');
     expect(correlationCellBackground(null)).toBeUndefined();
     expect(correlationCellBackground(1)).toContain('80%');
+    // nieliniowo: słaba korelacja prawie niewidoczna, silna wyraźna
+    expect(correlationCellBackground(0.2)).toContain(' 10%');
+    expect(correlationCellBackground(0.7)).toContain(' 47%');
   });
 });
 
-describe('opis słowny', () => {
-  it('wynik zaokrąglony do całych pozycji, minimum 1', () => {
-    expect(equivalentPortfolioSize(2.2)).toBe(2);
-    expect(equivalentPortfolioSize(2.5)).toBe(3);
-    expect(equivalentPortfolioSize(0.8)).toBe(1);
-  });
-
-  it('odmiana po „portfel"', () => {
-    expect(positionCountGenitive(1)).toBe('jednej');
-    expect(positionCountGenitive(2)).toBe('2');
-    expect(positionCountGenitive(6)).toBe('6');
-  });
-
+describe('sameDirectionShare', () => {
   it('odsetek ruchów w tę samą stronę (Sheppard)', () => {
     expect(sameDirectionShare(0)).toBeCloseTo(0.5, 10);
     expect(sameDirectionShare(1)).toBeCloseTo(1, 10);
     expect(sameDirectionShare(-1)).toBeCloseTo(0, 10);
     expect(Math.round(sameDirectionShare(0.5) * 100)).toBe(67);
     expect(Math.round(sameDirectionShare(0.9) * 100)).toBe(86);
-  });
-});
-
-describe('explainEquivalentPortfolio', () => {
-  const T6 = ['VWCE.DE', 'PKO.WA', 'CDR.WA', 'AAPL', 'PZU.WA', 'MSFT'];
-  const eq6 = Array(6).fill(1 / 6);
-  const demoWeights = [0.366, 0.206, 0.12, 0.111, 0.106, 0.091];
-
-  it('portfel liczy się jak pełny → brak wyjaśnienia', () => {
-    expect(
-      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0), weights: eq6 }),
-    ).toBeNull();
-  });
-
-  // Demo: udziały odbierają 6 → 4,5, a słabe (0,24) korelacje 4,5 → 2,2 — korelacje są
-  // przyczyną GŁÓWNĄ. PKO.WA (21%) nie przekracza 1,5× równego udziału (25%), więc nie jest wymienione.
-  it('demo: słabe korelacje wszędzie jako przyczyna główna, udział VWCE jako współprzyczyna', () => {
-    expect(
-      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0.24), weights: demoWeights }),
-    ).toBe(
-      'Głównie przez to, że korelacje — choć słabe — dotyczą prawie wszystkich par, a także duży udział VWCE.DE (37%).',
-    );
-  });
-
-  it('udziały główne, słabe korelacje wszędzie jako współprzyczyna', () => {
-    // udziały 6 → 3,3 (strata 2,7), korelacje 0,2 → 2,3 (strata 1,1)
-    expect(
-      explainEquivalentPortfolio({
-        tickers: T6,
-        matrix: ident(6, 0.2),
-        weights: [0.5, 0.1, 0.1, 0.1, 0.1, 0.1],
-      }),
-    ).toBe(
-      'Głównie przez duży udział VWCE.DE (50%) — korelacje są słabe, ale dotyczą prawie wszystkich par.',
-    );
-  });
-
-  it('same udziały (korelacje zerowe)', () => {
-    expect(
-      explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0), weights: demoWeights }),
-    ).toBe('Głównie przez duży udział VWCE.DE (37%).');
-  });
-
-  it('równe udziały, jedna silna para jako przyczyna główna', () => {
-    const m = ident(4, 0);
-    m[0][1] = m[1][0] = 0.9;
-    expect(
-      explainEquivalentPortfolio({
-        tickers: ['PKO', 'PEO', 'CDR', 'GOLD'],
-        matrix: m,
-        weights: Array(4).fill(0.25),
-      }),
-    ).toBe('Głównie przez silne powiązanie PKO i PEO (0,90).');
-  });
-
-  it('równe udziały, słabe korelacje wszędzie', () => {
-    expect(explainEquivalentPortfolio({ tickers: T6, matrix: ident(6, 0.3), weights: eq6 })).toBe(
-      'Głównie przez to, że korelacje — choć słabe — dotyczą prawie wszystkich par.',
-    );
-  });
-
-  it('kilka silnych par + nierówne udziały jako współprzyczyna', () => {
-    const m = ident(4, 0.75);
-    expect(
-      explainEquivalentPortfolio({
-        tickers: ['A', 'B', 'C', 'D'],
-        matrix: m,
-        weights: [0.55, 0.15, 0.15, 0.15],
-      }),
-    ).toBe(
-      'Głównie przez silne powiązania między pozycjami (najmocniej A i B: 0,75), a także duży udział A (55%).',
-    );
-  });
-
-  it('ujemne korelacje częściowo równoważą udziały', () => {
-    const m = ident(6, -0.05); // wynik 5,4: udziały 6 → 4,5, korelacje podnoszą z powrotem
-    expect(explainEquivalentPortfolio({ tickers: T6, matrix: m, weights: demoWeights })).toMatch(
-      /porusza się przeciwnie do reszty i częściowo to równoważy\.$/,
-    );
-  });
-});
-
-describe('heatmapMaxWidthRem', () => {
-  it('stała szerokość dla 11–25 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
-    expect(heatmapMaxWidthRem(12)).toBe(heatmapMaxWidthRem(13));
-    for (let n = 11; n <= 25; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(70, 10);
-  });
-
-  it('mała macierz: kolumna max 6 rem; duża: min 2,5 rem; bez skoków w dół', () => {
-    expect(heatmapMaxWidthRem(6)).toBe(6 * 6 + 6);
-    expect(heatmapMaxWidthRem(40)).toBe(40 * 2.5 + 6);
-    for (let n = 2; n < 60; n++) {
-      expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
-    }
-  });
-});
-
-describe('diversificationCeiling', () => {
-  it('średnia prosta par → sufit dla 100 pozycji ≈ 1/ρ̄', () => {
-    const c = diversificationCeiling(ident(6, 0.24))!;
-    expect(c.avgRho).toBeCloseTo(0.24, 12);
-    expect(c.ceiling).toBeCloseTo(1 / (0.01 + 0.99 * 0.24), 10);
-    expect(Math.round(c.ceiling)).toBe(4);
-  });
-
-  it('pomija null; brak sensu przy ρ̄ ≈ 0 lub ujemnej', () => {
-    const m = ident(3, null);
-    m[0][1] = m[1][0] = 0.3;
-    expect(diversificationCeiling(m)!.avgRho).toBeCloseTo(0.3, 12);
-    expect(diversificationCeiling(ident(4, 0.02))).toBeNull();
-    expect(diversificationCeiling(ident(4, -0.2))).toBeNull();
-    expect(diversificationCeiling(ident(3, null))).toBeNull();
   });
 });
 
@@ -291,5 +145,186 @@ describe('mainIndexForPortfolio', () => {
         { currency: 'PLN', weight: 0 },
       ]),
     ).toMatchObject({ key: 'sp500', currency: 'USD' });
+  });
+});
+
+// Macierz 13 pozycji ze zgłoszenia użytkownika (1R, tygodniowe), dolny trójkąt.
+const USER_TICKERS = [
+  'BWXT',
+  'VST',
+  'NVDA',
+  'TSM',
+  'META',
+  'RDDT',
+  'SPCX',
+  'NFLX',
+  'XTB.WA',
+  'KLAR',
+  'CELH',
+  'FIG',
+  'SPGI',
+];
+const USER_LOWER: number[][] = [
+  [],
+  [0.63],
+  [0.39, 0.31],
+  [0.54, 0.5, 0.66],
+  [0.24, 0.27, 0.51, 0.32],
+  [0.33, 0.2, 0.32, 0.15, 0.45],
+  [0.43, 0.24, 0.43, 0.61, 0.35, 0.63],
+  [0.16, 0.06, 0.11, 0.1, 0.22, 0.12, 0.35],
+  [0.27, 0.12, 0.39, 0.29, 0.4, 0.06, 0.17, 0.33],
+  [0.26, 0.28, 0.11, 0.02, 0.13, 0.31, 0.2, 0.06, 0.07],
+  [0.27, 0.08, 0.04, 0.26, 0.19, 0.21, 0.23, 0.31, 0.09, 0.11],
+  [-0.22, -0.07, 0.0, -0.11, 0.08, 0.33, 0.03, 0.21, 0.04, 0.12, 0.33],
+  [0.17, 0.04, 0.13, -0.06, 0.29, 0.41, 0.06, 0.31, 0.21, 0.14, 0.42, 0.43],
+];
+const USER_MATRIX = USER_TICKERS.map((_, i) =>
+  USER_TICKERS.map((_, j) => (i === j ? 1 : i > j ? USER_LOWER[i][j] : USER_LOWER[j][i])),
+);
+// NVDA 17%, META 13% (ze zgłoszenia); reszta po równo.
+const USER_WEIGHTS = USER_TICKERS.map((t) =>
+  t === 'NVDA' ? 0.17 : t === 'META' ? 0.13 : 0.7 / 11,
+);
+
+describe('correlatedGroups', () => {
+  it('zgłoszenie: trzy pary zamiast jednego łańcucha', () => {
+    const groups = correlatedGroups(USER_MATRIX).map((g) => g.members.map((i) => USER_TICKERS[i]));
+    expect(groups).toHaveLength(3);
+    expect(groups).toEqual(
+      expect.arrayContaining([
+        ['NVDA', 'TSM'],
+        ['BWXT', 'VST'],
+        ['RDDT', 'SPCX'],
+      ]),
+    );
+  });
+
+  it('próg: grupa trzech gdy średnia wewnątrz ≥ 0,5; null jak 0', () => {
+    const m = ident(4, 0);
+    m[0][1] = m[1][0] = 0.8;
+    m[0][2] = m[2][0] = 0.6;
+    m[1][2] = m[2][1] = 0.6;
+    m[2][3] = m[3][2] = null;
+    const g = correlatedGroups(m);
+    expect(g).toHaveLength(1);
+    expect(g[0].members).toEqual([0, 1, 2]);
+    expect(g[0].avgRho).toBeCloseTo((0.8 + 0.6 + 0.6) / 3, 12);
+    expect(correlatedGroups(ident(5, 0.3))).toEqual([]);
+  });
+});
+
+describe('averagePairCorrelation', () => {
+  it('średnia prosta, bez null', () => {
+    expect(averagePairCorrelation(ident(4, 0.25))).toBeCloseTo(0.25, 12);
+    expect(averagePairCorrelation(ident(3, null))).toBeNull();
+  });
+});
+
+describe('diversificationActions', () => {
+  it('zgłoszenie: dwie grupy (największe udziałem), NVDA dominująca, klasa aktywów', () => {
+    const a = diversificationActions({
+      tickers: USER_TICKERS,
+      matrix: USER_MATRIX,
+      weights: USER_WEIGHTS,
+    });
+    expect(a.map((x) => x.kind)).toEqual(['group', 'group', 'dominant']);
+    const first = a[0] as Extract<(typeof a)[number], { kind: 'group' }>;
+    expect(first.tickers).toEqual(['NVDA', 'TSM']);
+    expect(first.weight).toBeCloseTo(0.17 + 0.7 / 11, 10);
+    expect(first.avgRho).toBeCloseTo(0.66, 10);
+    expect(a[2]).toMatchObject({ kind: 'dominant', ticker: 'NVDA', weight: 0.17 });
+  });
+
+  it('maks. 3 wnioski; bez grup i dominującej → klasa aktywów', () => {
+    const a = diversificationActions({
+      tickers: ['A', 'B', 'C', 'D'],
+      matrix: ident(4, 0.3),
+      weights: [0.25, 0.25, 0.25, 0.25],
+    });
+    expect(a).toEqual([{ kind: 'asset-class', avgRho: expect.closeTo(0.3, 10) }]);
+  });
+
+  it('ETF nie jest „pozycją dominującą"; obligacje/CFD w portfelu → bez punktu o klasach', () => {
+    const a = diversificationActions({
+      tickers: ['VWCE.DE', 'PKO.WA', 'CDR.WA', 'AAPL'],
+      matrix: ident(4, 0.3),
+      weights: [0.55, 0.15, 0.15, 0.15],
+      etfTickers: new Set(['VWCE.DE']),
+      hasNonEquity: true,
+    });
+    expect(a).toEqual([{ kind: 'balanced' }]);
+  });
+
+  it('zdywersyfikowany portfel → balanced', () => {
+    expect(
+      diversificationActions({
+        tickers: ['A', 'B', 'C'],
+        matrix: ident(3, 0.05),
+        weights: [1 / 3, 1 / 3, 1 / 3],
+      }),
+    ).toEqual([{ kind: 'balanced' }]);
+  });
+});
+
+describe('geometria macierzy', () => {
+  it('stała szerokość dla 10–17 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
+    expect(heatmapMaxWidthRem(12)).toBe(heatmapMaxWidthRem(13));
+    for (let n = 10; n <= 17; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(50, 10);
+  });
+
+  it('kolumna w [2,5; 4,5] rem, szerokość bez skoków w dół', () => {
+    expect(heatmapColumnRem(6)).toBe(4.5);
+    expect(heatmapColumnRem(40)).toBe(2.5);
+    for (let n = 2; n < 60; n++) {
+      expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
+    }
+  });
+
+  it('wysokość komórki ≈ ¾ kolumny, w granicach', () => {
+    expect(heatmapCellHeightRem(6)).toBe(2.75); // 4,5 × ¾ = 3,375 → sufit 2,75
+    expect(heatmapCellHeightRem(13)).toBeCloseTo((44 / 13) * 0.75, 10);
+    expect(heatmapCellHeightRem(40)).toBe(1.875);
+  });
+});
+
+describe('describeDiversificationAction', () => {
+  it('teksty wniosków (zgłoszenie użytkownika)', () => {
+    expect(
+      describeDiversificationAction({
+        kind: 'group',
+        tickers: ['NVDA', 'TSM'],
+        weight: 0.234,
+        avgRho: 0.66,
+      }),
+    ).toEqual({
+      title: 'Mniejszy udział grupy NVDA i TSM',
+      detail: 'Razem 23% portfela, korelacja 0,66 — chodzą razem, więc w praktyce to jeden zakład.',
+    });
+    expect(
+      describeDiversificationAction({
+        kind: 'group',
+        tickers: ['A', 'B', 'C'],
+        weight: 0.4,
+        avgRho: 0.55,
+      }).title,
+    ).toBe('Mniejszy udział grupy A, B i C');
+    expect(
+      describeDiversificationAction({
+        kind: 'dominant',
+        ticker: 'NVDA',
+        weight: 0.17,
+        equalShare: 1 / 13,
+      }),
+    ).toEqual({
+      title: 'Mniejsza przewaga NVDA',
+      detail: '17% portfela w jednej pozycji — przy równym podziale byłoby to 8%.',
+    });
+    expect(describeDiversificationAction({ kind: 'asset-class', avgRho: 0.23 }).detail).toMatch(
+      /średnia korelacja to 0,23/,
+    );
+    expect(describeDiversificationAction({ kind: 'balanced' }).title).toBe(
+      'Ryzyko jest dobrze rozłożone',
+    );
   });
 });
