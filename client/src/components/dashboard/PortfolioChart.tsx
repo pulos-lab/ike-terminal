@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { ACTIVE_SERIES_COLOR, CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
 import { createChart, LineSeries, type IChartApi } from 'lightweight-charts';
 import { useTheme } from '@/lib/use-theme';
 import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
@@ -98,14 +99,14 @@ export function PortfolioChart({
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
-        vertLines: { color: isDark ? '#27272a' : '#ede9df' },
-        horzLines: { color: isDark ? '#27272a' : '#ede9df' },
+        vertLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
+        horzLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },
@@ -118,7 +119,7 @@ export function PortfolioChart({
     chartRef.current = chart;
 
     const portfolioSeries = chart.addSeries(LineSeries, {
-      color: isDark ? '#f59e0b' : '#c27a0a',
+      color: isDark ? ACTIVE_SERIES_COLOR.dark : ACTIVE_SERIES_COLOR.light,
       lineWidth: 2,
       priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
     });

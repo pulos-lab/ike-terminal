@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createChart, LineSeries, type IChartApi, type ISeriesApi } from 'lightweight-charts';
 import type { CompareSeries } from '@/lib/compare-series';
-import { BENCHMARK_COLOR } from '@/lib/chart-palette';
+import { BENCHMARK_COLOR, CHART_AXIS_BORDER, CHART_GRID } from '@/lib/chart-palette';
 import { useTheme } from '@/lib/use-theme';
 import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
 
@@ -48,14 +48,14 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
-        vertLines: { color: isDark ? '#27272a' : '#ede9df' },
-        horzLines: { color: isDark ? '#27272a' : '#ede9df' },
+        vertLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
+        horzLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },

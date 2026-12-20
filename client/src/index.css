@@ -59,40 +59,47 @@
 
 :root {
   --radius: 0.625rem;
-  /* Warm Parchment — ciepły light mode */
-  --background: oklch(0.975 0.003 80); /* #f7f5f0 kremowy off-white */
+  /* Warm Parchment — ciepły light mode.
+     Drabina jasności: tło (pergamin) → karta (biel). Wcześniej różnica wynosiła
+     L 0,02 (kontrast 1,06) i tło, sidebar, pasek metryk i karty zlewały się
+     w jedną biel; ciemny motyw ma L 0,055. Strażnik: lib/__tests__/pl-colors.test.ts. */
+  --background: oklch(0.955 0.006 75); /* #f2f0ec pergamin — kontrast z kartą 1,12 */
   --foreground: oklch(0.205 0.006 60); /* #1c1917 ciepły near-black */
   --card: oklch(0.995 0.001 60); /* #fefdfb lekko jaśniejszy niż tło */
   --card-foreground: oklch(0.205 0.006 60);
   --popover: oklch(0.995 0.001 60);
   --popover-foreground: oklch(0.205 0.006 60);
-  --primary: oklch(0.62 0.17 55); /* #c27a0a ciemny amber */
+  /* Bursztyn przyciemniony do WCAG AA: tekst na białym i biały tekst na
+     przycisku mają 5,0 (wcześniej #d06300 = 3,79). */
+  --primary: oklch(0.55 0.15 55); /* #b15300 */
   --primary-foreground: oklch(0.995 0.001 60); /* biały tekst na amber */
-  --secondary: oklch(0.945 0.005 80); /* #ede9df ciepła jasnoszarość */
+  --secondary: oklch(0.93 0.008 75); /* #ebe7e2 ciepła jasnoszarość */
   --secondary-foreground: oklch(0.205 0.006 60);
-  --muted: oklch(0.945 0.005 80);
+  --muted: oklch(0.93 0.008 75); /* chipy/hover widoczne na białej karcie (1,21) */
   --muted-foreground: oklch(0.52 0.008 60); /* #787068 ciepły medium gray */
-  --accent: oklch(0.935 0.008 70); /* #e8e0d2 ciepły hover */
+  --accent: oklch(0.93 0.008 75); /* ciepły hover */
   --accent-foreground: oklch(0.205 0.006 60);
   --destructive: oklch(0.55 0.22 25); /* #c93a30 ciepły czerwony */
-  --border: oklch(0.895 0.008 70); /* #ddd5c8 ciepły tan border */
-  --input: oklch(0.895 0.008 70);
-  --ring: oklch(0.62 0.17 55); /* amber focus ring */
-  --chart-1: oklch(0.62 0.17 55); /* amber (ciemniejszy na jasnym tle) */
+  --border: oklch(0.86 0.01 70); /* #d5d0ca ciepły tan border (1,51 na karcie) */
+  --input: oklch(0.86 0.01 70);
+  --ring: oklch(0.55 0.15 55); /* amber focus ring */
+  --chart-1: oklch(0.55 0.15 55); /* amber (ciemniejszy na jasnym tle) */
   --chart-2: oklch(0.52 0.008 60); /* ciepły szary */
   --chart-3: oklch(0.55 0.12 145); /* zieleń w odcieniu --gain (h145) */
   --chart-4: oklch(0.55 0.13 35); /* rust */
   --chart-5: oklch(0.65 0.08 85); /* ochre */
   --chart-6: oklch(0.55 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
   --chart-7: oklch(0.55 0.17 293); /* fiolet — seria „Łącznie" trybu porównania */
-  --sidebar: oklch(0.965 0.004 80); /* #f1eee7 lekko ciemniejszy od tła */
+  --sidebar: oklch(0.955 0.006 75); /* = tło: sidebar „płasko" z pergaminem, karty na wierzchu */
   --sidebar-foreground: oklch(0.205 0.006 60);
-  --sidebar-primary: oklch(0.62 0.17 55);
+  --sidebar-primary: oklch(0.55 0.15 55);
   --sidebar-primary-foreground: oklch(0.995 0.001 60);
-  --sidebar-accent: oklch(0.935 0.008 70);
+  --sidebar-accent: oklch(0.93 0.008 75);
   --sidebar-accent-foreground: oklch(0.205 0.006 60);
-  --sidebar-border: oklch(0.895 0.008 70);
-  --sidebar-ring: oklch(0.62 0.17 55);
+  --sidebar-border: oklch(0.86 0.01 70);
+  --sidebar-ring: oklch(0.55 0.15 55);
+  /* Ciepły, miękki cień kart (szary shadow-sm na pergaminie wyglądał brudno). */
+  --shadow-card: 0 1px 2px oklch(0.4 0.03 60 / 0.07), 0 2px 6px oklch(0.4 0.03 60 / 0.05);
   --success: oklch(0.5 0.12 145); /* = --gain: jedna zieleń w całej aplikacji */
   --success-foreground: oklch(0.995 0.001 60);
   --warning: oklch(0.68 0.16 75); /* #c49520 ciemny żółty/amber */
@@ -136,7 +143,8 @@
   --chart-5: oklch(0.78 0.08 85);
   --chart-6: oklch(0.7 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
   --chart-7: oklch(0.72 0.13 293); /* fiolet — seria „Łącznie" trybu porównania */
-  --sidebar: oklch(0.145 0.005 60); /* flush with bg */
+  --sidebar: oklch(0.2 0.006 60); /* = --card: sidebar wygląda jak dotąd (był malowany bg-card) */
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); /* = shadow-sm */
   --sidebar-foreground: oklch(0.985 0.002 60);
   --sidebar-primary: oklch(0.78 0.17 70);
   --sidebar-primary-foreground: oklch(0.145 0.005 60);

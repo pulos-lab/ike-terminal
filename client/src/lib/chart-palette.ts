@@ -7,7 +7,11 @@
 
 /** Amber aktywnego portfela z PortfolioChart (primary dashboardu) — w trybie
  *  porównania aktywny zachowuje swój kolor z trybu pojedynczego. */
-export const ACTIVE_SERIES_COLOR = { light: '#c27a0a', dark: '#f59e0b' } as const;
+export const ACTIVE_SERIES_COLOR = { light: '#b15300', dark: '#f59e0b' } as const;
+
+/** Linie siatki (light = --muted/--secondary) i ramka osi (light = --border). */
+export const CHART_GRID = { light: '#ebe7e2', dark: '#27272a' } as const;
+export const CHART_AXIS_BORDER = { light: '#d5d0ca', dark: '#27272a' } as const;
 
 /** Kolor linii benchmarku — spójny z PortfolioChart; odróżnia się od serii
  *  portfeli także stylem (przerywana 1px vs ciągła 2px). */

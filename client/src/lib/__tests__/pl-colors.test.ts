@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PL_HEX } from '../pl-colors';
+import { ACTIVE_SERIES_COLOR, CHART_AXIS_BORDER, CHART_GRID } from '../chart-palette';
 // `?raw` = treść pliku jako string (Vite) — tsc klienta nie zna typów Node'a.
 import css from '../../index.css?raw';
 
@@ -52,5 +53,54 @@ describe('PL_HEX odpowiada tokenom --gain/--loss', () => {
   it('--success to ta sama zieleń co --gain (jedna zieleń w aplikacji)', () => {
     expect(token('root', 'success')[2]).toBe(token('root', 'gain')[2]);
     expect(token('dark', 'success')).toEqual(token('dark', 'gain'));
+  });
+});
+
+// ── Jasny motyw: warstwy i czytelność ─────────────────────────────────────
+// Przed przebudową tło i karta miały kontrast 1,06 (wszystko „zlewało się"
+// w jedną biel), a bursztyn #d06300 miał 3,79 — poniżej WCAG AA dla tekstu.
+
+function luminance(rgb: number[]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: number[], b: number[]): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('jasny motyw: kontrasty tokenów', () => {
+  const card = oklchToRgb(token('root', 'card'));
+
+  it.each(['primary', 'muted-foreground', 'gain', 'loss'])(
+    '--%s na karcie spełnia WCAG AA (≥ 4,5)',
+    (name) => {
+      expect(contrast(oklchToRgb(token('root', name)), card)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it('biały tekst na bursztynowym przycisku spełnia WCAG AA', () => {
+    const fg = oklchToRgb(token('root', 'primary-foreground'));
+    expect(contrast(fg, oklchToRgb(token('root', 'primary')))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('tło strony odcina się od karty (warstwy się nie zlewają)', () => {
+    expect(contrast(oklchToRgb(token('root', 'background')), card)).toBeGreaterThanOrEqual(1.1);
+  });
+});
+
+describe('kolory wykresów (lightweight-charts) odpowiadają tokenom jasnego motywu', () => {
+  const close = (hex: string, name: string) => {
+    const expected = oklchToRgb(token('root', name));
+    hexToRgb(hex).forEach((v, i) => expect(Math.abs(v - expected[i])).toBeLessThanOrEqual(2));
+  };
+  it('siatka = --muted, oś = --border, seria portfela = --primary', () => {
+    close(CHART_GRID.light, 'muted');
+    close(CHART_AXIS_BORDER.light, 'border');
+    close(ACTIVE_SERIES_COLOR.light, 'primary');
   });
 });
