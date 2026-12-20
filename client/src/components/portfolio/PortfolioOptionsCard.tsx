@@ -154,7 +154,7 @@ function DteCell({ expiry }: { expiry: string }) {
   const dte = daysToExpiry(expiry);
   if (dte < 0)
     return (
-      <Badge variant="outline" className="text-red-600 border-red-300">
+      <Badge variant="outline" className="text-loss border-loss/40">
         po terminie
       </Badge>
     );
@@ -203,7 +203,7 @@ function LegRow({
         {indent && <span className="text-muted-foreground mr-1">└</span>}
         {legLabel(pos)}
         {isShort && (
-          <Badge variant="outline" className="ml-2 text-red-600 border-red-300">
+          <Badge variant="outline" className="ml-2 text-loss border-loss/40">
             SHORT
           </Badge>
         )}
@@ -216,7 +216,7 @@ function LegRow({
       <TableCell className="text-right tabular-nums">
         <DteCell expiry={pos.optionMeta?.expiry ?? ''} />
       </TableCell>
-      <TableCell className={`text-right tabular-nums ${isShort ? 'text-red-600 font-medium' : ''}`}>
+      <TableCell className={`text-right tabular-nums ${isShort ? 'text-loss font-medium' : ''}`}>
         {formatQuantity(pos.shares)}
       </TableCell>
       <TableCell className="text-right tabular-nums">{formatNumber(pos.avgBuyPrice)}</TableCell>
@@ -235,7 +235,7 @@ function LegRow({
         )}
       </TableCell>
       <TableCell
-        className={`text-right font-medium tabular-nums ${pos.currentValuePln < 0 ? 'text-red-600' : ''}`}
+        className={`text-right font-medium tabular-nums ${pos.currentValuePln < 0 ? 'text-loss' : ''}`}
       >
         {formatPLN(pos.currentValuePln)}
       </TableCell>
@@ -368,7 +368,7 @@ export function PortfolioOptionsCard({
                         <TableCell />
                         <TableCell />
                         <TableCell
-                          className={`text-right font-medium tabular-nums ${g.netValuePln < 0 ? 'text-red-600' : ''}`}
+                          className={`text-right font-medium tabular-nums ${g.netValuePln < 0 ? 'text-loss' : ''}`}
                         >
                           {formatPLN(g.netValuePln)}
                         </TableCell>
@@ -398,7 +398,7 @@ export function PortfolioOptionsCard({
                     Razem
                   </TableCell>
                   <TableCell
-                    className={`text-right tabular-nums ${optionsValuePln < 0 ? 'text-red-600' : ''}`}
+                    className={`text-right tabular-nums ${optionsValuePln < 0 ? 'text-loss' : ''}`}
                   >
                     {formatPLN(optionsValuePln)}
                   </TableCell>

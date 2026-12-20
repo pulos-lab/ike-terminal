@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { plHex } from '@/lib/pl-colors';
 import { useQuery } from '@tanstack/react-query';
 import type { SeriesMarker, Time } from 'lightweight-charts';
 import type {
@@ -225,8 +226,7 @@ export function InstrumentChart({
     return out;
   }, [points, instrumentTxs, instrumentSplits, instrumentSpinOffs, isin, history?.currency]);
 
-  const gainColor = isDark ? '#43c384' : '#1f845a';
-  const lossColor = isDark ? '#e06a55' : '#c0392b';
+  const { gain: gainColor, loss: lossColor } = plHex(isDark);
   const divColor = isDark ? '#60a5fa' : '#2563eb';
   const eventColor = isDark ? '#c084fc' : '#9333ea';
 

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { plHex } from '@/lib/pl-colors';
 import { useQuery } from '@tanstack/react-query';
 import type { SeriesMarker, Time } from 'lightweight-charts';
 import type { FxChartPair } from 'shared';
@@ -74,8 +75,7 @@ export function FxRateChart({ pair, height = 320 }: { pair: FxChartPair; height?
     return map;
   }, [points, aggregates]);
 
-  const gainColor = isDark ? '#43c384' : '#1f845a';
-  const lossColor = isDark ? '#e06a55' : '#c0392b';
+  const { gain: gainColor, loss: lossColor } = plHex(isDark);
 
   const markers = useMemo(() => {
     const out: SeriesMarker<Time>[] = [];

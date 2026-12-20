@@ -80,7 +80,7 @@
   --ring: oklch(0.62 0.17 55); /* amber focus ring */
   --chart-1: oklch(0.62 0.17 55); /* amber (ciemniejszy na jasnym tle) */
   --chart-2: oklch(0.52 0.008 60); /* ciepły szary */
-  --chart-3: oklch(0.55 0.12 150); /* sage green */
+  --chart-3: oklch(0.55 0.12 145); /* zieleń w odcieniu --gain (h145) */
   --chart-4: oklch(0.55 0.13 35); /* rust */
   --chart-5: oklch(0.65 0.08 85); /* ochre */
   --chart-6: oklch(0.55 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
@@ -93,13 +93,17 @@
   --sidebar-accent-foreground: oklch(0.205 0.006 60);
   --sidebar-border: oklch(0.895 0.008 70);
   --sidebar-ring: oklch(0.62 0.17 55);
-  --success: oklch(0.5 0.14 150); /* #2d8a4e ciemny zielony */
+  --success: oklch(0.5 0.12 145); /* = --gain: jedna zieleń w całej aplikacji */
   --success-foreground: oklch(0.995 0.001 60);
   --warning: oklch(0.68 0.16 75); /* #c49520 ciemny żółty/amber */
   --warning-foreground: oklch(0.205 0.006 60);
-  --gain: oklch(0.48 0.15 155); /* #1f845a sage-green */
+  /* Zysk/strata dobrane do CIEPŁEGO motywu (neutralne h60, akcent bursztyn h55–70):
+     zieleń przesunięta ku ciepłej (h145, wcześniej chłodny szmaragd h155), czerwień
+     ceglasta (h28). Kontrast na karcie wyrównany (~5,6 : 5,6), żeby żadna strona
+     nie „krzyczała" głośniej. Kopie hex dla canvasów: lib/pl-colors.ts (test pilnuje). */
+  --gain: oklch(0.5 0.12 145); /* #2f7434 ciepła szałwia */
   --gain-foreground: oklch(0.995 0.001 60);
-  --loss: oklch(0.52 0.2 25); /* #c0392b ciepły czerwony */
+  --loss: oklch(0.53 0.16 28); /* #b63b32 cegła */
   --loss-foreground: oklch(0.995 0.001 60);
   --info: oklch(0.55 0.12 245); /* stonowany niebieski — badge informacyjne */
   --info-foreground: oklch(0.995 0.001 60);
@@ -127,7 +131,7 @@
   --ring: oklch(0.78 0.17 70); /* amber focus ring */
   --chart-1: oklch(0.78 0.17 70); /* amber portfolio */
   --chart-2: oklch(0.69 0.005 60); /* stone benchmark */
-  --chart-3: oklch(0.7 0.12 150); /* sage */
+  --chart-3: oklch(0.7 0.12 145); /* zieleń w odcieniu --gain (h145) */
   --chart-4: oklch(0.65 0.15 35); /* rust */
   --chart-5: oklch(0.78 0.08 85);
   --chart-6: oklch(0.7 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
@@ -140,13 +144,14 @@
   --sidebar-accent-foreground: oklch(0.985 0.002 60);
   --sidebar-border: oklch(0.27 0.006 60);
   --sidebar-ring: oklch(0.78 0.17 70);
-  --success: oklch(0.68 0.14 130); /* sage success */
+  --success: oklch(0.68 0.12 145); /* = --gain */
   --success-foreground: oklch(0.145 0.005 60);
   --warning: oklch(0.78 0.17 70); /* amber warning */
   --warning-foreground: oklch(0.145 0.005 60);
-  --gain: oklch(0.72 0.15 155); /* softer sage-green */
+  /* Kontrast na karcie ~6,6 : 6,4 (wcześniej 7,8 : 5,2 — zysk był ~1,5× głośniejszy). */
+  --gain: oklch(0.68 0.12 145); /* #66ac69 ciepła szałwia */
   --gain-foreground: oklch(0.145 0.005 60);
-  --loss: oklch(0.65 0.15 20); /* softer warm-red */
+  --loss: oklch(0.7 0.13 28); /* #e47d70 cegła */
   --loss-foreground: oklch(0.145 0.005 60);
   --info: oklch(0.7 0.12 245); /* jaśniejszy niebieski na ciemnym tle */
   --info-foreground: oklch(0.145 0.005 60);

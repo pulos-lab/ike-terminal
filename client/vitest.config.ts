@@ -13,6 +13,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    css: false,
+    // CSS w testach wyłączony; wyjątek: `index.css` czytany jako tekst przez
+    // strażnika kolorów (`lib/__tests__/pl-colors.test.ts`, import `?raw`).
+    css: { include: [/index\.css/] },
   },
 });
