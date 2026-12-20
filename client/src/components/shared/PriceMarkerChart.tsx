@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ACTIVE_SERIES_COLOR, CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
 import {
   createChart,
   createSeriesMarkers,
@@ -126,7 +127,7 @@ export function PriceMarkerChart({
     // przez chwilę traktujemy je jak programowe, żeby nie skasować presetu.
     applyingPresetRef.current = true;
 
-    const amberColor = isDark ? '#f59e0b' : '#c27a0a';
+    const amberColor = isDark ? ACTIVE_SERIES_COLOR.dark : ACTIVE_SERIES_COLOR.light;
     const stepColor = isDark ? '#a1a1aa' : '#78716c';
 
     const chart = createChart(containerRef.current, {
@@ -137,14 +138,14 @@ export function PriceMarkerChart({
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
-        vertLines: { color: isDark ? '#27272a' : '#ede9df' },
-        horzLines: { color: isDark ? '#27272a' : '#ede9df' },
+        vertLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
+        horzLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
       },
       crosshair: {

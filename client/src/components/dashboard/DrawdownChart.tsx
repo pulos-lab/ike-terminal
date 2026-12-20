@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
 import { plHex } from '@/lib/pl-colors';
 import { createChart, BaselineSeries, LineSeries, type IChartApi } from 'lightweight-charts';
 import { Info } from 'lucide-react';
@@ -83,14 +84,14 @@ export function DrawdownChart({
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
-        vertLines: { color: isDark ? '#27272a' : '#ede9df' },
-        horzLines: { color: isDark ? '#27272a' : '#ede9df' },
+        vertLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
+        horzLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
-        borderColor: isDark ? '#27272a' : '#ddd5c8',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },

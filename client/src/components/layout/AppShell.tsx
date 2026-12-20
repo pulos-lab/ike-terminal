@@ -189,7 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen overflow-hidden">
       <aside
         className={cn(
-          'hidden md:flex flex-col border-r bg-card transition-[width] duration-200 ease-in-out',
+          'hidden md:flex flex-col border-r bg-sidebar transition-[width] duration-200 ease-in-out',
           collapsed ? 'w-14' : 'w-60',
         )}
       >
