@@ -25,17 +25,18 @@ import { cn } from '@/lib/utils';
 import {
   STRONG_CORRELATION,
   bestDiversifiers,
-  CEILING_REFERENCE_N,
-  diversificationCeiling,
   correlationCellBackground,
+  describeDiversificationAction,
   describeMarketShare,
+  diversificationActions,
+  heatmapCellHeightRem,
+  type DiversificationAction,
   mainIndexForPortfolio,
-  effectiveBets,
-  equivalentPortfolioSize,
-  explainEquivalentPortfolio,
+  HEATMAP_MAX_POSITIONS,
+  HEATMAP_NUMBERS_MAX,
   heatmapMaxWidthRem,
+  limitMatrixToLargest,
   normalizedWeights,
-  positionCountGenitive,
   sameDirectionShare,
   strongPairs,
 } from '@/lib/correlation-stats';
@@ -64,16 +65,13 @@ const SKIP_LABEL: Record<CorrelationSkipReason, string> = {
   'no-fx': 'brak historii kursu waluty',
 };
 
-/**
- * Powyżej tylu instrumentów liczby w komórkach przestają się mieścić — zostaje kolor + podgląd.
- * Próg celowo wysoko: przełączenie okresu potrafi dodać/odjąć pozycję (inna historia w oknie)
- * i przy progu tuż nad typowym portfelem piramida „skakała" między dwoma wyglądami.
- */
-const MAX_CELLS_WITH_NUMBERS = 16;
 /** Do tylu instrumentów komórki są powiększone. */
 const LARGE_CELLS_MAX = 8;
-/** Powyżej tylu instrumentów macierz na telefonie jest nieczytelna — zostają listy. */
-const MAX_MOBILE_MATRIX = 8;
+/**
+ * Powyżej tylu instrumentów macierz na telefonie się nie mieści (zmierzone: 7–8 pozycji
+ * = 321–359 px przy ~309 px miejsca, przewijanie w bok) — zostają wnioski i listy.
+ */
+const MAX_MOBILE_MATRIX = 6;
 
 /** Podpis kolumny bez sufiksu giełdy (`VWCE.DE` → `VWCE`) — wąska kolumna; pełny ticker w `title` i w wierszach. */
 function shortTicker(ticker: string): string {
@@ -152,15 +150,9 @@ const SAME_DIRECTION_EXAMPLES = [0.9, 0.5].map((rho) => ({
 /**
  * Jedyna podpowiedź karty (przy tytule): czym jest korelacja, jak ją czytać
  * („0,9 ≠ 90% czasu" — poprawnie przez odsetek ruchów w tę samą stronę), skąd
- * „portfel K pozycji" i jak działają przełączniki.
+ * biorą się wnioski i jak działają przełączniki.
  */
-function CorrelationHelp({
-  frequency,
-  nEff,
-}: {
-  frequency: CorrelationFrequency;
-  nEff: number | null;
-}) {
+function CorrelationHelp({ frequency }: { frequency: CorrelationFrequency }) {
   const periods = frequency === 'weekly' ? 'tygodni' : 'sesji';
   const [high, mid] = SAME_DIRECTION_EXAMPLES;
   return (
@@ -172,10 +164,9 @@ function CorrelationHelp({
         {formatNumber(mid.rho, 1)} — w ok. {mid.pct}%, a przy 0 — w połowie, jak przy rzucie monetą.
       </p>
       <p>
-        Pozycje, które chodzą razem, to w praktyce jeden zakład — dlatego portfel liczy się jak
-        mniejszy{nEff !== null && <> (dokładnie: {formatNumber(nEff, 1)})</>}. Duże pozycje ważą
-        przy tym więcej niż małe. Ciepłe bloki w macierzy to grupy podobnie zachowujących się
-        pozycji.
+        Pozycje, które chodzą razem, to w praktyce jeden zakład. Wnioski obok macierzy wskazują
+        takie grupy i pozycje, które wyraźnie przeważają; ciepłe bloki w macierzy to grupy podobnie
+        zachowujących się pozycji.
       </p>
       <p>
         Widok „Z indeksem" pokazuje, jak mocno każda pozycja chodzi z głównym indeksem — WIG, gdy
@@ -193,41 +184,31 @@ function CorrelationHelp({
 }
 
 /**
- * Główne zdanie karty: „Twój portfel N pozycji zachowuje się tak naprawdę jak
- * portfel K pozycji" + jedna linijka, skąd ta różnica (udziały vs korelacje).
+ * Zamiast „portfel N pozycji zachowuje się jak portfel K" (mylące: pełne N
+ * wymaga równych udziałów i zerowych korelacji, nieosiągalnych dla akcji) —
+ * konkretne wnioski, co zwiększyłoby dywersyfikację, wyliczone z danych.
  */
-function EquivalentPortfolio({
-  n,
-  nEff,
-  reason,
-  ceiling,
-}: {
-  n: number;
-  nEff: number;
-  reason: string | null;
-  ceiling: { avgRho: number; ceiling: number } | null;
-}) {
-  const k = equivalentPortfolioSize(nEff);
-  const count = positionCountGenitive(k);
+function DiversificationActions({ actions }: { actions: DiversificationAction[] }) {
   return (
-    <div className="max-w-md space-y-1.5">
-      <p className="text-sm leading-snug text-muted-foreground">
-        Twój portfel {n} pozycji zachowuje się tak naprawdę jak portfel{' '}
-        <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-          {count}
-        </span>{' '}
-        <span className="font-medium text-foreground">pozycji</span>
+    <section className="max-w-md">
+      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Co zwiększyłoby dywersyfikację
+      </h3>
+      <ul className="space-y-2.5">
+        {actions.map((a, i) => {
+          const { title, detail } = describeDiversificationAction(a);
+          return (
+            <li key={`${a.kind}-${i}`} className="leading-snug">
+              <p className="text-sm font-medium">{title}</p>
+              <p className="text-xs text-muted-foreground">{detail}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-[11px] text-muted-foreground/80">
+        Wnioski z historycznych korelacji — nie rekomendacja inwestycyjna.
       </p>
-      {reason && <p className="text-xs leading-snug text-muted-foreground">{reason}</p>}
-      {/* Kontekst tylko gdy wynik jest niższy od liczby pozycji — wtedy „2" bez
-          porównania wygląda jak porażka, choć dla akcji jest normalne. */}
-      {ceiling && k < n && (
-        <p className="text-xs leading-snug text-muted-foreground">
-          Dla porównania: nawet {CEILING_REFERENCE_N} pozycji o takiej średniej korelacji (
-          {formatNumber(ceiling.avgRho, 2)}) liczyłoby się jak ok. {Math.round(ceiling.ceiling)}.
-        </p>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -241,16 +222,13 @@ function Heatmap({
   onHover: (h: { i: number; j: number } | null) => void;
 }) {
   const n = data.tickers.length;
-  const showNumbers = n <= MAX_CELLS_WITH_NUMBERS;
-  // Tabela ma w-full — kolumny dzielą szerokość swojej części karty, więc
-  // mała macierz rośnie zamiast ginąć w pustej przestrzeni. Wysokość komórek
-  // rośnie razem z kartą (@3xl), żeby szerokie komórki nie były płaskie.
+  const showNumbers = n <= HEATMAP_NUMBERS_MAX;
+  // Tabela ma w-full — kolumny dzielą szerokość swojej części karty (sufit
+  // `heatmapMaxWidthRem`), a wysokość komórki to ¾ szerokości kolumny — przy
+  // wielu pozycjach komórki są bliżej kwadratu niż szerokie paski.
   const large = n <= LARGE_CELLS_MAX;
-  const cell = large
-    ? 'h-9 min-w-[2.5rem] @3xl:h-11 @3xl:text-xs'
-    : showNumbers
-      ? 'h-8 min-w-[2.5rem] @3xl:h-10'
-      : 'h-5 min-w-[1.25rem]';
+  const cell = cn(showNumbers ? 'min-w-[2.25rem]' : 'min-w-[1.25rem]', large && '@3xl:text-xs');
+  const cellHeight = `${heatmapCellHeightRem(n)}rem`;
   const unit = data.frequency === 'weekly' ? 'tyg.' : 'sesji';
 
   return (
@@ -279,7 +257,10 @@ function Heatmap({
               {data.tickers.slice(0, i + 1).map((colTicker, j) => {
                 const rho = data.matrix[i][j];
                 const diag = i === j;
-                const strong = rho !== null && Math.abs(rho) >= 0.55;
+                // Słabe korelacje — przygaszona liczba, żeby oko szło do silnych.
+                // Tekst zawsze w kolorach motywu (bez białego): tło jest półprzezroczyste,
+                // więc biały na różowym w trybie jasnym byłby nieczytelny.
+                const weak = rho !== null && Math.abs(rho) < 0.25;
                 const title = diag
                   ? rowTicker
                   : rho === null
@@ -295,12 +276,15 @@ function Heatmap({
                     className={cn(
                       cell,
                       'rounded-sm text-center tabular-nums',
-                      diag && 'bg-muted/60 text-muted-foreground/50',
+                      diag && 'bg-muted/30',
                       rho === null && !diag && 'text-muted-foreground/50',
-                      strong && 'text-white',
+                      weak && 'text-muted-foreground',
                       hover && hover.i === i && hover.j === j && 'ring-2 ring-foreground/70',
                     )}
-                    style={diag ? undefined : { backgroundColor: correlationCellBackground(rho) }}
+                    style={{
+                      height: cellHeight,
+                      ...(diag ? {} : { backgroundColor: correlationCellBackground(rho) }),
+                    }}
                   >
                     {showNumbers && (diag ? '' : rho === null ? '·' : formatRho(rho))}
                   </td>
@@ -456,7 +440,7 @@ export function CorrelationCard({ positions }: Props) {
 
   // Opcje (nieliniowe, krótkie) i obligacje (prawie płaska cena) nic tu nie mówią;
   // shorty pomijamy — ich udział jest ujemny.
-  const { instruments, weightByTicker } = useMemo(() => {
+  const { instruments, weightByTicker, etfTickers, hasNonEquity } = useMemo(() => {
     const weights = new Map<string, number>();
     const currencies = new Map<string, string>();
     for (const p of positions) {
@@ -467,7 +451,14 @@ export function CorrelationCard({ positions }: Props) {
     const list = [...currencies.entries()]
       .map(([ticker, ccy]) => ({ ticker, currency: ccy }))
       .sort((a, b) => a.ticker.localeCompare(b.ticker));
-    return { instruments: list, weightByTicker: weights };
+    const etfs = new Set(positions.filter((p) => p.category === 'etf').map((p) => p.ticker));
+    const nonEquity = positions.some((p) => p.category === 'bond' || p.category === 'cfd');
+    return {
+      instruments: list,
+      weightByTicker: weights,
+      etfTickers: etfs,
+      hasNonEquity: nonEquity,
+    };
   }, [positions]);
 
   const instrumentsKey = instruments.map((i) => `${i.ticker}:${i.currency}`).join('|');
@@ -523,25 +514,46 @@ export function CorrelationCard({ positions }: Props) {
     if (!data || data.tickers.length < 2) return null;
     const w = normalizedWeights(data.tickers, weightByTicker);
     return {
-      nEff: effectiveBets(data.matrix, w),
-      ceiling: diversificationCeiling(data.matrix),
-      reason: explainEquivalentPortfolio({
+      actions: diversificationActions({
         tickers: data.tickers,
         matrix: data.matrix,
         weights: w,
+        etfTickers,
+        hasNonEquity,
       }),
       pairs: strongPairs(data.tickers, data.matrix),
       diversifiers: bestDiversifiers(data.tickers, data.matrix, w),
     };
-  }, [data, weightByTicker]);
+  }, [data, weightByTicker, etfTickers, hasNonEquity]);
 
   if (instruments.length < 2) return null;
 
   const periodTitle = PERIOD_OPTIONS.find((o) => o.value === period)?.title ?? '';
-  const hoverRho = hover && data ? data.matrix[hover.i][hover.j] : null;
   const unit = data?.frequency === 'weekly' ? 'tygodni' : 'sesji';
   const n = data?.tickers.length ?? 0;
-  const heatmapMax = `${heatmapMaxWidthRem(n)}rem`;
+  // Widok macierzy: powyżej 20 pozycji tylko największe udziałem (karta rosła
+  // liniowo w pionie — 30 pozycji = wyższa niż ekran). Wnioski i listy liczą się
+  // na pełnej macierzy (`stats`).
+  const matrixView = data
+    ? limitMatrixToLargest(data.tickers, data.matrix, data.observations, weightByTicker)
+    : null;
+  const heatmapData =
+    data && matrixView
+      ? {
+          ...data,
+          tickers: matrixView.tickers,
+          matrix: matrixView.matrix,
+          observations: matrixView.observations,
+        }
+      : null;
+  const viewN = heatmapData?.tickers.length ?? 0;
+  const heatmapMax = `${heatmapMaxWidthRem(viewN)}rem`;
+  // Indeksy najechania mogą wskazywać poza macierz po zmianie okresu — stąd `?.`.
+  const hoverRho = (hover && heatmapData?.matrix[hover.i]?.[hover.j]) ?? null;
+  const hoverPair =
+    hover && heatmapData && hover.i < viewN && hover.j < viewN
+      ? `${heatmapData.tickers[hover.i]} ↔ ${heatmapData.tickers[hover.j]}`
+      : null;
 
   return (
     <Card>
@@ -555,7 +567,7 @@ export function CorrelationCard({ positions }: Props) {
                   <Info className="h-3.5 w-3.5 cursor-help text-muted-foreground/60 hover:text-muted-foreground transition-colors" />
                 </TooltipTrigger>
                 <TooltipContent className="max-w-[380px] text-xs">
-                  <CorrelationHelp frequency={frequency} nEff={stats?.nEff ?? null} />
+                  <CorrelationHelp frequency={frequency} />
                 </TooltipContent>
               </UITooltip>
               {((isFetching && !isLoading) ||
@@ -662,14 +674,7 @@ export function CorrelationCard({ positions }: Props) {
                   >
                     {stats && (
                       <div className="@3xl:col-start-2 @3xl:row-start-1">
-                        {stats.nEff !== null && (
-                          <EquivalentPortfolio
-                            n={n}
-                            nEff={stats.nEff}
-                            reason={stats.reason}
-                            ceiling={stats.ceiling}
-                          />
-                        )}
+                        <DiversificationActions actions={stats.actions} />
                       </div>
                     )}
 
@@ -678,19 +683,27 @@ export function CorrelationCard({ positions }: Props) {
                         // min-w-0: element siatki ma domyślnie min-width:auto i szeroka macierz
                         // rozpychałaby kartę zamiast przewijać się w swoim overflow-x-auto.
                         'min-w-0 w-full max-w-[var(--heatmap-max)] @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2',
-                        n > MAX_MOBILE_MATRIX && 'hidden sm:block',
+                        viewN > MAX_MOBILE_MATRIX && 'hidden sm:block',
                       )}
                     >
-                      <Heatmap data={data} hover={hover} onHover={setHover} />
+                      {heatmapData && (
+                        <Heatmap data={heatmapData} hover={hover} onHover={setHover} />
+                      )}
                       <div className="mt-2 space-y-1">
                         <ScaleLegend />
                         <p className="text-[11px] text-muted-foreground tabular-nums min-h-[1rem]">
-                          {hover
+                          {hoverPair && hover && heatmapData
                             ? hoverRho === null
-                              ? `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: za mało wspólnej historii`
-                              : `${data.tickers[hover.i]} ↔ ${data.tickers[hover.j]}: ${formatRho(hoverRho)} · ${data.observations[hover.i][hover.j]} wspólnych ${unit}`
+                              ? `${hoverPair}: za mało wspólnej historii`
+                              : `${hoverPair}: ${formatRho(hoverRho)} · ${heatmapData.observations[hover.i][hover.j]} wspólnych ${unit}`
                             : 'Wskaż komórkę, by zobaczyć parę'}
                         </p>
+                        {matrixView && matrixView.hidden > 0 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Macierz: {HEATMAP_MAX_POSITIONS} największych pozycji z {n}. Wnioski i
+                            listy obok liczone są dla wszystkich.
+                          </p>
+                        )}
                       </div>
                     </div>
 

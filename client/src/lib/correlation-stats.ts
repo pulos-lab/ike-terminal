@@ -22,25 +22,6 @@ export function normalizedWeights(
   return sum > 0 ? raw.map((w) => w / sum) : raw.map(() => 1 / Math.max(1, tickers.length));
 }
 
-/**
- * Efektywna liczba niezależnych pozycji: `N_eff = 1 / ΣᵢΣⱼ wᵢ·wⱼ·ρᵢⱼ`.
- * Wszystkie ρ=1 → 1 (jeden zakład); wszystkie ρ=0 → 1/Σw² (odwrotność HHI).
- * Para bez korelacji (`null` — za mało wspólnej historii) liczy się jak ρ=0.
- * Ujemne korelacje mogą dać N_eff > N — to poprawny sygnał zabezpieczenia.
- */
-export function effectiveBets(
-  matrix: Array<Array<number | null>>,
-  weights: number[],
-): number | null {
-  let s = 0;
-  for (let i = 0; i < matrix.length; i++) {
-    for (let j = 0; j < matrix.length; j++) {
-      s += weights[i] * weights[j] * (i === j ? 1 : (matrix[i][j] ?? 0));
-    }
-  }
-  return s > 1e-9 ? 1 / s : null;
-}
-
 export interface CorrelationPair {
   a: string;
   b: string;
@@ -98,30 +79,19 @@ export function bestDiversifiers(
 /**
  * Tło komórki heatmapy: dwa bieguny + neutralny środek. Dodatnia korelacja =
  * `--loss` (ciepły — koncentracja ryzyka), ujemna = `--info` (chłodny —
- * zabezpieczenie); krycie rośnie z |ρ|, wokół zera komórka prawie przezroczysta.
+ * zabezpieczenie). Krycie rośnie NIELINIOWO (|ρ|^1,6): słabe korelacje (0,1–0,3),
+ * których w portfelu akcji jest najwięcej, prawie znikają, a silne wyraźnie
+ * się odcinają — przy liniowej skali 13×13 komórek zlewało się w jednolity brąz.
  */
 export function correlationCellBackground(rho: number | null): string | undefined {
   if (rho === null) return undefined;
-  const intensity = Math.min(Math.abs(rho), 1);
-  const mixPct = Math.round(6 + intensity * 74);
+  const intensity = Math.pow(Math.min(Math.abs(rho), 1), 1.6);
+  const mixPct = Math.round(4 + intensity * 76);
   const colorVar = rho >= 0 ? 'var(--loss)' : 'var(--info)';
   return `color-mix(in srgb, ${colorVar} ${mixPct}%, transparent)`;
 }
 
-// ─── Opis słowny (podsumowanie karty) ────────────────────────────────────────
-
-/**
- * „Portfel N pozycji zachowuje się jak portfel K pozycji" — K to N_eff zaokrąglone
- * do całości (ułamek pozycji nic nie mówi czytelnikowi), co najmniej 1.
- */
-export function equivalentPortfolioSize(nEff: number): number {
-  return Math.max(1, Math.round(nEff));
-}
-
-/** Liczebnik po „portfel …" (dopełniacz): 1 → „jednej", reszta → cyfry. Rzeczownik to zawsze „pozycji". */
-export function positionCountGenitive(k: number): string {
-  return k === 1 ? 'jednej' : String(k);
-}
+// ─── Korelacja „po ludzku" ───────────────────────────────────────────────────
 
 /**
  * Jak często (ułamek okresów) dwie serie idą w tę samą stronę przy danej
@@ -134,134 +104,178 @@ export function sameDirectionShare(rho: number): number {
   return 0.5 + Math.asin(r) / Math.PI;
 }
 
-// ─── Skąd się bierze „portfel K pozycji" ─────────────────────────────────────
+// ─── Co zwiększyłoby dywersyfikację ──────────────────────────────────────────
 
-/** Strata (w „pozycjach") poniżej tego progu nie jest wymieniana jako współprzyczyna. */
-const NOTABLE_LOSS = 0.5;
-/** Pozycja „przeważona": udział większy niż 1,5× równego podziału. */
-const OVERWEIGHT_FACTOR = 1.5;
-/** Pary z ρ powyżej tego progu liczą się jako „powiązane" przy ocenie, czy związki są powszechne. */
-const WIDESPREAD_RHO = 0.15;
-/** Udział takich par, od którego mówimy „prawie wszystkich par". */
-const WIDESPREAD_SHARE = 0.6;
+/** Grupę tworzą pozycje o średniej korelacji wewnątrz ≥ tego progu (average linkage). */
+export const GROUP_MIN_RHO = 0.5;
+/** Pozycja dominująca: udział ≥ 15% ORAZ ≥ 2× równego podziału. */
+const DOMINANT_MIN_SHARE = 0.15;
+const DOMINANT_FACTOR = 2;
+/** Średnia korelacja par, od której wspominamy o aktywach spoza rynku akcji. */
+const ASSET_CLASS_MIN_RHO = 0.15;
+/** Maks. liczba wymienionych grup. */
+const MAX_GROUPS = 2;
 
-export interface EquivalentExplanationInput {
+export type DiversificationAction =
+  | { kind: 'group'; tickers: string[]; weight: number; avgRho: number }
+  | { kind: 'dominant'; ticker: string; weight: number; equalShare: number }
+  | { kind: 'asset-class'; avgRho: number }
+  | { kind: 'balanced' };
+
+export interface DiversificationInput {
   tickers: string[];
   matrix: Array<Array<number | null>>;
   /** Udziały znormalizowane do sumy 1, w kolejności `tickers`. */
   weights: number[];
+  /** Tickery ETF — pomijane jako „pozycja dominująca" (fundusz jest zdywersyfikowany w środku). */
+  etfTickers?: Set<string>;
+  /** Czy portfel ma coś poza akcjami (obligacje, surowce/CFD) — wtedy bez punktu o klasach aktywów. */
+  hasNonEquity?: boolean;
 }
 
 /**
- * Jedno zdanie: dlaczego portfel N pozycji „liczy się" jak mniejszy. Rozkład na
- * dwie straty tym samym wzorem co N_eff:
- *   udziały      n → nW   (nW = N_eff przy ρ=0, czyli odwrotność HHI)
- *   korelacje   nW → nEff
- * Większa strata to przyczyna główna; druga dochodzi, gdy jest istotna.
- * `null`, gdy po zaokrągleniu nic nie zginęło (portfel liczy się jak pełny).
+ * Grupy pozycji chodzących razem: grupowanie hierarchiczne (average linkage),
+ * scalanie dopóki średnia korelacja między grupami ≥ `GROUP_MIN_RHO`. Ten sam
+ * typ łączenia co kolejność macierzy na serwerze — ale z progiem, więc łańcuch
+ * słabszych powiązań (A~B, B~C) nie skleja się w jedną wielką grupę.
+ * Zwraca grupy ≥2 pozycji ze średnią korelacją wewnątrz.
  */
-export function explainEquivalentPortfolio({
-  tickers,
-  matrix,
-  weights,
-}: EquivalentExplanationInput): string | null {
-  const n = tickers.length;
-  const nEff = effectiveBets(matrix, weights);
-  const identity = matrix.map((row, i) => row.map((_, j) => (i === j ? 1 : 0)));
-  const nW = effectiveBets(identity, weights);
-  if (nEff === null || nW === null || equivalentPortfolioSize(nEff) >= n) return null;
-
-  const weightLoss = n - nW;
-  const corrLoss = nW - nEff;
-
-  // Udziały: nazwij maks. dwie wyraźnie przeważone pozycje.
-  const heavy = tickers
-    .map((t, i) => ({ t, w: weights[i] }))
-    .filter((x) => x.w > OVERWEIGHT_FACTOR / n)
-    .sort((a, b) => b.w - a.w)
-    .slice(0, 2)
-    .map((x) => `${x.t} (${Math.round(x.w * 100)}%)`);
-  const weightPhrase =
-    heavy.length > 0 ? `duży udział ${heavy.join(' i ')}` : 'nierówne udziały pozycji';
-
-  // Korelacje: silna para, jeśli jest; inaczej słabe związki obecne niemal wszędzie.
-  const pairs = strongPairs(tickers, matrix);
-  let strongPhrase: string | null = null;
-  if (pairs.length > 0) {
-    const top = pairs[0];
-    const rho = formatNumber(top.rho, 2);
-    strongPhrase =
-      pairs.length === 1
-        ? `silne powiązanie ${top.a} i ${top.b} (${rho})`
-        : `silne powiązania między pozycjami (najmocniej ${top.a} i ${top.b}: ${rho})`;
-  }
-  let linked = 0;
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const rho = matrix[i][j];
-      if (rho === null) continue;
-      total++;
-      if (rho > WIDESPREAD_RHO) linked++;
-    }
-  }
-  const widespread = total > 0 && linked / total >= WIDESPREAD_SHARE;
-
-  if (weightLoss >= corrLoss) {
-    // Przyczyna główna: udziały.
-    if (corrLoss <= -NOTABLE_LOSS) {
-      return `Głównie przez ${weightPhrase} — część pozycji porusza się przeciwnie do reszty i częściowo to równoważy.`;
-    }
-    if (corrLoss < NOTABLE_LOSS) return `Głównie przez ${weightPhrase}.`;
-    if (strongPhrase) return `Głównie przez ${weightPhrase}, a także ${strongPhrase}.`;
-    return widespread
-      ? `Głównie przez ${weightPhrase} — korelacje są słabe, ale dotyczą prawie wszystkich par.`
-      : `Głównie przez ${weightPhrase}, a także to, że część pozycji porusza się podobnie.`;
-  }
-
-  // Przyczyna główna: korelacje.
-  const corrPhrase =
-    strongPhrase ??
-    (widespread
-      ? 'to, że korelacje — choć słabe — dotyczą prawie wszystkich par'
-      : 'to, że część pozycji porusza się podobnie');
-  return weightLoss >= NOTABLE_LOSS
-    ? `Głównie przez ${corrPhrase}, a także ${weightPhrase}.`
-    : `Głównie przez ${corrPhrase}.`;
-}
-
-// ─── Realny sufit dywersyfikacji ─────────────────────────────────────────────
-
-/** Poniżej tej średniej korelacji sufit jest tak wysoki, że zdanie nic nie wnosi. */
-const CEILING_MIN_RHO = 0.05;
-/** Liczba pozycji w zdaniu porównawczym („nawet 100 pozycji…"). */
-export const CEILING_REFERENCE_N = 100;
-
-/**
- * Kontekst dla „portfela K pozycji": przy średniej korelacji par ρ̄ nawet
- * N równych pozycji liczy się jak 1 / (1/N + (1 − 1/N)·ρ̄) — dla N→∞ to 1/ρ̄.
- * Bez tego zdania niski wynik wygląda jak porażka, choć dla akcji (ρ̄ ≈ 0,2–0,4)
- * jest normalny. Średnia prosta (nie ważona) — opisuje rynek pozycji, nie udziały.
- * `null` gdy ρ̄ jest bliska zera/ujemna albo brak par z korelacją.
- */
-export function diversificationCeiling(
+export function correlatedGroups(
   matrix: Array<Array<number | null>>,
-): { avgRho: number; ceiling: number } | null {
+): Array<{ members: number[]; avgRho: number }> {
+  const rho = (i: number, j: number) => matrix[i][j] ?? 0;
+  let groups = matrix.map((_, i) => [i]);
+  for (;;) {
+    let best = { a: -1, b: -1, r: -Infinity };
+    for (let a = 0; a < groups.length; a++) {
+      for (let b = a + 1; b < groups.length; b++) {
+        let sum = 0;
+        for (const i of groups[a]) for (const j of groups[b]) sum += rho(i, j);
+        const r = sum / (groups[a].length * groups[b].length);
+        if (r > best.r + 1e-12) best = { a, b, r };
+      }
+    }
+    if (best.a < 0 || best.r < GROUP_MIN_RHO) break;
+    const merged = [...groups[best.a], ...groups[best.b]].sort((x, y) => x - y);
+    groups = groups.filter((_, k) => k !== best.a && k !== best.b);
+    groups.push(merged);
+  }
+  return groups
+    .filter((g) => g.length >= 2)
+    .map((members) => {
+      let sum = 0;
+      let count = 0;
+      for (let x = 0; x < members.length; x++) {
+        for (let y = x + 1; y < members.length; y++) {
+          sum += rho(members[x], members[y]);
+          count++;
+        }
+      }
+      return { members, avgRho: sum / count };
+    });
+}
+
+/** Średnia prosta korelacji par (bez null). */
+export function averagePairCorrelation(matrix: Array<Array<number | null>>): number | null {
   let sum = 0;
   let count = 0;
   for (let i = 0; i < matrix.length; i++) {
     for (let j = i + 1; j < matrix.length; j++) {
-      const rho = matrix[i][j];
-      if (rho === null) continue;
-      sum += rho;
+      const r = matrix[i][j];
+      if (r === null) continue;
+      sum += r;
       count++;
     }
   }
-  if (count === 0) return null;
-  const avgRho = sum / count;
-  if (avgRho < CEILING_MIN_RHO) return null;
-  const n = CEILING_REFERENCE_N;
-  return { avgRho, ceiling: 1 / (1 / n + (1 - 1 / n) * avgRho) };
+  return count > 0 ? sum / count : null;
+}
+
+/**
+ * 1–3 wnioski „co zwiększyłoby dywersyfikację", wyliczone z danych (nie
+ * rekomendacja): grupy chodzące razem (największe udziałem), pozycja
+ * dominująca, brak aktywów spoza rynku akcji. Gdy nic nie odstaje — `balanced`.
+ */
+export function diversificationActions({
+  tickers,
+  matrix,
+  weights,
+  etfTickers = new Set(),
+  hasNonEquity = false,
+}: DiversificationInput): DiversificationAction[] {
+  const n = tickers.length;
+  const actions: DiversificationAction[] = [];
+
+  const groups = correlatedGroups(matrix)
+    .map((g) => ({
+      tickers: g.members.map((i) => tickers[i]),
+      weight: g.members.reduce((s, i) => s + (weights[i] ?? 0), 0),
+      avgRho: g.avgRho,
+    }))
+    .sort((a, b) => b.weight - a.weight || b.avgRho - a.avgRho)
+    .slice(0, MAX_GROUPS);
+  for (const g of groups) actions.push({ kind: 'group', ...g });
+
+  const equalShare = n > 0 ? 1 / n : 0;
+  let dominantIdx = -1;
+  for (let i = 0; i < n; i++) {
+    const w = weights[i] ?? 0;
+    if (etfTickers.has(tickers[i])) continue;
+    if (w < DOMINANT_MIN_SHARE || w < DOMINANT_FACTOR * equalShare) continue;
+    if (dominantIdx < 0 || w > weights[dominantIdx]) dominantIdx = i;
+  }
+  if (dominantIdx >= 0) {
+    actions.push({
+      kind: 'dominant',
+      ticker: tickers[dominantIdx],
+      weight: weights[dominantIdx],
+      equalShare,
+    });
+  }
+
+  const avg = averagePairCorrelation(matrix);
+  if (!hasNonEquity && avg !== null && avg >= ASSET_CLASS_MIN_RHO) {
+    actions.push({ kind: 'asset-class', avgRho: avg });
+  }
+
+  return actions.length > 0 ? actions.slice(0, 3) : [{ kind: 'balanced' }];
+}
+
+/** „A", „A i B", „A, B i C". */
+function joinPl(items: string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} i ${items[items.length - 1]}`;
+}
+
+const pctOf = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Tytuł i jedno zdanie wyjaśnienia dla wniosku — bez trybu rozkazującego (to analiza, nie porada). */
+export function describeDiversificationAction(a: DiversificationAction): {
+  title: string;
+  detail: string;
+} {
+  switch (a.kind) {
+    case 'group':
+      return {
+        title: `Mniejszy udział grupy ${joinPl(a.tickers)}`,
+        detail: `Razem ${pctOf(a.weight)} portfela, ${a.tickers.length === 2 ? 'korelacja' : 'średnia korelacja'} ${formatNumber(a.avgRho, 2)} — chodzą razem, więc w praktyce to jeden zakład.`,
+      };
+    case 'dominant':
+      return {
+        title: `Mniejsza przewaga ${a.ticker}`,
+        detail: `${pctOf(a.weight)} portfela w jednej pozycji — przy równym podziale byłoby to ${pctOf(a.equalShare)}.`,
+      };
+    case 'asset-class':
+      return {
+        title: 'Aktywa spoza rynku akcji',
+        detail: `Pozycje to akcje i ETF-y, a ich średnia korelacja to ${formatNumber(a.avgRho, 2)}. Obligacje czy złoto zwykle mają z akcjami korelację bliską zera.`,
+      };
+    case 'balanced':
+      return {
+        title: 'Ryzyko jest dobrze rozłożone',
+        detail: 'Brak grup pozycji chodzących razem i pozycji, które wyraźnie przeważają.',
+      };
+  }
 }
 
 // ─── Portfel a indeks ────────────────────────────────────────────────────────
@@ -340,26 +354,90 @@ export function mainIndexForPortfolio(
     : { key: 'sp500', label: 'S&P 500', currency: top, share };
 }
 
+// ─── Ograniczenie macierzy do największych pozycji ───────────────────────────
+
+/** Powyżej tylu pozycji macierz pokazuje tylko największe udziałem (karta rosła liniowo w pionie). */
+export const HEATMAP_MAX_POSITIONS = 20;
+
+/**
+ * Wycinek macierzy dla `max` pozycji o największych udziałach — w ORYGINALNEJ
+ * kolejności (klastry z serwera zostają obok siebie). Wnioski i listy liczy się
+ * dalej na pełnej macierzy; to wyłącznie widok. Remis udziałów → kolejność macierzy.
+ */
+export function limitMatrixToLargest(
+  tickers: string[],
+  matrix: Array<Array<number | null>>,
+  observations: number[][],
+  weightByTicker: Map<string, number>,
+  max = HEATMAP_MAX_POSITIONS,
+): {
+  tickers: string[];
+  matrix: Array<Array<number | null>>;
+  observations: number[][];
+  hidden: number;
+} {
+  if (tickers.length <= max) return { tickers, matrix, observations, hidden: 0 };
+  const keep = new Set(
+    tickers
+      .map((t, i) => ({ i, w: weightByTicker.get(t) ?? 0 }))
+      .sort((a, b) => b.w - a.w || a.i - b.i)
+      .slice(0, max)
+      .map((x) => x.i),
+  );
+  const idx = tickers.map((_, i) => i).filter((i) => keep.has(i));
+  return {
+    tickers: idx.map((i) => tickers[i]),
+    matrix: idx.map((i) => idx.map((j) => matrix[i][j])),
+    observations: idx.map((i) => idx.map((j) => observations[i][j])),
+    hidden: tickers.length - idx.length,
+  };
+}
+
 // ─── Geometria macierzy ──────────────────────────────────────────────────────
 
 /** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */
-const HEATMAP_COLUMNS_BUDGET_REM = 64;
-const HEATMAP_COL_MIN_REM = 2.5;
-const HEATMAP_COL_MAX_REM = 6;
+const HEATMAP_COLUMNS_BUDGET_REM = 34;
+const HEATMAP_COL_MIN_REM = 2.25;
+const HEATMAP_COL_MAX_REM = 4;
 /** Kolumna z nazwami wierszy. */
 const HEATMAP_LABELS_REM = 6;
+/** Wysokość komórki = ten ułamek szerokości kolumny (bliżej kwadratu niż pasek). */
+const HEATMAP_CELL_ASPECT = 0.7;
+const HEATMAP_CELL_MIN_H_REM = 1.25;
+const HEATMAP_CELL_MAX_H_REM = 2.5;
 
 /**
- * Sufit szerokości macierzy (rem). Szerokość kolumny = budżet / n, przycięta do
- * [2,5; 6] rem — PŁYNNIE, bez progów: przy 11–25 pozycjach cała piramida ma
- * stałą szerokość, więc przełączenie okresu, które doda albo odejmie jedną
- * pozycję, nie zmienia jej rozmiaru skokowo. Dla małych macierzy kolumna nie
- * przekracza 6 rem (na szerokim monitorze komórki byłyby płaskimi paskami).
+ * Szerokość kolumny (rem): budżet / n przycięty do [2,25; 4] — płynnie, bez progów.
+ * Budżet dobrany tak, by przy ~13 pozycjach piramida nie zajmowała całej wysokości
+ * ekranu (zgłoszenie: 719×577 px na ekranie 900 px) — komórka ~42×29 px nadal mieści „−0,22".
  */
-export function heatmapMaxWidthRem(n: number): number {
-  const col = Math.min(
+export function heatmapColumnRem(n: number): number {
+  return Math.min(
     HEATMAP_COL_MAX_REM,
     Math.max(HEATMAP_COL_MIN_REM, HEATMAP_COLUMNS_BUDGET_REM / Math.max(1, n)),
   );
-  return n * col + HEATMAP_LABELS_REM;
+}
+
+/**
+ * Sufit szerokości macierzy (rem). Płynny: przy 9–15 pozycjach cała piramida
+ * ma stałą szerokość, więc przełączenie okresu, które doda albo odejmie jedną
+ * pozycję, nie zmienia jej rozmiaru skokowo.
+ */
+export function heatmapMaxWidthRem(n: number): number {
+  return n * heatmapColumnRem(n) + HEATMAP_LABELS_REM;
+}
+
+/** Do tylu pozycji komórki pokazują liczby; powyżej — sam kolor (wartość w podglądzie pary). */
+export const HEATMAP_NUMBERS_MAX = 16;
+
+/**
+ * Wysokość komórki (rem) — 0,7 szerokości kolumny, w granicach [1,25; 2,5].
+ * Bez liczb (> 16 pozycji) komórka nie potrzebuje miejsca na tekst: stałe 1,25 rem.
+ */
+export function heatmapCellHeightRem(n: number): number {
+  if (n > HEATMAP_NUMBERS_MAX) return HEATMAP_CELL_MIN_H_REM;
+  return Math.min(
+    HEATMAP_CELL_MAX_H_REM,
+    Math.max(HEATMAP_CELL_MIN_H_REM, heatmapColumnRem(n) * HEATMAP_CELL_ASPECT),
+  );
 }
