@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatTimestampLocal } from '../formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatNumber,
+  formatPercent,
+  formatPLN,
+  formatSignedAmount,
+  formatTimestampLocal,
+  formatWeight,
+} from '../formatters';
 
 describe('formatDate', () => {
   it('formatuje datę kalendarzową YYYY-MM-DD jako DD.MM.YYYY', () => {
@@ -55,5 +64,48 @@ describe('formatTimestampLocal', () => {
   it('przepuszcza nieparsowalny input bez zmian', () => {
     expect(formatTimestampLocal('nie-timestamp')).toBe('nie-timestamp');
     expect(formatTimestampLocal('')).toBe('');
+  });
+});
+
+// Intl wstawia twardą spację (U+00A0) jako separator tysięcy i przed walutą.
+const nb = (s: string) => s.replace(/ /g, ' ');
+
+describe('formatPercent', () => {
+  it('polski przecinek, znak i minus typograficzny', () => {
+    expect(formatPercent(41.8)).toBe('+41,80%');
+    expect(formatPercent(-0.98)).toBe('−0,98%');
+    expect(formatPercent(0)).toBe('0,00%');
+    expect(formatPercent(1234.5)).toBe(nb('+1 234,50%'));
+  });
+
+  it('brak wartości → kreska', () => {
+    expect(formatPercent(null)).toBe('—');
+    expect(formatPercent(undefined)).toBe('—');
+    expect(formatPercent(NaN)).toBe('—');
+  });
+});
+
+describe('grupowanie tysięcy', () => {
+  // pl-PL domyślnie nie grupuje liczb czterocyfrowych — w kolumnach rozjeżdżało to cyfry.
+  it('grupuje także liczby czterocyfrowe', () => {
+    expect(formatNumber(4465.66)).toBe(nb('4 465,66'));
+    expect(formatPLN(8920)).toBe(nb('8 920,00 zł'));
+    expect(formatCurrency(4465.66, 'EUR')).toBe(nb('4 465,66 €'));
+  });
+});
+
+describe('formatSignedAmount', () => {
+  it('liczba ze znakiem osobno od kodu waluty', () => {
+    expect(formatSignedAmount(4465.66, 'EUR')).toEqual({ number: nb('+4 465,66'), code: 'EUR' });
+    expect(formatSignedAmount(-39.2, 'usd')).toEqual({ number: '−39,20', code: 'USD' });
+    expect(formatSignedAmount(0, 'PLN')).toEqual({ number: '0,00', code: 'PLN' });
+  });
+});
+
+describe('formatWeight', () => {
+  it('jedno miejsce po przecinku, bez plusa', () => {
+    expect(formatWeight(31.4)).toBe('31,4%');
+    expect(formatWeight(7.64)).toBe('7,6%');
+    expect(formatWeight(null)).toBe('—');
   });
 });

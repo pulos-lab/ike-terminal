@@ -1,5 +1,5 @@
 import type { BenchmarkDayChange, PortfolioHistoryPoint } from 'shared';
-import { formatDate, formatPercent } from '@/lib/formatters';
+import { formatDate, formatNumber, formatPercent } from '@/lib/formatters';
 
 /** Poniżej tylu sesji percentyl i rankingi to szum — linijka się nie pokazuje. */
 export const MIN_SESSIONS_FOR_FACT = 60;
@@ -66,7 +66,7 @@ function notableRankLimit(sessions: number): number {
 /** Udział zaokrąglony W DÓŁ — „lepszy niż 100% sesji" bez rekordu byłby nieprawdą. */
 function shareText(share: number): string {
   const pct = share * 100;
-  return pct >= 99 ? `${(Math.floor(pct * 10) / 10).toFixed(1)}%` : `${Math.floor(pct)}%`;
+  return pct >= 99 ? `${formatNumber(Math.floor(pct * 10) / 10, 1)}%` : `${Math.floor(pct)}%`;
 }
 
 function lowerFirst(text: string): string {
@@ -157,7 +157,7 @@ export function describeDayInHistory(
 }
 
 /**
- * „S&P 500 +0.42% · lepiej o 0.79 pp" — albo null, gdy notowanie indeksu jest
+ * „S&P 500 +0,42% · lepiej o 0,79 pp" — albo null, gdy notowanie indeksu jest
  * z innego dnia niż sesja portfela. Rano, przed otwarciem w USA, źródło wciąż
  * zwraca WCZORAJSZĄ zmianę S&P; zestawiona z dzisiejszym wynikiem GPW byłaby
  * porównaniem dwóch różnych dni.
@@ -178,7 +178,7 @@ export interface BenchmarkComparison {
   benchmarkPct: number;
   /** Portfel minus indeks w punktach procentowych; null bez wyniku portfela. */
   diffPp: number | null;
-  /** „lepiej o 0.51 pp" / „gorzej o …" / „tak samo"; null bez wyniku portfela. */
+  /** „lepiej o 0,51 pp" / „gorzej o …" / „tak samo"; null bez wyniku portfela. */
   verdict: string | null;
 }
 
@@ -204,6 +204,6 @@ export function compareWithBenchmark(
   const verdict =
     Math.abs(diffPp) < 0.005
       ? 'tak samo'
-      : `${diffPp > 0 ? 'lepiej' : 'gorzej'} o ${Math.abs(diffPp).toFixed(2)} pp`;
+      : `${diffPp > 0 ? 'lepiej' : 'gorzej'} o ${formatNumber(Math.abs(diffPp))} pp`;
   return { benchmarkPct, diffPp, verdict };
 }

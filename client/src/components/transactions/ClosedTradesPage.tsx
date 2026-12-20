@@ -1,4 +1,5 @@
 import { useMemo, useState, Fragment } from 'react';
+import { ResultStack, SignedAmount } from '@/components/ui/signed-amount';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
@@ -22,9 +23,8 @@ import {
 } from '@/components/ui/select';
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { PLBadge, plColor } from '@/components/ui/pl-badge';
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
-import { formatNumber, formatDate, formatCurrency, formatQuantity } from '@/lib/formatters';
+import { formatNumber, formatDate, formatQuantity } from '@/lib/formatters';
 import { groupClosedTrades, type TradeGroup } from '@/lib/closed-trades-grouping';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
@@ -466,8 +466,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                       <TableHead className="text-right">Cena kupna</TableHead>
                       <TableHead>Data sprzedaży</TableHead>
                       <TableHead className="text-right">Cena sprzedaży</TableHead>
-                      <TableHead className="text-right">P/L</TableHead>
-                      <TableHead className="text-right">P/L %</TableHead>
+                      <TableHead className="text-right">Wynik</TableHead>
                       <TableHead className="text-right">Prowizja</TableHead>
                       <TableHead className="text-right">Dni</TableHead>
                       <TableHead className="w-[40px]"></TableHead>
@@ -509,13 +508,12 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                             <TableCell className="text-right">
                               {formatNumber(trade.sellPrice)}
                             </TableCell>
-                            <TableCell
-                              className={`text-right font-medium ${plColor(trade.profitLossPct)}`}
-                            >
-                              {formatCurrency(trade.profitLoss, trade.currency)}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <PLBadge value={trade.profitLossPct} />
+                            <TableCell className="text-right font-medium">
+                              <ResultStack
+                                amount={trade.profitLoss}
+                                currency={trade.currency}
+                                pct={trade.profitLossPct}
+                              />
                             </TableCell>
                             <TableCell className="text-right text-muted-foreground text-xs">
                               <CostCell trade={trade} />
@@ -627,13 +625,12 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                                 ? formatNumber(group.sellPrice)
                                 : `${formatNumber(group.minSellPrice)} – ${formatNumber(group.maxSellPrice)}`}
                             </TableCell>
-                            <TableCell
-                              className={`text-right font-medium ${plColor(group.weightedProfitLossPct)}`}
-                            >
-                              {formatCurrency(group.totalProfitLoss, group.currency)}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <PLBadge value={group.weightedProfitLossPct} />
+                            <TableCell className="text-right font-medium">
+                              <ResultStack
+                                amount={group.totalProfitLoss}
+                                currency={group.currency}
+                                pct={group.weightedProfitLossPct}
+                              />
                             </TableCell>
                             <TableCell className="text-right text-muted-foreground text-xs">
                               {group.totalCost > 0 ? formatNumber(group.totalCost) : '—'}
@@ -698,13 +695,13 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                                 <TableCell className="text-right text-muted-foreground">
                                   {formatNumber(trade.sellPrice)}
                                 </TableCell>
-                                <TableCell
-                                  className={`text-right text-sm ${trade.profitLossPct >= 0 ? 'text-gain/70' : 'text-loss/70'}`}
-                                >
-                                  {formatCurrency(trade.profitLoss, trade.currency)}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <PLBadge value={trade.profitLossPct} muted />
+                                <TableCell className="text-right text-sm">
+                                  <ResultStack
+                                    amount={trade.profitLoss}
+                                    currency={trade.currency}
+                                    pct={trade.profitLossPct}
+                                    muted
+                                  />
                                 </TableCell>
                                 <TableCell className="text-right text-muted-foreground text-xs">
                                   <CostCell trade={trade} muted />
@@ -728,10 +725,8 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                   </span>
                   {plSummary.map((s) => (
                     <div key={s.currency} className="flex items-center gap-2">
-                      <span
-                        className={`text-sm font-semibold ${s.totalPL >= 0 ? 'text-gain' : 'text-loss'}`}
-                      >
-                        {formatCurrency(s.totalPL, s.currency)}
+                      <span className="text-sm font-semibold">
+                        <SignedAmount value={s.totalPL} currency={s.currency} />
                       </span>
                       <span className="text-xs text-muted-foreground">
                         ({s.count} poz: {s.wins}Z / {s.losses}S)

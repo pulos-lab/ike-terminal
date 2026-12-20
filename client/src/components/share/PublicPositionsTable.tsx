@@ -11,7 +11,8 @@ import {
 import { PLBadge } from '@/components/ui/pl-badge';
 import { CcyChip } from '@/components/ui/ccy-chip';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { formatCurrency, formatNumber, formatPercent, formatQuantity } from '@/lib/formatters';
+import { formatCurrency, formatNumber, formatQuantity, formatWeight } from '@/lib/formatters';
+import { SignedAmount } from '@/components/ui/signed-amount';
 import { TickerLabel } from '@/components/ui/ticker-label';
 
 /**
@@ -82,15 +83,19 @@ export function PublicPositionsTable({
                     {pos.dailyChangePct != null ? <PLBadge value={pos.dailyChangePct} /> : '—'}
                   </TableCell>
                   {showAmounts && (
-                    <TableCell className="text-right tabular-nums whitespace-nowrap">
-                      {pos.profitLoss != null ? formatCurrency(pos.profitLoss, pos.currency) : '—'}
+                    <TableCell className="text-right font-medium">
+                      {pos.profitLoss != null ? (
+                        <SignedAmount value={pos.profitLoss} currency={pos.currency} />
+                      ) : (
+                        '—'
+                      )}
                     </TableCell>
                   )}
                   <TableCell className="text-right">
                     <PLBadge value={pos.profitLossPct} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {formatPercent(pos.weight).replace('+', '')}
+                    {formatWeight(pos.weight)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -123,7 +128,7 @@ export function PublicPositionsTable({
                       </TableCell>
                     )}
                     <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {formatPercent(cp.weight).replace('+', '')}
+                      {formatWeight(cp.weight)}
                     </TableCell>
                   </TableRow>
                 ))}

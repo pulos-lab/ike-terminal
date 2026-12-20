@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { SignedAmount } from '@/components/ui/signed-amount';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { PLBadge, plColor } from '@/components/ui/pl-badge';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -189,10 +190,8 @@ export function ClosedPositionCardMobile({
           />
           <div className="flex justify-between gap-3 items-baseline">
             <span className="text-muted-foreground">Zysk netto</span>
-            <span
-              className={`tabular-nums text-right font-medium ${plColor(group.weightedProfitLossPct)}`}
-            >
-              {formatCurrency(group.totalProfitLoss, group.currency)}
+            <span className="text-right font-medium">
+              <SignedAmount value={group.totalProfitLoss} currency={group.currency} />
             </span>
           </div>
 

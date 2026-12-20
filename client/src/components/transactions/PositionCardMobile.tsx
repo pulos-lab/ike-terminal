@@ -1,13 +1,8 @@
 import { Button } from '@/components/ui/button';
+import { SignedAmount } from '@/components/ui/signed-amount';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { PLBadge, plColor } from '@/components/ui/pl-badge';
-import {
-  formatNumber,
-  formatCurrency,
-  formatQuantity,
-  formatDate,
-  formatPLN,
-} from '@/lib/formatters';
+import { PLBadge } from '@/components/ui/pl-badge';
+import { formatNumber, formatQuantity, formatDate, formatPLN } from '@/lib/formatters';
 import { ChevronDown, ChevronRight, TrendingDown } from 'lucide-react';
 import type { Position } from 'shared';
 import { TickerLabel } from '@/components/ui/ticker-label';
@@ -116,10 +111,8 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
           <Row label="Wartość bieżąca" value={formatPLN(position.currentValuePln)} />
           <div className="flex justify-between gap-3 items-baseline">
             <span className="text-muted-foreground">P/L</span>
-            <span
-              className={`tabular-nums text-right font-medium ${plColor(position.profitLossPct)}`}
-            >
-              {formatCurrency(position.profitLoss, position.currency)}
+            <span className="text-right font-medium">
+              <SignedAmount value={position.profitLoss} currency={position.currency} />
             </span>
           </div>
           <Row label="Data zakupu" value={dateLabel} />
