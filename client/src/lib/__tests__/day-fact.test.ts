@@ -67,7 +67,7 @@ describe('describeDayInHistory', () => {
     // 300 sesji, dodatnie co 1/150 pp do +1.00%: nad +0.99% są tylko +1.00% i +0.9933%.
     const f = describeDayInHistory(historyFrom(spread(300)), 0.99, FAR);
     expect(f?.headline).toBe('3. najlepszy dzień w historii portfela');
-    expect(f?.detail).toBe('lepszy niż 99.3% z 300 sesji');
+    expect(f?.detail).toBe('lepszy niż 99,3% z 300 sesji');
   });
 
   it('spadek: najsłabszy dzień liczony od dołu', () => {
@@ -128,10 +128,10 @@ describe('describeBenchmarkDay', () => {
 
   it('pokazuje zmianę indeksu i różnicę w punktach procentowych', () => {
     expect(describeBenchmarkDay(bench(0.42), 'S&P 500', 1.21, sessionDate)).toBe(
-      'S&P 500 +0.42% · lepiej o 0.79 pp',
+      'S&P 500 +0,42% · lepiej o 0,79 pp',
     );
     expect(describeBenchmarkDay(bench(0.42), 'S&P 500', -0.5, sessionDate)).toBe(
-      'S&P 500 +0.42% · gorzej o 0.92 pp',
+      'S&P 500 +0,42% · gorzej o 0,92 pp',
     );
   });
 
@@ -147,7 +147,7 @@ describe('describeBenchmarkDay', () => {
   });
 
   it('bez procentu portfela zostaje sama zmiana indeksu', () => {
-    expect(describeBenchmarkDay(bench(-1.5), 'WIG', null, sessionDate)).toBe('WIG -1.50%');
+    expect(describeBenchmarkDay(bench(-1.5), 'WIG', null, sessionDate)).toBe('WIG \u22121,50%');
   });
 });
 
@@ -164,7 +164,7 @@ describe('compareWithBenchmark', () => {
     const r = compareWithBenchmark(bench(3.14), 'S&P 500', 3.65, sessionDate);
     expect(r?.benchmarkPct).toBe(3.14);
     expect(r?.diffPp).toBeCloseTo(0.51, 10);
-    expect(r?.verdict).toBe('lepiej o 0.51 pp');
+    expect(r?.verdict).toBe('lepiej o 0,51 pp');
   });
 
   it('bez wyniku portfela — sam indeks, bez werdyktu', () => {

@@ -7,6 +7,8 @@ import {
   formatPercent,
   formatPLN,
   formatQuantity,
+  formatSignedNumber,
+  formatWeight,
 } from '@/lib/formatters';
 import { AlertTriangle, ChartLine, ChevronDown, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -184,13 +186,11 @@ export function PortfolioPositionCardMobile({
             value={`${formatNumber(costBasis)} ${position.currency}`}
           />
           <Row label="Wartość bieżąca" value={value} />
-          <Row label="Udział w portfelu" value={formatPercent(position.weight).replace('+', '')} />
+          <Row label="Udział w portfelu" value={formatWeight(position.weight)} />
           <div className="flex justify-between gap-3 items-baseline">
             <span className="text-muted-foreground">P/L</span>
-            <span
-              className={`tabular-nums text-right font-medium ${plColor(position.profitLossPct)}`}
-            >
-              {formatCurrency(position.profitLoss, position.currency)}
+            <span className={`tabular-nums text-right font-medium ${plColor(position.profitLoss)}`}>
+              {formatSignedNumber(position.profitLoss)} {position.currency}
             </span>
           </div>
           {/* Na mobile panel boczny jest za wąski na wykres — nawigujemy na

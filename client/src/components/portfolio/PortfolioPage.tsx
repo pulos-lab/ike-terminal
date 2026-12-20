@@ -23,14 +23,15 @@ import {
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { QueryErrorState } from '@/components/ui/query-error-state';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { PLBadge, plColor } from '@/components/ui/pl-badge';
+import { PLBadge } from '@/components/ui/pl-badge';
 import { CcyChip } from '@/components/ui/ccy-chip';
+import { ResultStack, SignedAmount } from '@/components/ui/signed-amount';
 import {
   formatCurrency,
   formatNumber,
-  formatPercent,
   formatPLN,
   formatQuantity,
+  formatWeight,
 } from '@/lib/formatters';
 import { Eye, EyeOff, AlertTriangle, Info, ChevronUp, ChevronDown } from 'lucide-react';
 import { Briefcase } from 'lucide-react';
@@ -173,6 +174,22 @@ function saveVisibility(v: ColumnVisibility) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(v));
 }
 
+/** Udział z mini-paskiem; szerokość względem NAJWIĘKSZEJ pozycji, nie 100%. */
+function WeightCell({ weight, maxWeight }: { weight: number; maxWeight: number }) {
+  const pct = maxWeight > 0 ? Math.max(0, Math.min(100, (weight / maxWeight) * 100)) : 0;
+  return (
+    <span className="inline-flex items-center justify-end gap-2 tabular-nums">
+      {formatWeight(weight)}
+      <span className="relative h-1 w-10 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <span
+          className="absolute inset-y-0 left-0 rounded-full bg-muted-foreground/60"
+          style={{ width: `${pct}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
 export function PortfolioPage() {
   const navigate = useNavigate();
   const [colVis, setColVis] = useState<ColumnVisibility>(loadVisibility);
@@ -191,6 +208,9 @@ export function PortfolioPage() {
   };
 
   const allVisible = colVis.avgPrice && colVis.dailyChange && colVis.pl && colVis.plPct;
+  // „P/L" i „P/L %" w menu widoczności sterują liniami JEDNEJ komórki „Wynik"
+  // (kwota w walucie papieru nad procentem).
+  const showResult = colVis.pl || colVis.plPct;
 
   const { data, isLoading, isError, error, refetch, isFetching } = usePositionsQuery();
 
@@ -346,6 +366,12 @@ export function PortfolioPage() {
 
   const cashPositions = data?.cashPositions ?? [];
 
+  // Skala pasków udziału — najszersza pozycja wypełnia pasek do końca.
+  const maxWeight = useMemo(
+    () => regularPositions.reduce((m, p) => Math.max(m, p.weight), 0),
+    [regularPositions],
+  );
+
   // Kolumny przed „Wartość": Ticker, Nazwa, Ilość, [Śr. cena], Kurs, [Zmiana].
   // Liczba MUSI zgadzać się z nagłówkiem — inaczej cały wiersz „Razem" jedzie
   // o kolumnę w prawo i kwoty przestają stać pod swoimi nagłówkami.
@@ -447,20 +473,20 @@ export function PortfolioPage() {
                   />
                 ))}
                 {totals && (
-                  <div className="rounded-xl border-2 border-border bg-card p-3 flex items-center justify-between gap-2 font-semibold">
+                  // Dwie linie jak w kartach pozycji: wartość, pod nią wynik — w jednej
+                  // linii kwota ze znakiem i kodem waluty nie mieściła się na 375 px.
+                  <div className="rounded-xl border-2 border-border bg-card p-3 flex items-start justify-between gap-2 font-semibold">
                     <span className="text-sm">Razem</span>
-                    <div className="flex items-center gap-3 text-sm tabular-nums">
+                    <div className="flex flex-col items-end gap-0.5 text-sm tabular-nums">
                       <span>
                         {useNativeCcy
                           ? formatCurrency(totals.totalValue, baseCurrency)
                           : formatPLN(totals.totalValuePln)}
                       </span>
-                      <span className={plColor(totals.totalProfitLoss)}>
-                        {useNativeCcy
-                          ? formatCurrency(totals.totalProfitLoss, baseCurrency)
-                          : formatPLN(totals.totalProfitLoss)}
+                      <span className="flex items-baseline gap-2 text-xs">
+                        <SignedAmount value={totals.totalProfitLoss} currency={baseCurrency} />
+                        <PLBadge value={totals.totalProfitLossPct} />
                       </span>
-                      <PLBadge value={totals.totalProfitLossPct} />
                     </div>
                   </div>
                 )}
@@ -484,20 +510,15 @@ export function PortfolioPage() {
                       </SortableHead>
                       {colVis.dailyChange && (
                         <SortableHead sortKey="dailyChange" className="text-right">
-                          Zmiana
+                          Dziś
                         </SortableHead>
                       )}
                       <SortableHead sortKey="value" className="text-right">
                         Wartość ({baseCurrency})
                       </SortableHead>
-                      {colVis.pl && (
-                        <SortableHead sortKey="pl" className="text-right">
-                          P/L
-                        </SortableHead>
-                      )}
-                      {colVis.plPct && (
-                        <SortableHead sortKey="plPct" className="text-right">
-                          P/L %
+                      {showResult && (
+                        <SortableHead sortKey={colVis.pl ? 'pl' : 'plPct'} className="text-right">
+                          Wynik
                         </SortableHead>
                       )}
                       <SortableHead sortKey="weight" className="text-right">
@@ -645,20 +666,19 @@ export function PortfolioPage() {
                             ? formatCurrency(pos.currentValue ?? 0, baseCurrency)
                             : formatPLN(pos.currentValuePln)}
                         </TableCell>
-                        {colVis.pl && (
-                          <TableCell
-                            className={`text-right font-medium ${plColor(pos.profitLossPct)}`}
-                          >
-                            {formatCurrency(pos.profitLoss, pos.currency)}
-                          </TableCell>
-                        )}
-                        {colVis.plPct && (
-                          <TableCell className="text-right">
-                            <PLBadge value={pos.profitLossPct} />
+                        {showResult && (
+                          <TableCell className="text-right font-medium">
+                            <ResultStack
+                              amount={pos.profitLoss}
+                              currency={pos.currency}
+                              pct={pos.profitLossPct}
+                              showAmount={colVis.pl}
+                              showPct={colVis.plPct}
+                            />
                           </TableCell>
                         )}
                         <TableCell className="text-right text-muted-foreground">
-                          {formatPercent(pos.weight).replace('+', '')}
+                          <WeightCell weight={pos.weight} maxWeight={maxWeight} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -672,16 +692,15 @@ export function PortfolioPage() {
                             ? formatCurrency(totals.totalValue, baseCurrency)
                             : formatPLN(totals.totalValuePln)}
                         </TableCell>
-                        {colVis.pl && (
-                          <TableCell className={`text-right ${plColor(totals.totalProfitLoss)}`}>
-                            {useNativeCcy
-                              ? formatCurrency(totals.totalProfitLoss, baseCurrency)
-                              : formatPLN(totals.totalProfitLoss)}
-                          </TableCell>
-                        )}
-                        {colVis.plPct && (
+                        {showResult && (
                           <TableCell className="text-right">
-                            <PLBadge value={totals.totalProfitLossPct} />
+                            <ResultStack
+                              amount={totals.totalProfitLoss}
+                              currency={baseCurrency}
+                              pct={totals.totalProfitLossPct}
+                              showAmount={colVis.pl}
+                              showPct={colVis.plPct}
+                            />
                           </TableCell>
                         )}
                         <TableCell />
@@ -757,7 +776,7 @@ export function PortfolioPage() {
                       {formatPLN(cp.valuePln)}
                     </TableCell>
                     <TableCell className="text-right text-muted-foreground tabular-nums">
-                      {formatPercent(cp.weight).replace('+', '')}
+                      {formatWeight(cp.weight)}
                     </TableCell>
                   </TableRow>
                 ))}

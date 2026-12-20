@@ -1,25 +1,33 @@
 /**
+ * Wspólne opcje liczb w całej aplikacji.
+ *
+ * `useGrouping: 'always'` — polska norma CLDR NIE grupuje liczb czterocyfrowych
+ * („4465,66" obok „20 865,00"), przez co w kolumnach wyrównanych do prawej cyfry
+ * tych samych rzędów nie stały pod sobą. W tabelach finansowych grupujemy zawsze.
+ * Lib `ES2022` z tsconfig zna tylko `boolean`, stąd rzutowanie (silniki wspierają
+ * wartość `'always'` od Intl.NumberFormat v3 — Chrome 106, Safari 15.4, Firefox 116).
+ */
+const GROUP_ALWAYS = 'always' as unknown as boolean;
+
+/** Minus typograficzny (U+2212) — ma szerokość plusa, więc znaki stoją w pionie. */
+const MINUS = '\u2212';
+
+function nf(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  return new Intl.NumberFormat('pl-PL', { useGrouping: GROUP_ALWAYS, ...options });
+}
+
+const PLN_FMT = nf({
+  style: 'currency',
+  currency: 'PLN',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
  * Format number as PLN currency
  */
 export function formatPLN(value: number): string {
-  return new Intl.NumberFormat('pl-PL', {
-    style: 'currency',
-    currency: 'PLN',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-/**
- * Format number as USD currency
- */
-function formatUSD(value: number): string {
-  return new Intl.NumberFormat('pl-PL', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  return PLN_FMT.format(value);
 }
 
 /**
@@ -27,31 +35,55 @@ function formatUSD(value: number): string {
  */
 export function formatCurrency(value: number, currency: string): string {
   if (currency === 'PLN') return formatPLN(value);
-  if (currency === 'USD') return formatUSD(value);
-  return new Intl.NumberFormat('pl-PL', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-  }).format(value);
+  return nf({ style: 'currency', currency, minimumFractionDigits: 2 }).format(value);
 }
 
 /**
  * Format number with Polish locale
  */
 export function formatNumber(value: number, decimals = 2): string {
-  return new Intl.NumberFormat('pl-PL', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(value);
+  return nf({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+}
+
+const SIGNED_2 = nf({
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: 'exceptZero',
+});
+
+/** „+1 234,56" / „−0,98" / „0,00" — liczba ze znakiem, polski przecinek, minus U+2212. */
+export function formatSignedNumber(value: number): string {
+  return SIGNED_2.format(value).replace('-', MINUS);
 }
 
 /**
- * Format percentage
+ * Format percentage: „+41,80%", „−0,98%", „0,00%".
+ * Przecinek dziesiętny jak w kwotach — wcześniej `toFixed` dawał kropkę i w jednym
+ * wierszu tabeli stały obok siebie dwa systemy zapisu.
  */
 export function formatPercent(value: number | null | undefined): string {
   if (value == null || isNaN(value)) return '—';
-  const sign = value > 0 ? '+' : '';
-  return `${sign}${value.toFixed(2)}%`;
+  return `${formatSignedNumber(value)}%`;
+}
+
+const WEIGHT_FMT = nf({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Udział / stopa bez znaku: „31,4%". */
+export function formatWeight(value: number | null | undefined): string {
+  if (value == null || isNaN(value)) return '—';
+  return `${WEIGHT_FMT.format(value).replace('-', MINUS)}%`;
+}
+
+/**
+ * Kwota wyniku rozbita na liczbę ze znakiem i kod waluty — UI wycisza kod
+ * (ten sam rytm co `CcyChip` w kolumnie kursu), a liczba niesie kolor.
+ * Kod zamiast symbolu: `pl-PL` pisze „€" dla EUR, ale „USD" dla dolara.
+ */
+export function formatSignedAmount(
+  value: number,
+  currency: string,
+): { number: string; code: string } {
+  return { number: formatSignedNumber(value), code: currency.toUpperCase() };
 }
 
 /**

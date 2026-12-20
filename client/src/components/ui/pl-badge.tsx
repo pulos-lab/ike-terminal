@@ -1,35 +1,41 @@
-import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { formatPercent } from '@/lib/formatters';
 
-/** Returns Tailwind color class for profit/loss text */
+/** Klasa koloru wyniku: zysk / strata / zero (neutralne — „0,00%" na zielono było fałszem). */
 export function plColor(value: number): string {
-  return value >= 0 ? 'text-gain' : 'text-loss';
+  if (value > 0) return 'text-gain';
+  if (value < 0) return 'text-loss';
+  return 'text-muted-foreground';
 }
 
 interface PLBadgeProps {
   value: number;
   formatter?: (v: number) => string;
-  /** Reduced opacity variant for expanded child rows */
+  /** Wyciszony wariant: sesja jeszcze nie ruszyła / wiersze potomne. */
   muted?: boolean;
+  className?: string;
 }
 
-export function PLBadge({ value, formatter = formatPercent, muted }: PLBadgeProps) {
-  const isPositive = value >= 0;
-  // Wariant `destructive` z Badge wstrzykuje `dark:bg-destructive/60`, którego
-  // tailwind-merge nie usuwa razem z naszym `bg-loss/15` (różne warianty), przez
-  // co w dark mode czerwony tekst lądował na intensywnie czerwonym tle. Używamy
-  // neutralnego wariantu i nadpisujemy kolory w pełni własnymi klasami.
-  const cls = muted
-    ? isPositive
-      ? 'bg-gain/10 text-gain/70'
-      : 'bg-loss/15 text-loss/70'
-    : isPositive
-      ? 'bg-gain/10 text-gain hover:bg-gain/20'
-      : 'bg-loss/15 text-loss hover:bg-loss/25';
-
+/**
+ * Wynik procentowy jako sam kolorowy tekst ze znakiem.
+ *
+ * Wcześniej była to pigułka (`Badge` z tłem `bg-gain/10`) — jedyne miejsce w
+ * aplikacji, gdzie wynik miał tło; dashboard, „Dziś w portfelu" i statystyki
+ * pokazują go kolorem tekstu. W ciemnym motywie półprzezroczysta zieleń na
+ * ciepłej karcie dawała przy tym zgaszony, oliwkowy owal. Nazwa komponentu
+ * zostaje, żeby nie ruszać kilkunastu miejsc wywołania.
+ */
+export function PLBadge({ value, formatter = formatPercent, muted, className }: PLBadgeProps) {
   return (
-    <Badge variant="secondary" className={`text-xs ${cls}`}>
+    <span
+      className={cn(
+        'tabular-nums font-medium whitespace-nowrap',
+        plColor(value),
+        muted && 'opacity-60',
+        className,
+      )}
+    >
       {formatter(value)}
-    </Badge>
+    </span>
   );
 }

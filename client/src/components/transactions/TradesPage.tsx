@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment } from 'react';
+import { ResultStack } from '@/components/ui/signed-amount';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { usePortfolio } from '@/lib/portfolio-context';
@@ -18,8 +19,7 @@ import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { FieldError } from '@/components/ui/field-error';
 import { errorToast } from '@/lib/error-toast';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { PLBadge, plColor } from '@/components/ui/pl-badge';
-import { formatNumber, formatCurrency, formatQuantity, formatDate } from '@/lib/formatters';
+import { formatNumber, formatQuantity, formatDate } from '@/lib/formatters';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import { Loader2, Plus, Check, X, TrendingDown, ChevronRight, ChevronDown } from 'lucide-react';
 import { ClosedTradesPage } from './ClosedTradesPage';
@@ -298,8 +298,7 @@ export function TradesPage() {
                           <TableHead className="text-right">Prowizja</TableHead>
                           <TableHead className="text-right">Cena bieżąca</TableHead>
                           <TableHead className="text-right">Wartość (PLN)</TableHead>
-                          <TableHead className="text-right">P/L</TableHead>
-                          <TableHead className="text-right">P/L %</TableHead>
+                          <TableHead className="text-right">Wynik</TableHead>
                           <TableHead className="w-[80px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -380,13 +379,12 @@ export function TradesPage() {
                                 <TableCell className="text-right">
                                   {formatNumber(pos.currentValuePln)}
                                 </TableCell>
-                                <TableCell
-                                  className={`text-right font-medium ${plColor(pos.profitLossPct)}`}
-                                >
-                                  {formatCurrency(pos.profitLoss, pos.currency)}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <PLBadge value={pos.profitLossPct} />
+                                <TableCell className="text-right font-medium">
+                                  <ResultStack
+                                    amount={pos.profitLoss}
+                                    currency={pos.currency}
+                                    pct={pos.profitLossPct}
+                                  />
                                 </TableCell>
                                 <TableCell>
                                   <Button
@@ -426,13 +424,12 @@ export function TradesPage() {
                                     <TableCell />
                                     <TableCell />
                                     <TableCell />
-                                    <TableCell />
                                   </TableRow>
                                 ))}
 
                               {isSelling && (
                                 <TableRow className="bg-muted/30">
-                                  <TableCell colSpan={10} className="px-4 py-3">
+                                  <TableCell colSpan={9} className="px-4 py-3">
                                     <div className="flex items-center gap-2 mb-3">
                                       <TrendingDown className="h-3.5 w-3.5 text-muted-foreground" />
                                       <span className="text-sm font-medium">
