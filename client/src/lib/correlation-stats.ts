@@ -357,17 +357,21 @@ export function mainIndexForPortfolio(
 // ─── Geometria macierzy ──────────────────────────────────────────────────────
 
 /** Budżet szerokości kolumn (rem) i granice szerokości jednej kolumny. */
-const HEATMAP_COLUMNS_BUDGET_REM = 44;
-const HEATMAP_COL_MIN_REM = 2.5;
-const HEATMAP_COL_MAX_REM = 4.5;
+const HEATMAP_COLUMNS_BUDGET_REM = 34;
+const HEATMAP_COL_MIN_REM = 2.25;
+const HEATMAP_COL_MAX_REM = 4;
 /** Kolumna z nazwami wierszy. */
 const HEATMAP_LABELS_REM = 6;
 /** Wysokość komórki = ten ułamek szerokości kolumny (bliżej kwadratu niż pasek). */
-const HEATMAP_CELL_ASPECT = 0.75;
+const HEATMAP_CELL_ASPECT = 0.7;
 const HEATMAP_CELL_MIN_H_REM = 1.25;
-const HEATMAP_CELL_MAX_H_REM = 2.75;
+const HEATMAP_CELL_MAX_H_REM = 2.5;
 
-/** Szerokość kolumny (rem): budżet / n przycięty do [2,5; 4,5] — płynnie, bez progów. */
+/**
+ * Szerokość kolumny (rem): budżet / n przycięty do [2,25; 4] — płynnie, bez progów.
+ * Budżet dobrany tak, by przy ~13 pozycjach piramida nie zajmowała całej wysokości
+ * ekranu (zgłoszenie: 719×577 px na ekranie 900 px) — komórka ~42×29 px nadal mieści „−0,22".
+ */
 export function heatmapColumnRem(n: number): number {
   return Math.min(
     HEATMAP_COL_MAX_REM,
@@ -376,7 +380,7 @@ export function heatmapColumnRem(n: number): number {
 }
 
 /**
- * Sufit szerokości macierzy (rem). Płynny: przy 10–17 pozycjach cała piramida
+ * Sufit szerokości macierzy (rem). Płynny: przy 9–15 pozycjach cała piramida
  * ma stałą szerokość, więc przełączenie okresu, które doda albo odejmie jedną
  * pozycję, nie zmienia jej rozmiaru skokowo.
  */
@@ -384,7 +388,7 @@ export function heatmapMaxWidthRem(n: number): number {
   return n * heatmapColumnRem(n) + HEATMAP_LABELS_REM;
 }
 
-/** Wysokość komórki (rem) — ¾ szerokości kolumny, w granicach [1,25; 2,75]. */
+/** Wysokość komórki (rem) — 0,7 szerokości kolumny, w granicach [1,25; 2,5]. */
 export function heatmapCellHeightRem(n: number): number {
   return Math.min(
     HEATMAP_CELL_MAX_H_REM,

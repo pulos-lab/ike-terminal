@@ -268,23 +268,24 @@ describe('diversificationActions', () => {
 });
 
 describe('geometria macierzy', () => {
-  it('stała szerokość dla 10–17 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
+  it('stała szerokość dla 9–15 pozycji — dodanie pozycji nie zmienia rozmiaru (zgłoszenie 12 ↔ 13)', () => {
     expect(heatmapMaxWidthRem(12)).toBe(heatmapMaxWidthRem(13));
-    for (let n = 10; n <= 17; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(50, 10);
+    for (let n = 9; n <= 15; n++) expect(heatmapMaxWidthRem(n)).toBeCloseTo(40, 10);
   });
 
-  it('kolumna w [2,5; 4,5] rem, szerokość bez skoków w dół', () => {
-    expect(heatmapColumnRem(6)).toBe(4.5);
-    expect(heatmapColumnRem(40)).toBe(2.5);
+  it('kolumna w [2,25; 4] rem, szerokość bez skoków w dół', () => {
+    expect(heatmapColumnRem(6)).toBe(4);
+    expect(heatmapColumnRem(40)).toBe(2.25);
     for (let n = 2; n < 60; n++) {
       expect(heatmapMaxWidthRem(n + 1)).toBeGreaterThanOrEqual(heatmapMaxWidthRem(n) - 1e-9);
     }
   });
 
-  it('wysokość komórki ≈ ¾ kolumny, w granicach', () => {
-    expect(heatmapCellHeightRem(6)).toBe(2.75); // 4,5 × ¾ = 3,375 → sufit 2,75
-    expect(heatmapCellHeightRem(13)).toBeCloseTo((44 / 13) * 0.75, 10);
-    expect(heatmapCellHeightRem(40)).toBe(1.875);
+  it('wysokość komórki = 0,7 kolumny w [1,25; 2,5]; przy 13 pozycjach ~29 px', () => {
+    expect(heatmapCellHeightRem(6)).toBe(2.5); // 4 × 0,7 = 2,8 → sufit 2,5
+    expect(heatmapCellHeightRem(13)).toBeCloseTo((34 / 13) * 0.7, 10);
+    expect(heatmapCellHeightRem(13) * 16).toBeLessThan(30);
+    expect(heatmapCellHeightRem(40)).toBeCloseTo(1.575, 10);
   });
 });
 
