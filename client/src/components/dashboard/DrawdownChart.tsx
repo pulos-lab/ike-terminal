@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { plHex } from '@/lib/pl-colors';
 import { createChart, BaselineSeries, LineSeries, type IChartApi } from 'lightweight-charts';
 import { Info } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -151,7 +152,7 @@ export function DrawdownChart({
     } else {
       // Wartości ≤ 0 z baseline na zerze → cała seria renderuje się „pod wodą"
       // kolorami bottom* (wypełnienie między 0 a linią) — kolory top* nie wystąpią.
-      const lossColor = isDark ? '#d96c5f' : '#c0392b'; // --loss (canvas nie czyta CSS vars)
+      const lossColor = plHex(isDark).loss; // --loss (canvas nie czyta CSS vars)
       const portfolioSeries = chart.addSeries(BaselineSeries, {
         baseValue: { type: 'price', price: 0 },
         bottomLineColor: lossColor,

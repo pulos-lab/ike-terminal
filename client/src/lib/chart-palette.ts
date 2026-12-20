@@ -22,10 +22,10 @@ export const BENCHMARK_COLOR = { light: '#787068', dark: '#71717a' } as const;
  *   light: --chart-3, --chart-6, --chart-4, --chart-5
  */
 export const COMPARE_SERIES_COLORS = {
-  // oklch: (0.55 0.12 150) (0.55 0.12 245) (0.55 0.13 35) (0.65 0.08 85)
-  light: ['#33854a', '#2677b2', '#b05139', '#a68c54'],
-  // oklch: (0.7 0.12 150) (0.7 0.12 245) (0.65 0.15 35) (0.78 0.08 85)
-  dark: ['#63b376', '#58a5e4', '#db684c', '#cfb47c'],
+  // oklch: (0.55 0.12 145) (0.55 0.12 245) (0.55 0.13 35) (0.65 0.08 85)
+  light: ['#3e8343', '#2677b2', '#b05139', '#a68c54'],
+  // oklch: (0.7 0.12 145) (0.7 0.12 245) (0.65 0.15 35) (0.78 0.08 85)
+  dark: ['#6cb26f', '#58a5e4', '#db684c', '#cfb47c'],
 } as const;
 
 /** Kolor i-tego DOKŁADANEGO portfela (i = 0 dla pierwszego po aktywnym). */

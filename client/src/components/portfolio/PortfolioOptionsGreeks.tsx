@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { formatNumber } from '@/lib/formatters';
+import { plColor } from '@/components/ui/pl-badge';
 import type { OptionGroup } from './PortfolioOptionsCard';
 
 type Mode = 'current' | 'atPurchase';
@@ -29,7 +30,7 @@ const GREEK_HELP: Record<string, string> = {
 };
 
 function signColor(v: number): string {
-  return v > 0 ? 'text-green-600' : v < 0 ? 'text-red-600' : 'text-muted-foreground';
+  return plColor(v);
 }
 function fmtSigned(v: number, decimals = 0): string {
   return `${v > 0 ? '+' : ''}${formatNumber(v, decimals)}`;
