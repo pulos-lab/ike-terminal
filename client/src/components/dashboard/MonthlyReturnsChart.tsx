@@ -25,7 +25,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { formatPercent } from '@/lib/formatters';
+import { formatChartPct, formatPercent } from '@/lib/formatters';
 import { chainLinkPct } from '@/lib/returns';
 import { cn } from '@/lib/utils';
 
@@ -175,7 +175,7 @@ function HeatCell({
   emphasis?: boolean;
   className?: string;
 }) {
-  const fmt = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+  const fmt = (v: number) => formatChartPct(v, 1, true);
   // Natywny title zamiast Radix Tooltip — siatka ma ~100+ komórek,
   // montowanie tylu triggerów jest zbędnym kosztem.
   const title =
@@ -468,7 +468,7 @@ export function MonthlyReturnsChart({ history, benchmarkLabel, showBenchmark = f
                 tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v: number) => `${v.toFixed(0)}%`}
+                tickFormatter={(v: number) => formatChartPct(v, 0)}
                 width={44}
               />
               <ReferenceLine y={0} stroke="var(--border)" />
@@ -499,7 +499,7 @@ export function MonthlyReturnsChart({ history, benchmarkLabel, showBenchmark = f
                     if (v === null || v === undefined) return '';
                     const n = typeof v === 'number' ? v : Number(v);
                     if (!Number.isFinite(n)) return '';
-                    return `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
+                    return formatChartPct(n, 1, true);
                   }}
                 />
               </Bar>

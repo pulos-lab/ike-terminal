@@ -36,6 +36,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PortfolioChart } from './PortfolioChart';
 import { ComparisonChart, type BenchmarkLine } from './ComparisonChart';
 import { ComparePortfolioPicker } from './ComparePortfolioPicker';
+import { PeriodBadge } from './PeriodBadge';
+import { periodSpanLabel } from '@/lib/period-span';
 import { CombinedStatsSection, type CombinedPortfolioSummary } from './CombinedStatsSection';
 import { PerformanceStats } from './PerformanceStats';
 import { TodayPanel } from './TodayPanel';
@@ -322,6 +324,10 @@ export function DashboardPage() {
     };
   }, [compareMode, showBenchmark, chartMode, filteredHistory, benchmarkLabel]);
 
+  // Ta sama etykieta przy statystykach i w karcie obsunięcia — obie liczą okres
+  // wybrany nad wykresem. Zwrot miesięczny ma własny wybór roku, więc jej nie dostaje.
+  const periodLabel = periodSpanLabel(compareMode ? compareSeries : filteredHistory);
+
   return (
     <div className="space-y-4">
       <GettingStartedCard />
@@ -429,7 +435,7 @@ export function DashboardPage() {
                     </SheetHeader>
                     <div className="flex flex-col gap-4 px-4 pb-6">
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Sposób liczenia
                         </span>
                         <div className="grid grid-cols-2 rounded-md border overflow-hidden">
@@ -458,9 +464,7 @@ export function DashboardPage() {
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                          Benchmark
-                        </span>
+                        <span className="text-xs font-medium text-muted-foreground">Benchmark</span>
                         <Select value={benchmark} onValueChange={setBenchmark}>
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue />
@@ -708,18 +712,28 @@ export function DashboardPage() {
       )}
 
       {/* W trybie porównania warunek rozluźniony: statystyki/drawdown renderują się,
-          gdy KTÓRAKOLWIEK seria ma dane (nawet jeśli aktywny jest „krótki" w zakresie). */}
+          gdy KTÓRAKOLWIEK seria ma dane (nawet jeśli aktywny jest „krótki" w zakresie).
+          Nagłówek z zakresem dat mówi wprost, że statystyki liczą okres wybrany nad
+          wykresem (wcześniej zmieniały się z zakresem bez żadnej wskazówki). */}
       {!isLoading &&
         (compareMode
           ? compareSeries.some((s) => s.points.length > 1)
           : filteredHistory.length > 1) && (
-          <PerformanceStats
-            data={filteredHistory}
-            benchmarkLabel={benchmarkLabel}
-            showBenchmark={showBenchmark}
-            riskFreeRatePct={data?.riskFreeRatePct}
-            compareSeries={compareMode ? compareSeries : undefined}
-          />
+          <section aria-labelledby="period-analysis-heading" className="space-y-3 pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
+              <h2 id="period-analysis-heading" className="text-base font-semibold">
+                Wybrany okres
+              </h2>
+              <PeriodBadge label={periodLabel} />
+            </div>
+            <PerformanceStats
+              data={filteredHistory}
+              benchmarkLabel={benchmarkLabel}
+              showBenchmark={showBenchmark}
+              riskFreeRatePct={data?.riskFreeRatePct}
+              compareSeries={compareMode ? compareSeries : undefined}
+            />
+          </section>
         )}
 
       {/* Heatmapa dotyczy jednego portfela — w trybie porównania schodzi ze sceny. */}
@@ -737,6 +751,7 @@ export function DashboardPage() {
           : filteredHistory.length > 1) && (
           <DrawdownChart
             data={filteredHistory}
+            periodLabel={periodLabel}
             benchmarkLabel={benchmarkLabel}
             showBenchmark={showBenchmark}
             compareSeries={compareMode ? compareSeries : undefined}

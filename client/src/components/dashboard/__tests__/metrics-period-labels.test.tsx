@@ -34,8 +34,8 @@ describe('etykiety okresu przy metrykach', () => {
         <MetricsBar />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Zysk · od początku')).toBeTruthy();
-    expect(screen.getByText('XIRR · rocznie')).toBeTruthy();
+    expect(screen.getByText('Zysk od początku')).toBeTruthy();
+    expect(screen.getByText('XIRR rocznie')).toBeTruthy();
   });
 
   it('hero nie nazywa zysku od początku wynikiem „dziś”', () => {

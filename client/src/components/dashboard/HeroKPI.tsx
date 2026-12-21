@@ -53,9 +53,7 @@ export function HeroKPI({ history }: HeroKPIProps) {
             ekranie zwęża się, zamiast nachodzić na liczbę. */}
         <div className="flex items-start justify-between gap-4">
           <div className="shrink-0">
-            <p className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-              Wartość portfela
-            </p>
+            <p className="mb-2 text-xs text-muted-foreground">Wartość portfela</p>
             <p className="text-[2rem] font-bold tracking-tight leading-none tabular-nums">
               {formatNumber(data.currentValue, 0)}
               <span className="ml-2 text-base font-medium text-muted-foreground">{currency}</span>

@@ -3,7 +3,11 @@ import { createChart, AreaSeries, type IChartApi, type ISeriesApi } from 'lightw
 import { formatCurrency } from '@/lib/formatters';
 import { useTheme } from '@/lib/use-theme';
 import { Maximize2 } from 'lucide-react';
-import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
+import {
+  CHART_ATTRIBUTION_LOGO,
+  CHART_LOCALIZATION,
+  CHART_MIN_BAR_SPACING,
+} from '@/lib/chart-options';
 import { CHART_AXIS_BORDER, CHART_GRID, CHART_LABEL_BG, CHART_TEXT } from '@/lib/chart-palette';
 
 interface CashFlowChartProps {
@@ -39,7 +43,9 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
 
     const chart = createChart(containerRef.current, {
       height: 400,
+      localization: CHART_LOCALIZATION,
       layout: {
+        attributionLogo: CHART_ATTRIBUTION_LOGO,
         background: { color: 'transparent' },
         textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',

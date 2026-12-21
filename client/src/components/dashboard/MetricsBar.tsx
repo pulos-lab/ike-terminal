@@ -90,9 +90,7 @@ export function MetricsBar() {
       >
         <div className="flex items-center gap-2">
           <DollarSign className={cn(layout.decorIcon, 'text-muted-foreground')} />
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-            Wartość
-          </span>
+          <span className="text-xs text-muted-foreground">Wartość</span>
           <span className="font-semibold tabular-nums">{fmt(data.currentValue)}</span>
         </div>
         <DayChangeSlot
@@ -109,9 +107,7 @@ export function MetricsBar() {
                 <Gauge
                   className={`h-3.5 w-3.5 ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-amber-600 dark:text-amber-500'}`}
                 />
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Dźwignia
-                </span>
+                <span className="text-xs text-muted-foreground">Dźwignia</span>
                 <span
                   className={`font-semibold tabular-nums ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-amber-600 dark:text-amber-500'}`}
                 >
@@ -126,9 +122,7 @@ export function MetricsBar() {
         {/* Najniższy priorytet w pasku: widoczne tylko, gdy starcza miejsca na komplet. */}
         <div className={cn(layout.deposits, 'items-center gap-2')}>
           <Target className="h-3.5 w-3.5 text-muted-foreground" />
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-            Wpłaty
-          </span>
+          <span className="text-xs text-muted-foreground">Wpłaty</span>
           <span className="font-medium tabular-nums">{fmt(data.totalInvested)}</span>
         </div>
         <InfoPopover
@@ -141,9 +135,7 @@ export function MetricsBar() {
               ) : (
                 <TrendingDown className={cn(layout.decorIcon, 'text-loss')} />
               )}
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Zysk · od początku
-              </span>
+              <span className="text-xs text-muted-foreground">Zysk od początku</span>
               <span className={`font-semibold tabular-nums ${plColor(data.totalReturn)}`}>
                 {fmt(data.totalReturn)} ({formatPercent(data.totalReturnPct)})
               </span>
@@ -158,9 +150,7 @@ export function MetricsBar() {
           />
         </InfoPopover>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-            XIRR · rocznie
-          </span>
+          <span className="text-xs text-muted-foreground">XIRR rocznie</span>
           <span className={`font-semibold tabular-nums ${plColor(data.xirr)}`}>
             {formatPercent(data.xirr)}
           </span>
@@ -172,9 +162,7 @@ export function MetricsBar() {
             trigger={
               <>
                 <ArrowLeftRight className={cn(layout.decorIcon, 'text-muted-foreground')} />
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Wpływ walut
-                </span>
+                <span className="text-xs text-muted-foreground">Wpływ walut</span>
                 <span
                   className={`font-semibold tabular-nums ${plColor(data.fxImpact.fxImpactPct)}`}
                 >
@@ -212,9 +200,7 @@ function DayChangeSlot({
       trigger={
         <>
           <CalendarDays className={cn(iconClassName, 'text-muted-foreground')} />
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-            {view.label}
-          </span>
+          <span className="text-xs text-muted-foreground">{view.label}</span>
           {view.amount !== null ? (
             <span className={`font-semibold tabular-nums ${plColor(view.amount)}`}>
               {view.amount > 0 ? '+' : ''}

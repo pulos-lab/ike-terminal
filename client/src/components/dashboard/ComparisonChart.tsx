@@ -8,8 +8,13 @@ import {
   CHART_LABEL_BG,
   CHART_TEXT,
 } from '@/lib/chart-palette';
+import { formatChartPct } from '@/lib/formatters';
 import { useTheme } from '@/lib/use-theme';
-import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
+import {
+  CHART_ATTRIBUTION_LOGO,
+  CHART_LOCALIZATION,
+  CHART_MIN_BAR_SPACING,
+} from '@/lib/chart-options';
 
 export interface BenchmarkLine {
   label: string;
@@ -48,7 +53,9 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
 
     const chart = createChart(containerRef.current, {
       height: 400,
+      localization: CHART_LOCALIZATION,
       layout: {
+        attributionLogo: CHART_ATTRIBUTION_LOGO,
         background: { color: 'transparent' },
         textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
@@ -76,7 +83,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
     const isTwr = mode === 'twr';
     const pctFormat = {
       type: 'custom' as const,
-      formatter: (v: number) => `${v.toFixed(2)}%`,
+      formatter: (v: number) => formatChartPct(v),
     };
 
     // Kolejność dodawania = kolejność wierszy tooltipa (portfele, potem benchmark).
@@ -143,7 +150,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
         return;
       }
 
-      const pfmt = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+      const pfmt = (v: number) => formatChartPct(v, 2, true);
       const rows: string[] = [];
       for (const r of tooltipRows) {
         const d = param.seriesData.get(r.handle);
