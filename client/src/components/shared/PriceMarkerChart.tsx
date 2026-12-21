@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACTIVE_SERIES_COLOR, CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
+import {
+  ACTIVE_SERIES_COLOR,
+  CHART_AXIS_BORDER,
+  CHART_GRID,
+  CHART_LABEL_BG,
+  CHART_TEXT,
+} from '@/lib/chart-palette';
 import {
   createChart,
   createSeriesMarkers,
@@ -128,13 +134,13 @@ export function PriceMarkerChart({
     applyingPresetRef.current = true;
 
     const amberColor = isDark ? ACTIVE_SERIES_COLOR.dark : ACTIVE_SERIES_COLOR.light;
-    const stepColor = isDark ? '#a1a1aa' : '#78716c';
+    const stepColor = isDark ? '#9e9b98' : '#78716c';
 
     const chart = createChart(containerRef.current, {
       height,
       layout: {
         background: { color: 'transparent' },
-        textColor: isDark ? '#a1a1aa' : '#787068',
+        textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
@@ -149,8 +155,8 @@ export function PriceMarkerChart({
         timeVisible: false,
       },
       crosshair: {
-        horzLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
-        vertLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
+        horzLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
+        vertLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
       },
     });
 
@@ -171,7 +177,7 @@ export function PriceMarkerChart({
     if (priceLine && priceLine.price > 0) {
       priceSeries.createPriceLine({
         price: priceLine.price,
-        color: isDark ? '#71717a' : '#787068',
+        color: isDark ? '#74716e' : '#787068',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
@@ -243,11 +249,11 @@ export function PriceMarkerChart({
       const stepVal = step && 'value' in step ? (step as { value: number }).value : null;
       const stepRow =
         stepVal !== null && stepSeries
-          ? `<div style="font-size:12px;color:${isDark ? '#a8a29e' : '#71717a'}">${stepSeries.tooltipLabel}: <strong>${formatNumber(stepVal)} ${currency}</strong></div>`
+          ? `<div style="font-size:12px;color:${isDark ? '#a8a29e' : '#787068'}">${stepSeries.tooltipLabel}: <strong>${formatNumber(stepVal)} ${currency}</strong></div>`
           : '';
 
       tooltip.innerHTML = `
-        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#71717a'};margin-bottom:4px">${dateStr}</div>
+        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#787068'};margin-bottom:4px">${dateStr}</div>
         <div style="font-size:12px">Kurs: <strong>${formatNumber(priceVal)} ${currency}</strong></div>
         ${stepRow}
         ${tooltipRowsFor?.(dateStr) ?? ''}
@@ -337,7 +343,7 @@ export function PriceMarkerChart({
             padding: '8px 12px',
             borderRadius: '8px',
             background: isDark ? '#1c1917' : '#fefdfb',
-            border: `1px solid ${isDark ? '#27272a' : '#e4e4e7'}`,
+            border: `1px solid ${isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light}`,
             boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
             whiteSpace: 'nowrap',
             color: isDark ? '#fafaf9' : '#1c1917',

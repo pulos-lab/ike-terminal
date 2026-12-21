@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { ACTIVE_SERIES_COLOR, CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
+import {
+  ACTIVE_SERIES_COLOR,
+  BENCHMARK_COLOR,
+  CHART_AXIS_BORDER,
+  CHART_GRID,
+  CHART_LABEL_BG,
+  CHART_TEXT,
+} from '@/lib/chart-palette';
 import { createChart, LineSeries, type IChartApi } from 'lightweight-charts';
 import { useTheme } from '@/lib/use-theme';
 import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
@@ -95,7 +102,7 @@ export function PortfolioChart({
       height: 400,
       layout: {
         background: { color: 'transparent' },
-        textColor: isDark ? '#a1a1aa' : '#787068',
+        textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
@@ -111,8 +118,8 @@ export function PortfolioChart({
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },
       crosshair: {
-        horzLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
-        vertLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
+        horzLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
+        vertLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
       },
     });
 
@@ -132,7 +139,7 @@ export function PortfolioChart({
 
     if (hasBenchmarkData) {
       const benchmarkSeries = chart.addSeries(LineSeries, {
-        color: isDark ? '#71717a' : '#787068',
+        color: isDark ? BENCHMARK_COLOR.dark : BENCHMARK_COLOR.light,
         lineWidth: 1,
         lineStyle: 2,
         priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
