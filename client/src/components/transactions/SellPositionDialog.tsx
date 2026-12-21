@@ -15,7 +15,7 @@ import { api } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
 import { invalidatePortfolio } from '@/lib/query-keys';
 import { usePortfolio } from '@/lib/portfolio-context';
-import { formatQuantity } from '@/lib/formatters';
+import { formatNumber, formatQuantity } from '@/lib/formatters';
 import { useFormValidation, type FieldErrors } from '@/lib/use-form-validation';
 import { Loader2, TrendingDown } from 'lucide-react';
 import { toast } from 'sonner';
@@ -132,8 +132,8 @@ export function SellPositionDialog({ position, onClose }: Props) {
           </DialogTitle>
           <DialogDescription>
             {position
-              ? `Posiadane: ${position.shares} szt · cena bieżąca: ${
-                  position.currentPrice ?? '—'
+              ? `Posiadane: ${formatQuantity(position.shares)} szt. · cena bieżąca: ${
+                  position.currentPrice != null ? formatNumber(position.currentPrice) : '—'
                 } ${position.currency}`
               : ''}
           </DialogDescription>

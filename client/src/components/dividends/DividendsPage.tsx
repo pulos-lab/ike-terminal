@@ -193,7 +193,7 @@ function UpcomingDividendsPanel() {
                 />
                 <TableHead>Nazwa</TableHead>
                 <SortableTableHead
-                  label="Ex-date"
+                  label="Odcięcie"
                   active={upcomingSortKey === 'exDividendDate'}
                   dir={upcomingDir}
                   onToggle={() => toggleUpcomingSort('exDividendDate')}
@@ -269,7 +269,7 @@ function DivStatTile({
 }) {
   const content = (
     <div className="rounded-xl bg-card border border-border px-3 py-2.5">
-      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1 flex items-center gap-1">
+      <p className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
         {label}
         {tooltip && <Info className="h-3 w-3 text-muted-foreground/60" />}
       </p>
@@ -473,7 +473,7 @@ export function DividendsPage() {
         <ExportCsvButton kind="dywidendy" rows={sortedDividends} columns={DIVIDEND_COLUMNS} />
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4" />
-          Dodaj dywidende
+          Dodaj dywidendę
         </Button>
       </div>
 
@@ -582,7 +582,7 @@ export function DividendsPage() {
                 aria-label={`Suma dywidend per ${showYearly ? 'rok' : 'miesiąc'}`}
               >
                 <XAxis dataKey="year" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-                <YAxis tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatNumber(v, 0)} />
                 <Tooltip
                   cursor={{ fill: 'var(--primary)', fillOpacity: 0.1 }}
                   contentStyle={{

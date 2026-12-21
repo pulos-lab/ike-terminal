@@ -31,7 +31,10 @@ export function SortableTableHead({
         type="button"
         onClick={onToggle}
         className={cn(
-          'inline-flex items-center gap-1 hover:text-foreground transition-colors',
+          // Preflight Tailwinda zeruje text-transform na <button>, więc bez `uppercase`
+          // sortowalne kolumny wyglądały inaczej niż zwykłe w tym samym wierszu
+          // („Ticker” obok „NAZWA”).
+          'inline-flex items-center gap-1 uppercase hover:text-foreground transition-colors',
           align === 'right' && 'w-full justify-end',
         )}
       >
