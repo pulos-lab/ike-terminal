@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PL_HEX } from '../pl-colors';
-import { ACTIVE_SERIES_COLOR, CHART_AXIS_BORDER, CHART_GRID } from '../chart-palette';
+import {
+  ACTIVE_SERIES_COLOR,
+  CHART_AXIS_BORDER,
+  CHART_GRID,
+  CHART_LABEL_BG,
+  CHART_TEXT,
+} from '../chart-palette';
 // `?raw` = treść pliku jako string (Vite) — tsc klienta nie zna typów Node'a.
 import css from '../../index.css?raw';
 
@@ -102,5 +108,20 @@ describe('kolory wykresów (lightweight-charts) odpowiadają tokenom jasnego mot
     close(CHART_GRID.light, 'muted');
     close(CHART_AXIS_BORDER.light, 'border');
     close(ACTIVE_SERIES_COLOR.light, 'primary');
+  });
+});
+
+describe('kolory wykresów odpowiadają tokenom ciemnego motywu', () => {
+  // Ciemny motyw nie był pilnowany i przetrwały w nim zimne szarości Zinc
+  // (#27272a, #a1a1aa) — chłodniejsze od ciepłej karty, na której leży wykres.
+  const close = (hex: string, name: string) => {
+    const expected = oklchToRgb(token('dark', name));
+    hexToRgb(hex).forEach((v, i) => expect(Math.abs(v - expected[i])).toBeLessThanOrEqual(2));
+  };
+  it('siatka = --muted, oś i tło etykiet = --border, tekst osi = --muted-foreground', () => {
+    close(CHART_GRID.dark, 'muted');
+    close(CHART_AXIS_BORDER.dark, 'border');
+    close(CHART_LABEL_BG.dark, 'border');
+    close(CHART_TEXT.dark, 'muted-foreground');
   });
 });

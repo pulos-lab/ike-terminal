@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { CHART_GRID, CHART_AXIS_BORDER } from '@/lib/chart-palette';
+import {
+  BENCHMARK_COLOR,
+  CHART_AXIS_BORDER,
+  CHART_GRID,
+  CHART_LABEL_BG,
+  CHART_TEXT,
+} from '@/lib/chart-palette';
 import { plHex } from '@/lib/pl-colors';
 import { createChart, BaselineSeries, LineSeries, type IChartApi } from 'lightweight-charts';
 import { Info } from 'lucide-react';
@@ -80,7 +86,7 @@ export function DrawdownChart({
       height: 240,
       layout: {
         background: { color: 'transparent' },
-        textColor: isDark ? '#a1a1aa' : '#787068',
+        textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
@@ -96,8 +102,8 @@ export function DrawdownChart({
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },
       crosshair: {
-        horzLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
-        vertLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
+        horzLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
+        vertLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
       },
     });
 
@@ -135,7 +141,7 @@ export function DrawdownChart({
           activePoints.map((p) => p.benchmarkTwrPct),
         );
         const benchmarkSeries = chart.addSeries(LineSeries, {
-          color: isDark ? '#71717a' : '#787068',
+          color: isDark ? BENCHMARK_COLOR.dark : BENCHMARK_COLOR.light,
           lineWidth: 1,
           lineStyle: 2,
           title: '',
@@ -174,7 +180,7 @@ export function DrawdownChart({
       // opisuje nagłówek karty (Obecnie/Max), benchmark — podpis obok.
       if (benchmarkDrawdowns) {
         const benchmarkSeries = chart.addSeries(LineSeries, {
-          color: isDark ? '#71717a' : '#787068',
+          color: isDark ? BENCHMARK_COLOR.dark : BENCHMARK_COLOR.light,
           lineWidth: 1,
           lineStyle: 2,
           priceFormat: pctFormat,

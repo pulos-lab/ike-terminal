@@ -11,6 +11,7 @@ import {
 } from '@/lib/performance-metrics';
 import type { CompareSeries } from '@/lib/compare-series';
 import { cn } from '@/lib/utils';
+import { Card } from '@/components/ui/card';
 
 interface ChartDataPoint {
   date: string;
@@ -216,7 +217,7 @@ export function PerformanceStats({
     [compareSeries, rfPct],
   );
 
-  const rfLabel = `rf = ${rfPct.toFixed(1)}%`;
+  const rfLabel = `rf = ${formatNumber(rfPct, 1)}%`;
 
   if (multi) {
     if (!columns.some((c) => c.metrics)) return null;
@@ -299,87 +300,116 @@ export function PerformanceStats({
     return null;
   }
 
-  const returnColor = (v: number) =>
-    v > 0 ? ('green' as const) : v < 0 ? ('red' as const) : ('default' as const);
   const hasBenchmark = showBenchmark && metrics.benchmarkReturn !== 0;
   const hasBetaAlpha = showBenchmark && metrics.beta !== null;
+  // Kolor wyłącznie dla wyniku (zysk/strata) — wskaźniki ryzyka zostają neutralne.
+  const tone = (v: number): Tone => (v > 0 ? 'gain' : v < 0 ? 'loss' : 'neutral');
+  const benchName = benchmarkLabel || 'benchmark';
+  const vsBenchPp = hasBenchmark ? metrics.totalReturn - metrics.benchmarkReturn : null;
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-        <StatTile
-          label="Stopa zwrotu"
-          value={formatPercent(metrics.totalReturn)}
-          color={returnColor(metrics.totalReturn)}
-        />
-        <StatTile
-          label={`vs ${benchmarkLabel || 'benchmark'}`}
-          value={hasBenchmark ? formatPercent(metrics.benchmarkReturn) : '—'}
-          color={hasBenchmark ? returnColor(metrics.benchmarkReturn) : 'default'}
-          disabled={!hasBenchmark}
-        />
-        <StatTile
-          label="CAGR"
-          value={formatPercent(metrics.cagr)}
-          color={returnColor(metrics.cagr)}
-          tooltip="Skumulowana roczna stopa wzrostu. Pokazuje, o ile % rocznie rósł portfel przy założeniu równomiernego wzrostu przez cały okres."
-        />
-        <StatTile
-          label="Volatility"
-          value={`${metrics.volatility.toFixed(2)}%`}
-          tooltip="Zmienność — odchylenie standardowe rocznych zwrotów. Im wyższa, tym większe wahania wartości portfela i ryzyko."
-        />
-        <StatTile
-          label="Sharpe Ratio"
-          value={formatNumber(metrics.sharpeRatio)}
-          subtext={rfLabel}
-          tooltip="Zwrot ponad stopę wolną od ryzyka na jednostkę zmienności. Wartość >1 dobra, >2 bardzo dobra. Uwzględnia wszystkie wahania — zarówno wzrosty, jak i spadki. Stopa wolna od ryzyka z rentowności rocznych obligacji skarbowych USA (przybliżenie dla PLN)."
-        />
-        <StatTile
-          label="Sortino Ratio"
-          value={formatNumber(metrics.sortinoRatio)}
-          tooltip="Miara efektywności inwestycji oparta na stopie zwrotu skorygowanej o ryzyko spadkowe (downside deviation). W odróżnieniu od wskaźnika Sharpe, uwzględnia wyłącznie zmienność ujemnych odchyleń od docelowej stopy zwrotu, dokładniej odzwierciedlając realne ryzyko straty. Wartości > 1 uznaje się za dobre, > 2 — za bardzo dobre."
-        />
-        <StatTile label="Max Drawdown" value={formatPercent(-metrics.maxDrawdown)} color="red" />
-        <StatTile label="Max DD Duration" value={`${metrics.maxDrawdownDuration} dni`} />
-        <StatTile
-          label="Calmar Ratio"
-          value={formatNumber(metrics.calmarRatio)}
-          tooltip="Roczny zwrot podzielony przez maksymalne obsunięcie (Max Drawdown). Mierzy, ile zysku portfel generuje w stosunku do najgorszego możliwego scenariusza straty."
-        />
-        <StatTile
-          label="Najlepszy dzień"
-          value={formatPercent(metrics.bestDay)}
-          color="green"
-          tooltip={<DayTooltip text={BEST_DAY_TOOLTIP} date={metrics.bestDayDate} />}
-        />
-        <StatTile
-          label="Najgorszy dzień"
-          value={formatPercent(metrics.worstDay)}
-          color="red"
-          tooltip={<DayTooltip text={WORST_DAY_TOOLTIP} date={metrics.worstDayDate} />}
-        />
-        <StatTile label="Win Rate" value={`${formatNumber(metrics.winRate, 1)}%`} />
-        <StatTile
-          label={`Beta vs ${benchmarkLabel || 'benchmark'}`}
-          value={hasBetaAlpha ? formatNumber(metrics.beta!) : '—'}
-          disabled={!hasBetaAlpha}
-          tooltip="Wrażliwość portfela na ruchy benchmarku (regresja dziennych zwrotów TWR). Beta 1 = portfel faluje jak indeks; 1.3 = ruchy o ~30% mocniejsze w obie strony; <1 = spokojniej niż rynek."
-        />
-        <StatTile
-          label="Alfa (rocznie)"
-          value={hasBetaAlpha ? formatPercent(metrics.alphaAnnualPct!) : '—'}
-          color={hasBetaAlpha ? returnColor(metrics.alphaAnnualPct!) : 'default'}
-          disabled={!hasBetaAlpha}
-          subtext={hasBetaAlpha ? rfLabel : undefined}
-          tooltip="Alfa Jensena — roczna nadwyżka zwrotu ponad to, co wynikałoby z samej ekspozycji na benchmark (bety). Dodatnia = dobór pozycji dodaje wartość względem pasywnego trzymania indeksu."
-        />
-      </div>
+      <Card className="gap-0 py-0 overflow-hidden">
+        {/* Cztery liczby, które odpowiadają na „jak mi idzie" — reszta niżej, w grupach. */}
+        <div className="grid grid-cols-2 md:grid-cols-4 border-b border-border divide-border md:divide-x">
+          <Headline
+            label="Stopa zwrotu"
+            value={formatPercent(metrics.totalReturn)}
+            tone={tone(metrics.totalReturn)}
+            note="w wybranym okresie"
+          />
+          <Headline
+            label="Średnio rocznie"
+            value={formatPercent(metrics.cagr)}
+            tone={tone(metrics.cagr)}
+            note="CAGR"
+            tooltip={COMPARE_TILES.find((t) => t.key === 'cagr')!.tooltip}
+          />
+          <Headline
+            label="Największe obsunięcie"
+            value={formatPercent(-metrics.maxDrawdown)}
+            tone="loss"
+            note={`${metrics.maxDrawdownDuration} dni pod szczytem`}
+            tooltip="Największy spadek od szczytu (indeks TWR) i najdłuższy czas, przez jaki portfel był poniżej wcześniejszego maksimum."
+          />
+          <Headline
+            label={`Te same wpłaty w ${benchName}`}
+            value={hasBenchmark ? formatPercent(metrics.benchmarkReturn) : '—'}
+            tone="neutral"
+            note={
+              vsBenchPp === null
+                ? 'porównanie wyłączone'
+                : `portfel ${vsBenchPp >= 0 ? 'lepiej' : 'gorzej'} o ${formatNumber(Math.abs(vsBenchPp))} pp`
+            }
+            noteTone={vsBenchPp === null ? 'neutral' : tone(vsBenchPp)}
+            tooltip={COMPARE_TILES.find((t) => t.key === 'benchmarkReturn')!.tooltip}
+          />
+        </div>
+
+        <div className="grid gap-x-10 gap-y-6 px-6 py-5 sm:grid-cols-2 xl:grid-cols-3">
+          <StatGroup title="Ryzyko">
+            <StatRow
+              label="Zmienność roczna"
+              value={`${formatNumber(metrics.volatility)}%`}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'volatility')!.tooltip}
+            />
+            <StatRow
+              label="Najlepszy dzień"
+              value={formatPercent(metrics.bestDay)}
+              tone="gain"
+              tooltip={<DayTooltip text={BEST_DAY_TOOLTIP} date={metrics.bestDayDate} />}
+            />
+            <StatRow
+              label="Najgorszy dzień"
+              value={formatPercent(metrics.worstDay)}
+              tone="loss"
+              tooltip={<DayTooltip text={WORST_DAY_TOOLTIP} date={metrics.worstDayDate} />}
+            />
+            <StatRow
+              label="Sesje na plusie"
+              value={`${formatNumber(metrics.winRate, 1)}%`}
+              tooltip="Odsetek sesji z dodatnim zwrotem dziennym (TWR)."
+            />
+          </StatGroup>
+
+          <StatGroup title="Zwrot za podjęte ryzyko" note={rfLabel}>
+            <StatRow
+              label="Sharpe"
+              value={formatNumber(metrics.sharpeRatio)}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'sharpe')!.tooltip}
+            />
+            <StatRow
+              label="Sortino"
+              value={formatNumber(metrics.sortinoRatio)}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'sortino')!.tooltip}
+            />
+            <StatRow
+              label="Calmar"
+              value={formatNumber(metrics.calmarRatio)}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'calmar')!.tooltip}
+            />
+          </StatGroup>
+
+          <StatGroup title={`Względem ${benchName}`} note={hasBetaAlpha ? rfLabel : undefined}>
+            <StatRow
+              label="Beta"
+              value={hasBetaAlpha ? formatNumber(metrics.beta!) : '—'}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'beta')!.tooltip}
+            />
+            <StatRow
+              label="Alfa rocznie"
+              value={hasBetaAlpha ? formatPercent(metrics.alphaAnnualPct!) : '—'}
+              tone={hasBetaAlpha ? tone(metrics.alphaAnnualPct!) : 'neutral'}
+              tooltip={COMPARE_TILES.find((t) => t.key === 'alpha')!.tooltip}
+            />
+          </StatGroup>
+        </div>
+      </Card>
     </TooltipProvider>
   );
 }
 
-/** Treść tooltipa kafla najlepszego/najgorszego dnia: data na pierwszym planie. */
+/** Treść tooltipa najlepszego/najgorszego dnia: data na pierwszym planie. */
 function DayTooltip({ text, date }: { text: string; date: string }) {
   return (
     <>
@@ -389,49 +419,117 @@ function DayTooltip({ text, date }: { text: string; date: string }) {
   );
 }
 
-interface StatTileProps {
-  label: string;
-  value: string;
-  color?: 'default' | 'green' | 'red';
-  tooltip?: ReactNode;
-  subtext?: string;
-  disabled?: boolean;
-}
+type Tone = 'neutral' | 'gain' | 'loss';
 
-function StatTile({ label, value, color = 'default', tooltip, subtext, disabled }: StatTileProps) {
-  const colorClass =
-    color === 'green' ? 'text-gain' : color === 'red' ? 'text-loss' : 'text-foreground';
+const TONE_CLASS: Record<Tone, string> = {
+  neutral: 'text-foreground',
+  gain: 'text-gain',
+  loss: 'text-loss',
+};
 
-  const content = (
-    <div
-      className={cn(
-        'rounded-xl bg-card border border-border px-3 py-2.5',
-        disabled && 'opacity-50',
-      )}
-    >
-      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1 flex items-center gap-1">
-        {label}
-        {tooltip && <Info className="h-3 w-3 text-muted-foreground/60" />}
-      </p>
-      <p className={cn('text-base font-bold tabular-nums tracking-tight', colorClass)}>{value}</p>
-      {subtext && (
-        <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">{subtext}</p>
-      )}
-    </div>
-  );
-
-  if (!tooltip) return content;
-
+/** Etykieta z ikoną informacji — tooltip wisi na etykiecie, nie na całym bloku. */
+function InfoLabel({ label, tooltip }: { label: string; tooltip?: ReactNode }) {
+  if (!tooltip) return <span>{label}</span>;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{content}</TooltipTrigger>
+      <TooltipTrigger asChild>
+        {/* Inline (nie flex): przy zawinięciu etykiety ikona zostaje przy ostatnim słowie. */}
+        <span className="cursor-help decoration-dotted underline-offset-4 hover:underline">
+          {label}
+          <Info className="ml-1 inline-block h-3 w-3 align-[-1px] text-muted-foreground/60" />
+        </span>
+      </TooltipTrigger>
       <TooltipContent className="max-w-[320px] text-xs leading-relaxed">{tooltip}</TooltipContent>
     </Tooltip>
   );
 }
 
+function Headline({
+  label,
+  value,
+  tone = 'neutral',
+  note,
+  noteTone = 'neutral',
+  tooltip,
+}: {
+  label: string;
+  value: string;
+  tone?: Tone;
+  note?: string;
+  noteTone?: Tone;
+  tooltip?: ReactNode;
+}) {
+  return (
+    <div className="px-6 py-4">
+      <p className="text-xs text-muted-foreground">
+        <InfoLabel label={label} tooltip={tooltip} />
+      </p>
+      <p
+        className={cn('mt-1 text-2xl font-semibold tabular-nums tracking-tight', TONE_CLASS[tone])}
+      >
+        {value}
+      </p>
+      {note && (
+        <p
+          className={cn(
+            'mt-0.5 text-xs tabular-nums',
+            noteTone === 'neutral' ? 'text-muted-foreground' : TONE_CLASS[noteTone],
+          )}
+        >
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StatGroup({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <h3 className="mb-1 flex items-baseline justify-between gap-2 text-sm font-semibold">
+        {title}
+        {note && (
+          <span className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground tabular-nums">
+            {note}
+          </span>
+        )}
+      </h3>
+      <dl>{children}</dl>
+    </section>
+  );
+}
+
+function StatRow({
+  label,
+  value,
+  tone = 'neutral',
+  tooltip,
+}: {
+  label: string;
+  value: string;
+  tone?: Tone;
+  tooltip?: ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 py-1.5 last:border-0">
+      <dt className="text-sm text-muted-foreground">
+        <InfoLabel label={label} tooltip={tooltip} />
+      </dt>
+      <dd className={cn('text-sm font-medium tabular-nums', TONE_CLASS[tone])}>{value}</dd>
+    </div>
+  );
+}
+
 /** Kafel trybu porównania: jedna metryka, wiersz per portfel (kropka koloru
- *  serii + wartość). Ta sama ramka co StatTile — kafel rośnie tylko w pionie. */
+ *  serii + wartość). Kafel rośnie tylko w pionie. */
 function MultiStatTile({
   label,
   tooltip,

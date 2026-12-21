@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { createChart, LineSeries, type IChartApi, type ISeriesApi } from 'lightweight-charts';
 import type { CompareSeries } from '@/lib/compare-series';
-import { BENCHMARK_COLOR, CHART_AXIS_BORDER, CHART_GRID } from '@/lib/chart-palette';
+import {
+  BENCHMARK_COLOR,
+  CHART_AXIS_BORDER,
+  CHART_GRID,
+  CHART_LABEL_BG,
+  CHART_TEXT,
+} from '@/lib/chart-palette';
 import { useTheme } from '@/lib/use-theme';
 import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
 
@@ -44,7 +50,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
       height: 400,
       layout: {
         background: { color: 'transparent' },
-        textColor: isDark ? '#a1a1aa' : '#787068',
+        textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
@@ -60,8 +66,8 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },
       crosshair: {
-        horzLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
-        vertLine: { labelBackgroundColor: isDark ? '#27272a' : '#1c1917' },
+        horzLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
+        vertLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
       },
     });
 
@@ -157,7 +163,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
       }
 
       tooltip.innerHTML =
-        `<div style="font-size:11px;color:${isDark ? '#a8a29e' : '#71717a'};margin-bottom:2px">${String(param.time)}</div>` +
+        `<div style="font-size:11px;color:${isDark ? '#a8a29e' : '#787068'};margin-bottom:2px">${String(param.time)}</div>` +
         rows.join('');
 
       tooltip.style.display = 'block';
@@ -212,7 +218,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
           padding: '8px 12px',
           borderRadius: '8px',
           background: isDark ? '#1c1917' : '#fefdfb',
-          border: `1px solid ${isDark ? '#27272a' : '#e4e4e7'}`,
+          border: `1px solid ${isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light}`,
           boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
           whiteSpace: 'nowrap',
           color: isDark ? '#fafaf9' : '#1c1917',

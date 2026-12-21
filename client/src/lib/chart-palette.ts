@@ -9,13 +9,22 @@
  *  porównania aktywny zachowuje swój kolor z trybu pojedynczego. */
 export const ACTIVE_SERIES_COLOR = { light: '#b15300', dark: '#f59e0b' } as const;
 
-/** Linie siatki (light = --muted/--secondary) i ramka osi (light = --border). */
-export const CHART_GRID = { light: '#ebe7e2', dark: '#27272a' } as const;
-export const CHART_AXIS_BORDER = { light: '#d5d0ca', dark: '#27272a' } as const;
+/** Linie siatki (= --muted) i ramka osi (= --border). Ciemny motyw: oklch(0.27 0.006 60)
+ *  — wcześniej zimny Zinc #27272a, chłodniejszy od ciepłej karty. */
+export const CHART_GRID = { light: '#ebe7e2', dark: '#292624' } as const;
+export const CHART_AXIS_BORDER = { light: '#d5d0ca', dark: '#292624' } as const;
+
+/** Tekst osi. Ciemny = --muted-foreground (wcześniej zimny #a1a1aa). Jasny zostaje
+ *  #787068 sprzed zmiany — o włos jaśniejszy od tokenu (#6d6864), kontrast na karcie OK. */
+export const CHART_TEXT = { light: '#787068', dark: '#9e9b98' } as const;
+
+/** Tło etykiet celownika na osiach: jasny = --foreground, ciemny = --border. */
+export const CHART_LABEL_BG = { light: '#1c1917', dark: '#292624' } as const;
 
 /** Kolor linii benchmarku — spójny z PortfolioChart; odróżnia się od serii
- *  portfeli także stylem (przerywana 1px vs ciągła 2px). */
-export const BENCHMARK_COLOR = { light: '#787068', dark: '#71717a' } as const;
+ *  portfeli także stylem (przerywana 1px vs ciągła 2px). Ciemny = oklch(0.55 0.006 60),
+ *  ciepły odpowiednik dawnego Zinc #71717a (ta sama jasność). */
+export const BENCHMARK_COLOR = { light: '#787068', dark: '#74716e' } as const;
 
 /**
  * Kolory DOKŁADANYCH portfeli w trybie porównania (aktywny ma własny amber).

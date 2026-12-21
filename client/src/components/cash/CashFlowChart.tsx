@@ -4,6 +4,7 @@ import { formatCurrency } from '@/lib/formatters';
 import { useTheme } from '@/lib/use-theme';
 import { Maximize2 } from 'lucide-react';
 import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
+import { CHART_AXIS_BORDER, CHART_GRID, CHART_LABEL_BG, CHART_TEXT } from '@/lib/chart-palette';
 
 interface CashFlowChartProps {
   data: { date: string; netCashFlow: number; portfolioValue: number }[];
@@ -40,25 +41,25 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
       height: 400,
       layout: {
         background: { color: 'transparent' },
-        textColor: isDark ? '#a1a1aa' : '#71717a',
+        textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
       },
       grid: {
-        vertLines: { color: isDark ? '#27272a' : '#f4f4f5' },
-        horzLines: { color: isDark ? '#27272a' : '#f4f4f5' },
+        vertLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
+        horzLines: { color: isDark ? CHART_GRID.dark : CHART_GRID.light },
       },
       rightPriceScale: {
-        borderColor: isDark ? '#27272a' : '#e4e4e7',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
-        borderColor: isDark ? '#27272a' : '#e4e4e7',
+        borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         lockVisibleTimeRangeOnResize: true,
         minBarSpacing: CHART_MIN_BAR_SPACING,
       },
       crosshair: {
-        horzLine: { labelBackgroundColor: isDark ? '#27272a' : '#18181b' },
-        vertLine: { labelBackgroundColor: isDark ? '#27272a' : '#18181b' },
+        horzLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
+        vertLine: { labelBackgroundColor: isDark ? CHART_LABEL_BG.dark : CHART_LABEL_BG.light },
       },
     });
 
@@ -146,7 +147,7 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
 
       const dateStr = String(param.time);
       tooltip.innerHTML = `
-        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#71717a'};margin-bottom:4px">${dateStr}</div>
+        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#787068'};margin-bottom:4px">${dateStr}</div>
         <div style="display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:2px">
           <span style="width:8px;height:8px;border-radius:50%;background:${amberColor};display:inline-block"></span>
           Portfel: <strong>${pvVal !== null ? formatCurrency(pvVal, currency) : '—'}</strong>
@@ -223,7 +224,7 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
           padding: '8px 12px',
           borderRadius: '8px',
           background: isDark ? '#1c1917' : '#fefdfb',
-          border: `1px solid ${isDark ? '#27272a' : '#e4e4e7'}`,
+          border: `1px solid ${isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light}`,
           boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
           whiteSpace: 'nowrap',
           color: isDark ? '#fafaf9' : '#1c1917',
