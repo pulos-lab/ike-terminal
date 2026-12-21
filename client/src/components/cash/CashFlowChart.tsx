@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createChart, AreaSeries, type IChartApi, type ISeriesApi } from 'lightweight-charts';
-import { formatCurrency } from '@/lib/formatters';
+import { formatAxisAmount, formatCurrency } from '@/lib/formatters';
 import { useTheme } from '@/lib/use-theme';
 import { Maximize2 } from 'lucide-react';
 import {
@@ -36,11 +36,7 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
       chartRef.current.remove();
     }
 
-    const fmt = (v: number) => {
-      if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M ${currency}`;
-      if (Math.abs(v) >= 1_000) return `${(v / 1_000).toFixed(0)}k ${currency}`;
-      return `${v.toFixed(0)} ${currency}`;
-    };
+    const fmt = (v: number) => formatAxisAmount(v, currency);
 
     const chart = createChart(containerRef.current, {
       height: 400,

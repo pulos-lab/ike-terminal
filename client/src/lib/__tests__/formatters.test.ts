@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAxisAmount,
   formatCurrency,
   formatDate,
   formatNumber,
@@ -115,5 +116,18 @@ describe('formatWeight', () => {
     expect(formatWeight(31.4)).toBe('31,4%');
     expect(formatWeight(7.64)).toBe('7,6%');
     expect(formatWeight(null)).toBe('—');
+  });
+});
+
+describe('formatAxisAmount', () => {
+  it('polskie skróty na osi zamiast „275k PLN”', () => {
+    expect(formatAxisAmount(275_000)).toBe('275 tys. zł');
+    expect(formatAxisAmount(1_250_000)).toBe('1,3 mln zł');
+    expect(formatAxisAmount(800)).toBe('800 zł');
+    expect(formatAxisAmount(0)).toBe('0 zł');
+  });
+  it('inna waluta zostaje kodem, minus typograficzny', () => {
+    expect(formatAxisAmount(12_000, 'USD')).toBe('12 tys. USD');
+    expect(formatAxisAmount(-25_000)).toBe('−25 tys. zł');
   });
 });
