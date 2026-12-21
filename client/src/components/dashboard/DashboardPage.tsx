@@ -36,6 +36,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PortfolioChart } from './PortfolioChart';
 import { ComparisonChart, type BenchmarkLine } from './ComparisonChart';
 import { ComparePortfolioPicker } from './ComparePortfolioPicker';
+import { PeriodBadge } from './PeriodBadge';
+import { periodSpanLabel } from '@/lib/period-span';
 import { CombinedStatsSection, type CombinedPortfolioSummary } from './CombinedStatsSection';
 import { PerformanceStats } from './PerformanceStats';
 import { TodayPanel } from './TodayPanel';
@@ -321,6 +323,10 @@ export function DashboardPage() {
       points: filteredHistory.map((p) => ({ date: p.date, value: p[field] })),
     };
   }, [compareMode, showBenchmark, chartMode, filteredHistory, benchmarkLabel]);
+
+  // Ta sama etykieta przy statystykach i w karcie obsunięcia — obie liczą okres
+  // wybrany nad wykresem. Zwrot miesięczny ma własny wybór roku, więc jej nie dostaje.
+  const periodLabel = periodSpanLabel(compareMode ? compareSeries : filteredHistory);
 
   return (
     <div className="space-y-4">
@@ -718,9 +724,7 @@ export function DashboardPage() {
               <h2 id="period-analysis-heading" className="text-base font-semibold">
                 Wybrany okres
               </h2>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {periodSpanLabel(compareMode ? compareSeries : filteredHistory)}
-              </p>
+              <PeriodBadge label={periodLabel} />
             </div>
             <PerformanceStats
               data={filteredHistory}
@@ -747,6 +751,7 @@ export function DashboardPage() {
           : filteredHistory.length > 1) && (
           <DrawdownChart
             data={filteredHistory}
+            periodLabel={periodLabel}
             benchmarkLabel={benchmarkLabel}
             showBenchmark={showBenchmark}
             compareSeries={compareMode ? compareSeries : undefined}
@@ -832,34 +837,4 @@ function SeriesChip({
       )}
     </span>
   );
-}
-
-const SPAN_MONTH = new Intl.DateTimeFormat('pl-PL', { month: 'short', year: 'numeric' });
-
-/**
- * „lut 2021 – gru 2026" — zakres dat, z którego liczą się statystyki.
- * Z dat SERII, nie z presetu: „ALL" i własny zakres dają wtedy realny początek
- * danych, a nie umowną etykietę. Przyjmuje punkty jednego portfela albo serie
- * porównania (wtedy skrajne daty ze wszystkich).
- */
-function periodSpanLabel(
-  input:
-    | ReadonlyArray<{ date: string }>
-    | ReadonlyArray<{ points: ReadonlyArray<{ date: string }> }>,
-): string {
-  const dates: string[] = [];
-  for (const item of input) {
-    if ('points' in item) {
-      if (item.points.length)
-        dates.push(item.points[0].date, item.points[item.points.length - 1].date);
-    } else {
-      dates.push(item.date);
-    }
-  }
-  if (dates.length === 0) return '';
-  dates.sort();
-  const fmt = (d: string) => SPAN_MONTH.format(new Date(`${d}T12:00:00Z`)).replace(/\.$/, '');
-  const from = fmt(dates[0]);
-  const to = fmt(dates[dates.length - 1]);
-  return from === to ? from : `${from} – ${to}`;
 }

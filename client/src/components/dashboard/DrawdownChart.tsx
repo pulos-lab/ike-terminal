@@ -9,6 +9,7 @@ import {
 import { plHex } from '@/lib/pl-colors';
 import { createChart, BaselineSeries, LineSeries, type IChartApi } from 'lightweight-charts';
 import { Info } from 'lucide-react';
+import { PeriodBadge } from './PeriodBadge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatChartPct, formatPercent } from '@/lib/formatters';
@@ -35,6 +36,8 @@ interface Props {
    *  zamiast wypełnienia underwater (2-5 nakładających się fillów jest
    *  nieczytelne). Aktywny portfel pierwszy. */
   compareSeries?: CompareSeries[];
+  /** Zakres dat okresu z wykresu („sty 2021 – gru 2026") — ten sam znacznik co przy statystykach. */
+  periodLabel?: string;
 }
 
 /**
@@ -49,6 +52,7 @@ export function DrawdownChart({
   benchmarkLabel,
   showBenchmark = true,
   compareSeries,
+  periodLabel,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -237,7 +241,7 @@ export function DrawdownChart({
       <CardHeader className="pb-0">
         <TooltipProvider>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <CardTitle className="text-sm font-semibold">Obsunięcie kapitału</CardTitle>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -250,6 +254,7 @@ export function DrawdownChart({
                   {multi && ' W trybie porównania po jednej linii na portfel.'}
                 </TooltipContent>
               </Tooltip>
+              {periodLabel && <PeriodBadge label={periodLabel} />}
             </div>
             {/* Obecnie/Max ukryte w porównaniu — Max DD per portfel jest w kaflach
                 statystyk z wyróżnieniem najlepszej wartości (bez duplikacji). */}
