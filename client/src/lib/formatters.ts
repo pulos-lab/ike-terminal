@@ -27,7 +27,7 @@ const PLN_FMT = nf({
  * Format number as PLN currency
  */
 export function formatPLN(value: number): string {
-  return PLN_FMT.format(value);
+  return PLN_FMT.format(value).replace('-', MINUS);
 }
 
 /**
@@ -35,7 +35,9 @@ export function formatPLN(value: number): string {
  */
 export function formatCurrency(value: number, currency: string): string {
   if (currency === 'PLN') return formatPLN(value);
-  return nf({ style: 'currency', currency, minimumFractionDigits: 2 }).format(value);
+  return nf({ style: 'currency', currency, minimumFractionDigits: 2 })
+    .format(value)
+    .replace('-', MINUS);
 }
 
 /**
