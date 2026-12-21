@@ -69,23 +69,12 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
               <span className="text-[10px] text-muted-foreground shrink-0">({lots.length})</span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="font-semibold text-sm tabular-nums">
-              {formatPLN(position.currentValuePln)}
-            </span>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSell();
-              }}
-              className="text-muted-foreground hover:text-destructive"
-              aria-label="Sprzedaj"
-            >
-              <TrendingDown className="h-4 w-4" />
-            </Button>
-          </div>
+          {/* Sprzedaż żyje w rozwiniętym panelu z podpisem: sama ikona TrendingDown
+              w nagłówku stała tuż obok zysku i czytała się jak „pozycja spada”,
+              a do tego zabierała tickerowi miejsce („VWCE…”). */}
+          <span className="shrink-0 font-semibold text-sm tabular-nums">
+            {formatPLN(position.currentValuePln)}
+          </span>
         </div>
 
         <div className="flex items-center justify-between gap-2 text-[11px] pl-5">
@@ -119,7 +108,7 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
 
           {isMulti && (
             <>
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold mt-2">
+              <div className="mt-2 text-[11px] font-medium text-muted-foreground">
                 Loty ({lots.length})
               </div>
               <div className="flex flex-col gap-1">
@@ -137,6 +126,16 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
               </div>
             </>
           )}
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onSell}
+            className="mt-2 self-end text-muted-foreground hover:text-destructive"
+          >
+            <TrendingDown className="h-3.5 w-3.5" />
+            Sprzedaj
+          </Button>
         </div>
       )}
     </div>
