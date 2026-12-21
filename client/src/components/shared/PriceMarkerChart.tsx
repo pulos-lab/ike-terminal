@@ -6,6 +6,7 @@ import {
   CHART_LABEL_BG,
   CHART_TEXT,
 } from '@/lib/chart-palette';
+import { CHART_ATTRIBUTION_LOGO, CHART_LOCALIZATION } from '@/lib/chart-options';
 import {
   createChart,
   createSeriesMarkers,
@@ -138,7 +139,9 @@ export function PriceMarkerChart({
 
     const chart = createChart(containerRef.current, {
       height,
+      localization: CHART_LOCALIZATION,
       layout: {
+        attributionLogo: CHART_ATTRIBUTION_LOGO,
         background: { color: 'transparent' },
         textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',

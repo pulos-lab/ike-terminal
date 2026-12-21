@@ -265,6 +265,19 @@ export function LandingPage() {
       <footer className="border-t border-stone-800/60 py-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between text-xs text-stone-600">
           <span>&copy; {new Date().getFullYear()} TIX Terminal</span>
+          {/* Atrybucja wymagana licencją lightweight-charts — zastępuje logo na wykresach
+              (patrz CHART_ATTRIBUTION_LOGO w lib/chart-options.ts). */}
+          <span>
+            Wykresy:{' '}
+            <a
+              href="https://www.tradingview.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-stone-400"
+            >
+              TradingView Lightweight Charts™
+            </a>
+          </span>
           <span>Portfel inwestycyjny dla polskich inwestorów</span>
         </div>
       </footer>

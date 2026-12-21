@@ -11,11 +11,15 @@ import { createChart, BaselineSeries, LineSeries, type IChartApi } from 'lightwe
 import { Info } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatPercent } from '@/lib/formatters';
+import { formatChartPct, formatPercent } from '@/lib/formatters';
 import { computeDrawdownSeries } from '@/lib/returns';
 import type { CompareSeries } from '@/lib/compare-series';
 import { useTheme } from '@/lib/use-theme';
-import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
+import {
+  CHART_ATTRIBUTION_LOGO,
+  CHART_LOCALIZATION,
+  CHART_MIN_BAR_SPACING,
+} from '@/lib/chart-options';
 
 interface ChartDataPoint {
   date: string;
@@ -84,7 +88,9 @@ export function DrawdownChart({
 
     const chart = createChart(containerRef.current, {
       height: 240,
+      localization: CHART_LOCALIZATION,
       layout: {
+        attributionLogo: CHART_ATTRIBUTION_LOGO,
         background: { color: 'transparent' },
         textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
@@ -111,7 +117,7 @@ export function DrawdownChart({
 
     const pctFormat = {
       type: 'custom' as const,
-      formatter: (v: number) => `${v.toFixed(2)}%`,
+      formatter: (v: number) => formatChartPct(v),
     };
 
     if (multi) {

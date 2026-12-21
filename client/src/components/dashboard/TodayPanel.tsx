@@ -35,8 +35,7 @@ import { cn } from '@/lib/utils';
 /** Ile wydarzeń mieści się w kolumnie obok pięciu wierszy wkładu. */
 const MAX_EVENTS = 4;
 
-const SECTION_LABEL =
-  'mb-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground';
+const SECTION_LABEL = 'mb-3 text-xs font-medium text-muted-foreground';
 
 // ── Kolory ───────────────────────────────────────────────────────────────────
 

@@ -15,3 +15,22 @@
  * zoom-out i tak ogranicza subscriber klampujący widoczny zakres do danych.
  */
 export const CHART_MIN_BAR_SPACING = 0.001;
+
+/**
+ * Logo TradingView na wykresie (lightweight-charts `layout.attributionLogo`).
+ *
+ * Licencja biblioteki (Apache 2.0 + NOTICE) wymaga informacji o autorstwie i linku
+ * do https://www.tradingview.com/ na stronie dostępnej dla użytkowników; logo na
+ * wykresie jest tylko JEDNYM ze sposobów spełnienia wymogu. Spełniamy go stopką
+ * landingu (`LandingPage` → „Wykresy: TradingView Lightweight Charts™”), więc logo
+ * na każdym wykresie jest zbędne — konkurowało z danymi w rogu obszaru wykresu.
+ * Usunięcie stopki = przywrócić tu `true`.
+ */
+export const CHART_ATTRIBUTION_LOGO = false;
+
+/**
+ * Polskie nazwy miesięcy na osi czasu i w etykiecie celownika (domyślnie
+ * lightweight-charts bierze `navigator.language`, w praktyce „Feb”, „Nov”).
+ * Format liczb na osi ceny ustawia każdy wykres osobno przez `priceFormat`.
+ */
+export const CHART_LOCALIZATION = { locale: 'pl-PL' } as const;

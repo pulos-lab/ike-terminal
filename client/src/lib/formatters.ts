@@ -139,3 +139,19 @@ export function formatQuantity(qty: number): string {
   if (qty % 1 === 0) return qty.toString();
   return qty < 1 ? parseFloat(qty.toFixed(4)).toString() : qty.toFixed(2);
 }
+
+/**
+ * Procent na osi / w etykiecie wykresu w polskim formacie („90,00%”, „+5,9%”).
+ * Wykresy formatowały przez `toFixed`, więc pokazywały kropkę dziesiętną obok
+ * przecinków w całej reszcie aplikacji. Bez grupowania tysięcy — oś ma być wąska.
+ */
+export function formatChartPct(value: number, decimals = 2, signed = false): string {
+  const s = new Intl.NumberFormat('pl-PL', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    useGrouping: false,
+  })
+    .format(value)
+    .replace('-', MINUS);
+  return `${signed && value >= 0 ? '+' : ''}${s}%`;
+}

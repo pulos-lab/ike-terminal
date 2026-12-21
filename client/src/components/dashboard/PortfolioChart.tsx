@@ -7,9 +7,14 @@ import {
   CHART_LABEL_BG,
   CHART_TEXT,
 } from '@/lib/chart-palette';
+import { formatChartPct } from '@/lib/formatters';
 import { createChart, LineSeries, type IChartApi } from 'lightweight-charts';
 import { useTheme } from '@/lib/use-theme';
-import { CHART_MIN_BAR_SPACING } from '@/lib/chart-options';
+import {
+  CHART_ATTRIBUTION_LOGO,
+  CHART_LOCALIZATION,
+  CHART_MIN_BAR_SPACING,
+} from '@/lib/chart-options';
 
 interface ChartDataPoint {
   date: string;
@@ -46,7 +51,7 @@ function ChartLegend({
   benchmarkPct: number | null;
   benchmarkLabel: string;
 }) {
-  const pfmt = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+  const pfmt = (v: number) => formatChartPct(v, 1, true);
   return (
     <div className="pointer-events-none mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums md:absolute md:left-2 md:top-2 md:z-10 md:mb-0 md:rounded-md md:border md:bg-background/80 md:px-2.5 md:py-1">
       <span className="flex items-center gap-1.5">
@@ -100,7 +105,9 @@ export function PortfolioChart({
 
     const chart = createChart(containerRef.current, {
       height: 400,
+      localization: CHART_LOCALIZATION,
       layout: {
+        attributionLogo: CHART_ATTRIBUTION_LOGO,
         background: { color: 'transparent' },
         textColor: isDark ? CHART_TEXT.dark : CHART_TEXT.light,
         fontFamily: 'Inter, system-ui, sans-serif',
@@ -128,7 +135,7 @@ export function PortfolioChart({
     const portfolioSeries = chart.addSeries(LineSeries, {
       color: isDark ? ACTIVE_SERIES_COLOR.dark : ACTIVE_SERIES_COLOR.light,
       lineWidth: 2,
-      priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
+      priceFormat: { type: 'custom', formatter: (v: number) => formatChartPct(v) },
     });
 
     const portfolioData = data.map((d) => ({
@@ -142,7 +149,7 @@ export function PortfolioChart({
         color: isDark ? BENCHMARK_COLOR.dark : BENCHMARK_COLOR.light,
         lineWidth: 1,
         lineStyle: 2,
-        priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}%` },
+        priceFormat: { type: 'custom', formatter: (v: number) => formatChartPct(v) },
       });
       const benchmarkData = data.map((d) => ({
         time: d.date as string,

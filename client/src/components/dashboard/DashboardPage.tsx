@@ -429,7 +429,7 @@ export function DashboardPage() {
                     </SheetHeader>
                     <div className="flex flex-col gap-4 px-4 pb-6">
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                        <span className="text-xs font-medium text-muted-foreground">
                           Sposób liczenia
                         </span>
                         <div className="grid grid-cols-2 rounded-md border overflow-hidden">
@@ -458,9 +458,7 @@ export function DashboardPage() {
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                          Benchmark
-                        </span>
+                        <span className="text-xs font-medium text-muted-foreground">Benchmark</span>
                         <Select value={benchmark} onValueChange={setBenchmark}>
                           <SelectTrigger className="h-9 text-xs">
                             <SelectValue />
@@ -708,18 +706,30 @@ export function DashboardPage() {
       )}
 
       {/* W trybie porównania warunek rozluźniony: statystyki/drawdown renderują się,
-          gdy KTÓRAKOLWIEK seria ma dane (nawet jeśli aktywny jest „krótki" w zakresie). */}
+          gdy KTÓRAKOLWIEK seria ma dane (nawet jeśli aktywny jest „krótki" w zakresie).
+          Nagłówek z zakresem dat mówi wprost, że statystyki liczą okres wybrany nad
+          wykresem (wcześniej zmieniały się z zakresem bez żadnej wskazówki). */}
       {!isLoading &&
         (compareMode
           ? compareSeries.some((s) => s.points.length > 1)
           : filteredHistory.length > 1) && (
-          <PerformanceStats
-            data={filteredHistory}
-            benchmarkLabel={benchmarkLabel}
-            showBenchmark={showBenchmark}
-            riskFreeRatePct={data?.riskFreeRatePct}
-            compareSeries={compareMode ? compareSeries : undefined}
-          />
+          <section aria-labelledby="period-analysis-heading" className="space-y-3 pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
+              <h2 id="period-analysis-heading" className="text-base font-semibold">
+                Wybrany okres
+              </h2>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {periodSpanLabel(compareMode ? compareSeries : filteredHistory)}
+              </p>
+            </div>
+            <PerformanceStats
+              data={filteredHistory}
+              benchmarkLabel={benchmarkLabel}
+              showBenchmark={showBenchmark}
+              riskFreeRatePct={data?.riskFreeRatePct}
+              compareSeries={compareMode ? compareSeries : undefined}
+            />
+          </section>
         )}
 
       {/* Heatmapa dotyczy jednego portfela — w trybie porównania schodzi ze sceny. */}
@@ -822,4 +832,34 @@ function SeriesChip({
       )}
     </span>
   );
+}
+
+const SPAN_MONTH = new Intl.DateTimeFormat('pl-PL', { month: 'short', year: 'numeric' });
+
+/**
+ * „lut 2021 – gru 2026" — zakres dat, z którego liczą się statystyki.
+ * Z dat SERII, nie z presetu: „ALL" i własny zakres dają wtedy realny początek
+ * danych, a nie umowną etykietę. Przyjmuje punkty jednego portfela albo serie
+ * porównania (wtedy skrajne daty ze wszystkich).
+ */
+function periodSpanLabel(
+  input:
+    | ReadonlyArray<{ date: string }>
+    | ReadonlyArray<{ points: ReadonlyArray<{ date: string }> }>,
+): string {
+  const dates: string[] = [];
+  for (const item of input) {
+    if ('points' in item) {
+      if (item.points.length)
+        dates.push(item.points[0].date, item.points[item.points.length - 1].date);
+    } else {
+      dates.push(item.date);
+    }
+  }
+  if (dates.length === 0) return '';
+  dates.sort();
+  const fmt = (d: string) => SPAN_MONTH.format(new Date(`${d}T12:00:00Z`)).replace(/\.$/, '');
+  const from = fmt(dates[0]);
+  const to = fmt(dates[dates.length - 1]);
+  return from === to ? from : `${from} – ${to}`;
 }

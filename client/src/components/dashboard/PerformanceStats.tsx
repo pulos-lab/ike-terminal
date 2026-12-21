@@ -316,7 +316,7 @@ export function PerformanceStats({
             label="Stopa zwrotu"
             value={formatPercent(metrics.totalReturn)}
             tone={tone(metrics.totalReturn)}
-            note="w wybranym okresie"
+            note="ważona wpłatami (MWR)"
           />
           <Headline
             label="Średnio rocznie"
@@ -550,7 +550,7 @@ function MultiStatTile({
         disabled && 'opacity-50',
       )}
     >
-      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1 flex items-center gap-1">
+      <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
         {label}
         {tooltip && <Info className="h-3 w-3 text-muted-foreground/60" />}
       </p>
