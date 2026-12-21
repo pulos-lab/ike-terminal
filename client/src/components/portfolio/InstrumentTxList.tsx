@@ -18,9 +18,9 @@ export function InstrumentTxList({ isin, className }: { isin: string; className?
 
   // Dzisiejsze kursy FX — do przeliczenia kwot PLN (Bossa/mBank zagranica)
   // na walutę notowania tickera; serwer ma je w cache po załadowaniu pozycji.
-  const { data: livePrices } = useQuery({
-    queryKey: QUERY_KEYS.livePrices,
-    queryFn: api.getLivePrices,
+  const { data: fxData } = useQuery({
+    queryKey: QUERY_KEYS.fxRates,
+    queryFn: api.getFxRates,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -42,7 +42,7 @@ export function InstrumentTxList({ isin, className }: { isin: string; className?
         const isBuy = tx.side === 'K';
         // Kwoty w walucie notowania tickera (kupno w PLN z auto-przewalutowaniem
         // Bossa/mBank → przeliczenie; "~" = dzisiejszy kurs, nie z dnia transakcji)
-        const qp = toQuotePrice(tx, livePrices?.fx);
+        const qp = toQuotePrice(tx, fxData?.fx);
         const approxMark = qp.approx ? '~' : '';
         return (
           <div

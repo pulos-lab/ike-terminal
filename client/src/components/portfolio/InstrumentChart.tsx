@@ -83,13 +83,13 @@ export function InstrumentChart({
   });
   // Dzisiejsze kursy FX do przeliczeń w tooltipie (Bossa/mBank zagranica księgują
   // w PLN). Ref zamiast dep — odświeżenie kursów nie przebudowuje wykresu.
-  const { data: livePrices } = useQuery({
-    queryKey: QUERY_KEYS.livePrices,
-    queryFn: api.getLivePrices,
+  const { data: fxData } = useQuery({
+    queryKey: QUERY_KEYS.fxRates,
+    queryFn: api.getFxRates,
     staleTime: 5 * 60 * 1000,
   });
   const fxRef = useRef<LiveFxRates | undefined>(undefined);
-  fxRef.current = livePrices?.fx;
+  fxRef.current = fxData?.fx;
 
   const points = useMemo(
     () => [...(history?.points ?? [])].sort((a, b) => a.date.localeCompare(b.date)),

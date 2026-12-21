@@ -1566,12 +1566,22 @@ export interface QuarantineListResponse {
   counts: QuarantineCounts;
 }
 
-/** Kursy FX z GET /prices/live — dokładnie te pary, które serwer faktycznie wysyła. */
+/** Kursy FX z GET /prices/fx (i /prices/live) — dokładnie te pary, które serwer faktycznie wysyła. */
 export interface LiveFxRates {
   USDPLN: number;
   CADPLN: number;
   EURPLN: number;
   GBPPLN: number;
+}
+
+/**
+ * GET /prices/fx — same kursy walut, bez cen papierów portfela. Kafle kursów
+ * i podpowiedzi kursu w dialogach nie czekają przez to na wycenę całego
+ * katalogu tickerów (w tym zamkniętych pozycji i wygasłych opcji).
+ */
+export interface LiveFxRatesResponse {
+  fx: LiveFxRates;
+  timestamp: string;
 }
 
 export interface LivePricesResponse {

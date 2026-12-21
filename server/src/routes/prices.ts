@@ -4,6 +4,8 @@ import type {
   FxChartPair,
   FxPairHistoryResponse,
   InstrumentHistoryResponse,
+  LiveFxRates,
+  LiveFxRatesResponse,
   LivePrice,
   LivePricesResponse,
 } from 'shared';
@@ -23,6 +25,45 @@ import { getBenchmarkDayChange, isBenchmarkKey } from '../services/benchmark-day
 
 const router = Router();
 
+/** Symbole Yahoo par, które serwer wysyła klientowi (kolejność = pola `LiveFxRates`). */
+const LIVE_FX_SYMBOLS = ['USDPLN=X', 'CADPLN=X', 'EURPLN=X', 'GBPPLN=X'] as const;
+
+/**
+ * Bieżące kursy walut: jedno zbiorcze żądanie v7 (pomija pary już siedzące
+ * w cache), a dla pary, której batch nie dał, `fetchFxRate` schodzi na v8.
+ * Brak kursu → stała z `DEFAULT_FX_PLN`, jak dotąd w /live.
+ *
+ * GBPPLN jest w zestawie, bo dialogi FX/transakcji pre-fillują kurs GBP
+ * (wcześniej fx.GBPPLN nigdy nie istniało i pre-fill milcząco nie działał).
+ */
+async function loadLiveFxRates(): Promise<LiveFxRates> {
+  await primeYahooQuotes([...LIVE_FX_SYMBOLS]);
+  const [usdPln, cadPln, eurPln, gbpPln] = await Promise.all([
+    fetchFxRate('USDPLN').then((r) => r || DEFAULT_FX_PLN.USD),
+    fetchFxRate('CADPLN').then((r) => r || DEFAULT_FX_PLN.CAD),
+    fetchFxRate('EURPLN').then((r) => r || DEFAULT_FX_PLN.EUR),
+    fetchFxRate('GBPPLN').then((r) => r || DEFAULT_FX_PLN.GBP),
+  ]);
+  return { USDPLN: usdPln, CADPLN: cadPln, EURPLN: eurPln, GBPPLN: gbpPln };
+}
+
+// GET /api/prices/fx — same kursy walut. Kafle kursów na stronie Waluty
+// i podpowiedzi kursu w dialogach brały je wcześniej z /live, czyli czekały na
+// ceny WSZYSTKICH wpisów ticker_map (z zamkniętymi pozycjami i wygasłymi
+// opcjami, które zwracają 404 i nie są cache'owane): na portfelu ze 180 wpisami
+// ≥1,3 s przy każdym wejściu i 8–12 s po restarcie serwera. Tu: 4 pary, jedno
+// żądanie zbiorcze albo czysty cache. Nie zależy od portfela.
+router.get(
+  '/fx',
+  asyncHandler(async (_req, res) => {
+    const payload: LiveFxRatesResponse = {
+      fx: await loadLiveFxRates(),
+      timestamp: new Date().toISOString(),
+    };
+    res.json(payload);
+  }),
+);
+
 // GET /api/prices/live - fetch live prices for all portfolio tickers
 router.get(
   '/live',
@@ -37,10 +78,7 @@ router.get(
       ...tickers
         .filter((e) => e.exchange !== 'NC' && e.exchange !== 'CATALYST')
         .map((e) => e.ticker),
-      'USDPLN=X',
-      'CADPLN=X',
-      'EURPLN=X',
-      'GBPPLN=X',
+      ...LIVE_FX_SYMBOLS,
     ]);
 
     await mapWithConcurrency(tickers, 5, async (entry) => {
@@ -66,19 +104,10 @@ router.get(
       }
     });
 
-    // FX rates — GBPPLN doszedł, bo dialogi FX/transakcji pre-fillują kurs GBP
-    // z tego endpointu (wcześniej fx.GBPPLN nigdy nie istniało i pre-fill milcząco
-    // nie działał).
-    const [usdPln, cadPln, eurPln, gbpPln] = await Promise.all([
-      fetchFxRate('USDPLN').then((r) => r || DEFAULT_FX_PLN.USD),
-      fetchFxRate('CADPLN').then((r) => r || DEFAULT_FX_PLN.CAD),
-      fetchFxRate('EURPLN').then((r) => r || DEFAULT_FX_PLN.EUR),
-      fetchFxRate('GBPPLN').then((r) => r || DEFAULT_FX_PLN.GBP),
-    ]);
-
+    // Kursy siedzą już w cache po prime wyżej — to ten sam helper co /fx.
     const payload: LivePricesResponse = {
       prices,
-      fx: { USDPLN: usdPln, CADPLN: cadPln, EURPLN: eurPln, GBPPLN: gbpPln },
+      fx: await loadLiveFxRates(),
       timestamp: new Date().toISOString(),
     };
     res.json(payload);

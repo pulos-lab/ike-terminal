@@ -103,8 +103,8 @@ export function AddTransactionDialog({
   const [spinOffWarning, setSpinOffWarning] = useState<SpinOffChildWarning | null>(null);
 
   const { data: pricesData } = useQuery({
-    queryKey: QUERY_KEYS.livePrices,
-    queryFn: api.getLivePrices,
+    queryKey: QUERY_KEYS.fxRates,
+    queryFn: api.getFxRates,
     staleTime: 5 * 60 * 1000,
   });
 

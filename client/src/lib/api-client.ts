@@ -11,7 +11,7 @@ import type {
   FxPairHistoryResponse,
   ImportStatusResponse,
   InstrumentHistoryResponse,
-  LivePricesResponse,
+  LiveFxRatesResponse,
   Portfolio,
   PortfolioHistoryResponse,
   PortfolioMetricsResponse,
@@ -535,7 +535,8 @@ export const api = {
     }),
 
   // Prices
-  getLivePrices: () => request<LivePricesResponse>('/prices/live'),
+  /** Same kursy walut — kafle i pre-fill kursu nie czekają na wycenę portfela. */
+  getFxRates: () => request<LiveFxRatesResponse>('/prices/fx'),
 
   // Import
   getImportStatus: () => request<ImportStatusResponse>('/import/status'),
