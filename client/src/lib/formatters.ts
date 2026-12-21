@@ -47,6 +47,19 @@ export function formatNumber(value: number, decimals = 2): string {
   return nf({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
 }
 
+/**
+ * Skrócona kwota na oś wykresu: „275 tys. zł”, „1,2 mln zł”, „800 zł”.
+ * Polskie skróty zamiast „275k PLN”; dla innej waluty zostaje kod („12 tys. USD”).
+ */
+export function formatAxisAmount(value: number, currency = 'PLN'): string {
+  const unit = currency === 'PLN' ? 'zł' : currency;
+  const abs = Math.abs(value);
+  const sign = value < 0 ? MINUS : '';
+  if (abs >= 1_000_000) return `${sign}${formatNumber(abs / 1_000_000, 1)} mln ${unit}`;
+  if (abs >= 1_000) return `${sign}${formatNumber(abs / 1_000, 0)} tys. ${unit}`;
+  return `${sign}${formatNumber(abs, 0)} ${unit}`;
+}
+
 const SIGNED_2 = nf({
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,

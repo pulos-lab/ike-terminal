@@ -25,7 +25,7 @@ import {
   TooltipProvider as UITooltipProvider,
   TooltipTrigger as UITooltipTrigger,
 } from '@/components/ui/tooltip';
-import { formatPLN, formatDate, formatCurrency } from '@/lib/formatters';
+import { formatPLN, formatDate, formatCurrency, countPl, PL_OPS } from '@/lib/formatters';
 import { ExpandableCard, ExpandableCardSubRow } from '@/components/ui/expandable-card';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import {
@@ -49,7 +49,12 @@ const FX_MARKER_RE = /^\[z wymiany walut(?:\s+(\S+)\s+@\s+([\d.]+))?\]\s*(.*)$/;
 function DepositDescription({ text }: { text: string }) {
   const m = text.match(FX_MARKER_RE);
   if (!m) {
-    return <span className="text-xs text-muted-foreground/70 ml-1">{text}</span>;
+    // title: w tabeli opis bywa przycięty z wielokropkiem — pełny tekst po najechaniu.
+    return (
+      <span className="text-xs text-muted-foreground/70 ml-1" title={text}>
+        {text}
+      </span>
+    );
   }
   const [, pair, rate, rest] = m;
   const label = pair ? `wymiana ${pair} @ ${rate}` : 'wymiana walut';
@@ -264,11 +269,11 @@ export function CashFlowPage() {
 
   const cardTitle =
     showIKE && showIKZE
-      ? 'Przepływy gotówkowe vs limity IKE/IKZE'
+      ? 'Przepływy gotówkowe a limity IKE/IKZE'
       : showIKE
-        ? 'Przepływy gotówkowe vs limit IKE'
+        ? 'Przepływy gotówkowe a limit IKE'
         : showIKZE
-          ? 'Przepływy gotówkowe vs limit IKZE'
+          ? 'Przepływy gotówkowe a limit IKZE'
           : 'Przepływy gotówkowe';
 
   return (
@@ -340,8 +345,8 @@ export function CashFlowPage() {
         </Card>
 
         {showLimits && yearGroups.some((g) => g.hasForeignDeposits) && (
-          <div className="rounded-md border border-yellow-500/30 bg-yellow-500/5 p-3 flex items-start gap-2 text-sm">
-            <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+          <div className="rounded-md border border-warning/30 bg-warning/5 p-3 flex items-start gap-2 text-sm">
+            <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
             <span>
               Wykryto wpłaty w walucie innej niż PLN. Na kontach IKE/IKZE wpłaty są możliwe
               wyłącznie w PLN — ten portfel prawdopodobnie nie jest kontem IKE/IKZE (sprawdź typ w
@@ -382,8 +387,8 @@ export function CashFlowPage() {
                         headerLeft={
                           <>
                             <span className="font-semibold text-sm">{group.year}</span>
-                            <span className="text-[10px] text-muted-foreground">
-                              ({group.entries.length})
+                            <span className="text-[11px] text-muted-foreground">
+                              · {countPl(group.entries.length, ...PL_OPS)}
                             </span>
                           </>
                         }
@@ -402,7 +407,7 @@ export function CashFlowPage() {
                                     <LimitUnavailable />
                                   ) : (
                                     <span
-                                      className={`tabular-nums ${isFull ? 'text-gain' : 'text-yellow-500'}`}
+                                      className={`tabular-nums ${isFull ? 'text-gain' : 'text-warning'}`}
                                     >
                                       {formatPLN(remaining)}
                                     </span>
@@ -433,7 +438,7 @@ export function CashFlowPage() {
                       >
                         {showLimits && yearLimit > 0 && (
                           <>
-                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold">
+                            <div className="text-[11px] font-medium text-muted-foreground">
                               Limit
                             </div>
                             {showIKE && group.ikeLimit > 0 && (
@@ -458,7 +463,7 @@ export function CashFlowPage() {
                                 <LimitUnavailable />
                               ) : (
                                 <span
-                                  className={`tabular-nums text-right font-medium ${isFull ? 'text-gain' : 'text-yellow-500'}`}
+                                  className={`tabular-nums text-right font-medium ${isFull ? 'text-gain' : 'text-warning'}`}
                                 >
                                   {formatPLN(remaining)}
                                 </span>
@@ -477,8 +482,8 @@ export function CashFlowPage() {
                                 </Badge>
                               )}
                             </div>
-                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold mt-2">
-                              Operacje ({group.entries.length})
+                            <div className="mt-2 text-[11px] font-medium text-muted-foreground">
+                              Operacje
                             </div>
                           </>
                         )}
@@ -599,15 +604,17 @@ export function CashFlowPage() {
                                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                                     )}
                                     {group.year}
-                                    <span className="text-xs text-muted-foreground ml-1">
-                                      ({group.entries.length})
+                                    <span className="text-xs font-normal text-muted-foreground ml-1">
+                                      · {countPl(group.entries.length, ...PL_OPS)}
                                     </span>
                                   </div>
                                 </TableCell>
                                 <TableCell className="text-right font-medium text-gain">
                                   {group.totalDeposits > 0 ? fmtAgg(group.totalDeposits) : '—'}
                                 </TableCell>
-                                <TableCell className="text-right font-medium text-loss">
+                                <TableCell
+                                  className={`text-right font-medium ${group.totalWithdrawals > 0 ? 'text-loss' : 'text-muted-foreground'}`}
+                                >
                                   {group.totalWithdrawals > 0
                                     ? fmtAgg(group.totalWithdrawals)
                                     : '—'}
@@ -624,7 +631,7 @@ export function CashFlowPage() {
                                 )}
                                 {showLimits && (
                                   <TableCell
-                                    className={`text-right font-medium ${isFull ? 'text-gain' : 'text-yellow-500'}`}
+                                    className={`text-right font-medium ${isFull ? 'text-gain' : 'text-warning'}`}
                                   >
                                     {getYearLimit(group) > 0 ? (
                                       group.hasForeignDeposits ? (
@@ -658,7 +665,10 @@ export function CashFlowPage() {
                               {isExpanded &&
                                 group.entries.map((entry) => (
                                   <TableRow key={entry.id} className="bg-muted/30">
-                                    <TableCell className="text-muted-foreground pl-9 text-sm">
+                                    {/* Opis pod datą i bez wpływu na szerokość kolumny (w-0 min-w-full):
+                                        w jednym wierszu z datą poszerzał „Rok” i wypychał przyciski
+                                        edycji poza kartę. Strzałka wcięta do poziomu roku. */}
+                                    <TableCell className="text-muted-foreground pl-7 text-sm">
                                       <div className="flex items-center gap-1.5">
                                         {entry.type === 'deposit' ? (
                                           <ArrowUp className="h-3 w-3 text-gain shrink-0" />
@@ -666,10 +676,12 @@ export function CashFlowPage() {
                                           <ArrowDown className="h-3 w-3 text-loss shrink-0" />
                                         )}
                                         {formatDate(entry.date)}
-                                        {entry.description && (
-                                          <DepositDescription text={entry.description} />
-                                        )}
                                       </div>
+                                      {entry.description && (
+                                        <div className="w-0 min-w-full truncate pl-[18px]">
+                                          <DepositDescription text={entry.description} />
+                                        </div>
+                                      )}
                                     </TableCell>
                                     <TableCell
                                       className={`text-right ${entry.type === 'deposit' ? 'text-gain' : ''}`}
@@ -698,15 +710,17 @@ export function CashFlowPage() {
                                       {entry.source === 'manual' && (
                                         <Badge
                                           variant="secondary"
-                                          className="text-xs bg-blue-500/10 text-blue-500"
+                                          className="text-xs bg-info/10 text-info"
                                         >
                                           ręczna
                                         </Badge>
                                       )}
                                     </TableCell>
-                                    <TableCell>
+                                    {/* Wąsko (px-1, bez odstępu): szersza komórka akcji poszerzała
+                                        tabelę po rozwinięciu roku i wysuwała kosz poza kartę. */}
+                                    <TableCell className="px-1">
                                       {entry.source === 'manual' && (
-                                        <div className="flex gap-1">
+                                        <div className="flex">
                                           <Button
                                             size="icon-xs"
                                             variant="ghost"
