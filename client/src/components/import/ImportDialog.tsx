@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api-client';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import { CheckCircle, AlertCircle, AlertTriangle, Loader2, Info, ChevronLeft } from 'lucide-react';
-import { formatDate, formatQuantity } from '@/lib/formatters';
+import { countPl, formatDate, formatQuantity, PL_OPS, PL_TX } from '@/lib/formatters';
 import {
   type BrokerType,
   type SkipReason,
@@ -156,8 +156,8 @@ export function ImportDialog({ open, onOpenChange }: Props) {
 
         if (txCount > 0 || opsCount > 0) {
           const parts: string[] = [];
-          if (txCount > 0) parts.push(`${txCount} transakcji`);
-          if (opsCount > 0) parts.push(`${opsCount} operacji`);
+          if (txCount > 0) parts.push(countPl(txCount, ...PL_TX));
+          if (opsCount > 0) parts.push(countPl(opsCount, ...PL_OPS));
           addMessage({ kind: 'success', text: `Zaimportowano ${parts.join(' i ')}${sourceLabel}` });
         }
 
@@ -176,11 +176,17 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         }
 
         if (result.tickersResolved && result.tickersResolved > 0) {
-          addMessage({ kind: 'info', text: `Rozpoznano ${result.tickersResolved} nowych papierów` });
+          addMessage({
+            kind: 'info',
+            text: `Rozpoznano ${result.tickersResolved} nowych papierów`,
+          });
         }
 
         if (result.tickersUnresolved && result.tickersUnresolved.length > 0) {
-          addMessage({ kind: 'warn', text: `Nie rozpoznano: ${result.tickersUnresolved.join(', ')}` });
+          addMessage({
+            kind: 'warn',
+            text: `Nie rozpoznano: ${result.tickersUnresolved.join(', ')}`,
+          });
         }
 
         if (result.duplicatesSkipped && result.duplicatesSkipped > 0) {
@@ -408,7 +414,9 @@ export function ImportDialog({ open, onOpenChange }: Props) {
                   className={[
                     'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors',
                     'hover:border-primary/60 hover:bg-accent/50',
-                    isGeneric ? 'border-dashed border-border bg-muted/30 col-span-2' : 'border-border',
+                    isGeneric
+                      ? 'border-dashed border-border bg-muted/30 col-span-2'
+                      : 'border-border',
                   ].join(' ')}
                 >
                   <span className="font-semibold text-sm">{label}</span>

@@ -12,7 +12,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { api } from '@/lib/api-client';
 import { describeError } from '@/lib/error-toast';
 import { QUERY_KEYS, invalidatePortfolio } from '@/lib/query-keys';
-import { formatNumber, formatDate, formatQuantity } from '@/lib/formatters';
+import { countPl, formatNumber, formatDate, formatQuantity, PL_TX } from '@/lib/formatters';
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -298,7 +298,7 @@ export const TradesFeed = memo(function TradesFeed() {
           />
         </div>
         <span className="text-xs text-muted-foreground ml-auto tabular-nums">
-          {sorted.length} transakcji
+          {countPl(sorted.length, ...PL_TX)}
         </span>
         {/* Eksportuje to, co widać — po wyszukiwaniu, w kolejności listy. */}
         <ExportCsvButton kind="transakcje" rows={sorted} columns={TRANSACTION_COLUMNS} />

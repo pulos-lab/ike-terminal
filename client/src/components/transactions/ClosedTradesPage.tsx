@@ -24,7 +24,14 @@ import {
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
-import { formatNumber, formatDate, formatQuantity } from '@/lib/formatters';
+import {
+  countPl,
+  formatNumber,
+  formatDate,
+  formatQuantity,
+  PL_POSITIONS,
+  PL_TX,
+} from '@/lib/formatters';
 import { groupClosedTrades, type TradeGroup } from '@/lib/closed-trades-grouping';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
@@ -292,7 +299,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
               Historia zamkniętych pozycji (FIFO)
               {groups.length > 0 && (
                 <span className="ml-2 text-muted-foreground font-normal">
-                  ({groups.length} pozycji, {filteredLegCount} transakcji
+                  ({countPl(groups.length, ...PL_POSITIONS)}, {countPl(filteredLegCount, ...PL_TX)}
                   {isFiltered && ` z ${totalTrades}`})
                 </span>
               )}

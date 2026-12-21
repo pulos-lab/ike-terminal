@@ -79,8 +79,9 @@ function shortTicker(ticker: string): string {
   return dot > 0 ? ticker.slice(0, dot) : ticker;
 }
 
+/** „−0,01” z typograficznym minusem, jak wszystkie liczby ze znakiem w aplikacji. */
 function formatRho(rho: number): string {
-  return formatNumber(rho, 2);
+  return formatNumber(rho, 2).replace('-', '\u2212');
 }
 
 /** Segment jak „Słupki/Mapa" w zwrotach miesięcznych. */
@@ -191,7 +192,7 @@ function CorrelationHelp({ frequency }: { frequency: CorrelationFrequency }) {
 function DiversificationActions({ actions }: { actions: DiversificationAction[] }) {
   return (
     <section className="max-w-md">
-      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">
         Co zwiększyłoby dywersyfikację
       </h3>
       <ul className="space-y-2.5">
@@ -364,7 +365,7 @@ function RhoBar({ rho }: { rho: number }) {
 function IndexPositions({ result }: { result: CorrelationIndexResult }) {
   return (
     <div>
-      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">
         Korelacja pozycji z {result.label}
       </h3>
       <ul className="space-y-1.5">
@@ -710,7 +711,7 @@ export function CorrelationCard({ positions }: Props) {
                     {stats && (
                       <div className="grid content-start gap-5 text-sm @md:grid-cols-2 @3xl:col-start-2 @3xl:row-start-2 @3xl:grid-cols-1 @[80rem]:grid-cols-2">
                         <section>
-                          <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                          <h3 className="mb-1.5 text-xs font-medium text-muted-foreground font-semibold">
                             Silnie powiązane (≥ {formatRho(STRONG_CORRELATION)})
                           </h3>
                           {stats.pairs.length === 0 ? (
@@ -742,7 +743,7 @@ export function CorrelationCard({ positions }: Props) {
                         </section>
                         {stats.diversifiers.length > 0 && (
                           <section>
-                            <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                            <h3 className="mb-1.5 text-xs font-medium text-muted-foreground font-semibold">
                               Najlepiej dywersyfikują
                             </h3>
                             <ul className="max-w-[15rem] space-y-1">

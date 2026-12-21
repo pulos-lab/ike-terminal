@@ -32,6 +32,7 @@ import {
   formatPLN,
   formatQuantity,
   formatWeight,
+  pluralPl,
 } from '@/lib/formatters';
 import { Eye, EyeOff, AlertTriangle, Info, ChevronUp, ChevronDown } from 'lucide-react';
 import { Briefcase } from 'lucide-react';
@@ -386,11 +387,11 @@ export function PortfolioPage() {
               Otwarte pozycje
               {data && (
                 <span className="ml-2 text-muted-foreground font-normal">
-                  ({regularPositions.length} pozycji |{' '}
+                  {regularPositions.length}{' '}
+                  {pluralPl(regularPositions.length, 'pozycja', 'pozycje', 'pozycji')} ·{' '}
                   {useNativeCcy
                     ? formatCurrency(totals?.totalValue ?? 0, baseCurrency)
                     : formatPLN(totals?.totalValuePln ?? 0)}
-                  )
                 </span>
               )}
               {data?.quotes && <QuoteFreshnessLabel className="ml-2" quotes={data.quotes} />}
@@ -514,7 +515,7 @@ export function PortfolioPage() {
                         </SortableHead>
                       )}
                       <SortableHead sortKey="value" className="text-right">
-                        Wartość ({baseCurrency})
+                        {`Wartość (${baseCurrency})`}
                       </SortableHead>
                       {showResult && (
                         <SortableHead sortKey={colVis.pl ? 'pl' : 'plPct'} className="text-right">
@@ -581,7 +582,7 @@ export function PortfolioPage() {
                                   <TooltipContent side="right" className="max-w-[300px]">
                                     Ta pozycja powstała z wydzielenia ze spółki {so.parentTicker}{' '}
                                     (spin-off {so.ratio}:1, ex {so.exDate}). Koszt nabycia (
-                                    {(so.allocationPct * 100).toFixed(1)}% kosztu spółki
+                                    {formatWeight(so.allocationPct * 100)} kosztu spółki
                                     macierzystej) został przeniesiony automatycznie.
                                   </TooltipContent>
                                 </Tooltip>
@@ -732,7 +733,7 @@ export function PortfolioPage() {
             <CardTitle className="text-base">
               Wolna gotówka
               <span className="ml-2 text-muted-foreground font-normal">
-                ({formatPLN(data?.cashValuePln ?? 0)})
+                {formatPLN(data?.cashValuePln ?? 0)}
               </span>
             </CardTitle>
           </CardHeader>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { countPl, PL_OPS, PL_TX } from '@/lib/formatters';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Dialog,
@@ -471,8 +472,9 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
     const msgs: Message[] = [];
     if (result.success) {
       const parts: string[] = [];
-      if (result.transactionsImported > 0) parts.push(`${result.transactionsImported} transakcji`);
-      if (result.operationsImported > 0) parts.push(`${result.operationsImported} operacji`);
+      if (result.transactionsImported > 0)
+        parts.push(countPl(result.transactionsImported, ...PL_TX));
+      if (result.operationsImported > 0) parts.push(countPl(result.operationsImported, ...PL_OPS));
       msgs.push({
         kind: 'success',
         text:
@@ -730,8 +732,9 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
                 <span className="font-medium">Wkład tabel:</span>
                 {preview.sheetSummaries.map((s, i) => (
                   <div key={i} className="text-muted-foreground">
-                    „{s.sheet}": {s.transactions} transakcji, {s.operations} operacji
-                    {s.skipped > 0 ? `, ${s.skipped} pominiętych` : ''}
+                    „{s.sheet}": {countPl(s.transactions, ...PL_TX)},{' '}
+                    {countPl(s.operations, ...PL_OPS)}
+                    {s.skipped > 0 ? `, pominięto ${s.skipped}` : ''}
                   </div>
                 ))}
               </div>
