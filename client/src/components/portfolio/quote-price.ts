@@ -15,7 +15,7 @@ export interface QuotePrice {
  * Bossa/mBank zagranica księgują cenę w PLN (auto-FX brokera), a endpoint
  * /portfolio/transactions nadpisuje `currency` walutą notowań z ticker_map —
  * surowe kwoty zostają w PLN. Przeliczamy: kursem brokera (fxRate, konwencja
- * payment-per-quote) gdy jest, inaczej dzisiejszym kursem z /prices/live —
+ * payment-per-quote) gdy jest, inaczej dzisiejszym kursem z /prices/fx —
  * ta sama konwencja co avgBuyPrice w silniku pozycji (fxRates dnia bieżącego).
  * Bez dostępnego kursu pokazujemy kwoty uczciwie w walucie rozliczenia.
  */

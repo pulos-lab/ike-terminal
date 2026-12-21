@@ -74,8 +74,8 @@ export function AddFxExchangeDialog({
 
   // Live FX rates — do pre-fill rate gdy para walut się zmienia.
   const { data: pricesData } = useQuery({
-    queryKey: QUERY_KEYS.livePrices,
-    queryFn: api.getLivePrices,
+    queryKey: QUERY_KEYS.fxRates,
+    queryFn: api.getFxRates,
     staleTime: 5 * 60 * 1000,
   });
   const fx = pricesData?.fx;
