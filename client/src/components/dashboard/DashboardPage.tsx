@@ -37,6 +37,7 @@ import { PortfolioChart } from './PortfolioChart';
 import { ComparisonChart, type BenchmarkLine } from './ComparisonChart';
 import { ComparePortfolioPicker } from './ComparePortfolioPicker';
 import { PeriodBadge } from './PeriodBadge';
+import { ChartSkeleton, StatsSkeleton } from './DashboardSkeleton';
 import { periodSpanLabel } from '@/lib/period-span';
 import { CombinedStatsSection, type CombinedPortfolioSummary } from './CombinedStatsSection';
 import { PerformanceStats } from './PerformanceStats';
@@ -46,7 +47,6 @@ import { GettingStartedCard } from './GettingStartedCard';
 import { DrawdownChart } from './DrawdownChart';
 import { MonthlyReturnsChart } from './MonthlyReturnsChart';
 import { ShareDialog } from './ShareDialog';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { QueryErrorState } from '@/components/ui/query-error-state';
 
 export function DashboardPage() {
@@ -636,7 +636,7 @@ export function DashboardPage() {
           )}
 
           {isLoading ? (
-            <LoadingSpinner />
+            <ChartSkeleton />
           ) : isError && !data ? (
             // Nieudane żądanie to nie „pusty portfel” — bez tej gałęzi awaria sieci
             // kończyła się zachętą do importu transakcji.
@@ -735,6 +735,10 @@ export function DashboardPage() {
             />
           </section>
         )}
+
+      {/* Szkielet statystyk w miejscu docelowej sekcji — bez niego strona skakała
+          o kilkaset pikseli, gdy historia dochodziła. */}
+      {isLoading && <StatsSkeleton />}
 
       {/* Heatmapa dotyczy jednego portfela — w trybie porównania schodzi ze sceny. */}
       {!isLoading && !compareMode && data?.history && data.history.length > 1 && (

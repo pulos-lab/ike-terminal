@@ -3,12 +3,6 @@ import { NavLink, useNavigate, useMatch, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useSession, signOut } from '@/lib/auth-client';
 import {
-  LayoutDashboard,
-  Briefcase,
-  ArrowLeftRight,
-  Coins,
-  DollarSign,
-  Wallet,
   Upload,
   Moon,
   Sun,
@@ -18,7 +12,6 @@ import {
   Bug,
   ChevronUp,
   PanelLeftClose,
-  Landmark,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -40,19 +33,10 @@ import { BugReportDialog } from '@/components/shared/BugReportDialog';
 import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
 import { PortfolioSelector } from './PortfolioSelector';
 import { BottomTabBar } from './BottomTabBar';
+import { APP_NAV_ITEMS } from './nav-items';
 import { DemoBanner } from './DemoBanner';
 import { Logo } from '@/components/ui/Logo';
 import { isDemoMode } from '@/lib/demo';
-
-const baseNavItems = [
-  { to: '/app', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/app/portfolio', label: 'Portfel', icon: Briefcase },
-  { to: '/app/trades', label: 'Transakcje', icon: ArrowLeftRight },
-  { to: '/app/dividends', label: 'Dywidendy', icon: Coins },
-  { to: '/app/currency', label: 'Waluty', icon: DollarSign },
-  { to: '/app/cash', label: 'Depozyty', icon: Wallet },
-  { to: '/app/corrections-and-costs', label: 'Korekty i koszty', icon: Landmark },
-];
 
 function NavItem({
   to,
@@ -118,10 +102,10 @@ function NavContent({
   onNavigate?: () => void;
   collapsed?: boolean;
 }) {
-  // Korekty i koszty ma stały wpis w baseNavItems (panel łączy zdarzenia korporacyjne
+  // Korekty i koszty ma stały wpis w APP_NAV_ITEMS (panel łączy zdarzenia korporacyjne
   // + dodatkowe koszty; wcześniejsze osobne "Inne koszty" i "Zdarzenia korp." zostały
   // zunifikowane). Link zawsze widoczny — panel pokazuje empty state gdy brak danych.
-  const navItems = baseNavItems;
+  const navItems = APP_NAV_ITEMS;
 
   // Zbiorczy licznik spraw importu na pozycji "Import" (patrz useImportBadgeCount).
   const importBadgeCount = useImportBadgeCount();

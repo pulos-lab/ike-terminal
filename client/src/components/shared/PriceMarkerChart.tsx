@@ -6,7 +6,11 @@ import {
   CHART_LABEL_BG,
   CHART_TEXT,
 } from '@/lib/chart-palette';
-import { CHART_ATTRIBUTION_LOGO, CHART_LOCALIZATION } from '@/lib/chart-options';
+import {
+  CHART_ATTRIBUTION_LOGO,
+  CHART_RIGHT_OFFSET_PX,
+  CHART_LOCALIZATION,
+} from '@/lib/chart-options';
 import {
   createChart,
   createSeriesMarkers,
@@ -154,6 +158,7 @@ export function PriceMarkerChart({
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
+        rightOffsetPixels: CHART_RIGHT_OFFSET_PX,
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
       },

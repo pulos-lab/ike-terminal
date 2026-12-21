@@ -34,3 +34,10 @@ export const CHART_ATTRIBUTION_LOGO = false;
  * Format liczb na osi ceny ustawia każdy wykres osobno przez `priceFormat`.
  */
 export const CHART_LOCALIZATION = { locale: 'pl-PL' } as const;
+
+/**
+ * Margines za ostatnim punktem serii (px). Etykieta osi czasu stoi WYŚRODKOWANA
+ * na swoim punkcie, więc przy `fitContent` bez marginesu ostatnia („18”) wchodziła
+ * pod skalę cen i była ucięta do połowy.
+ */
+export const CHART_RIGHT_OFFSET_PX = 24;

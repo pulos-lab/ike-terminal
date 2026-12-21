@@ -13,6 +13,7 @@ import { useTheme } from '@/lib/use-theme';
 import {
   CHART_ATTRIBUTION_LOGO,
   CHART_LOCALIZATION,
+  CHART_RIGHT_OFFSET_PX,
   CHART_MIN_BAR_SPACING,
 } from '@/lib/chart-options';
 
@@ -68,6 +69,7 @@ export function ComparisonChart({ series, mode, benchmark }: Props) {
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
+        rightOffsetPixels: CHART_RIGHT_OFFSET_PX,
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         minBarSpacing: CHART_MIN_BAR_SPACING,
