@@ -89,7 +89,9 @@ export function CurrencyExchangePage() {
           return (
             <Card
               key={pair}
-              className={`cursor-pointer transition-colors hover:border-primary/40 ${
+              // py-0: domyślne py-6 karty plus padding treści dawały kafel ~150 px
+              // z liczbą zawieszoną w pustce — teraz rytm jak kafle w Transakcjach.
+              className={`cursor-pointer py-0 transition-colors hover:border-primary/40 ${
                 active ? 'border-primary/60 bg-primary/5' : ''
               }`}
             >
@@ -100,12 +102,12 @@ export function CurrencyExchangePage() {
                 onClick={() => setChartPair(active ? null : pair)}
                 className="w-full text-left"
               >
-                <CardContent className="px-3 py-2.5 md:pt-4 md:pb-3 md:px-6">
+                <CardContent className="px-3 py-2.5 md:px-4 md:py-3">
                   <div className="flex items-center gap-1 text-[11px] md:text-sm text-muted-foreground">
                     {FX_PAIR_META[pair].label}
                     <LineChart className="h-3 w-3 md:h-3.5 md:w-3.5 opacity-60" />
                   </div>
-                  <div className="text-base md:text-2xl font-bold font-mono">
+                  <div className="text-base md:text-2xl font-bold tabular-nums tracking-tight">
                     {value !== null ? formatNumber(value, 4) : '—'}
                   </div>
                 </CardContent>
@@ -169,18 +171,18 @@ export function CurrencyExchangePage() {
                         </>
                       }
                       headerRight={
-                        <span className="font-mono font-semibold text-sm tabular-nums shrink-0">
+                        <span className="font-semibold text-sm tabular-nums shrink-0">
                           {formatNumber(ex.rate, 4)}
                         </span>
                       }
                       subHeader={
                         <ExpandableCardSubRow>
                           <span className="tabular-nums truncate">
-                            <span className="text-loss">
+                            <span className="text-muted-foreground">
                               −{formatNumber(ex.amountFrom)} {ex.currencyFrom}
                             </span>
                             <span className="text-muted-foreground mx-1">→</span>
-                            <span className="text-gain">
+                            <span>
                               +{formatNumber(ex.amountTo)} {ex.currencyTo}
                             </span>
                           </span>
@@ -191,14 +193,14 @@ export function CurrencyExchangePage() {
                       }
                     >
                       <div className="flex justify-between gap-3 items-baseline">
-                        <span className="text-muted-foreground">Kwota (z)</span>
-                        <span className="tabular-nums text-right text-loss">
+                        <span className="text-muted-foreground">Wydano</span>
+                        <span className="tabular-nums text-right text-muted-foreground">
                           −{formatNumber(ex.amountFrom)} {ex.currencyFrom}
                         </span>
                       </div>
                       <div className="flex justify-between gap-3 items-baseline">
-                        <span className="text-muted-foreground">Kwota (na)</span>
-                        <span className="tabular-nums text-right text-gain">
+                        <span className="text-muted-foreground">Otrzymano</span>
+                        <span className="tabular-nums text-right">
                           +{formatNumber(ex.amountTo)} {ex.currencyTo}
                         </span>
                       </div>
@@ -231,8 +233,10 @@ export function CurrencyExchangePage() {
                       <TableHead>Data</TableHead>
                       <TableHead>Para</TableHead>
                       <TableHead className="text-right">Kurs</TableHead>
-                      <TableHead className="text-right">Kwota (z)</TableHead>
-                      <TableHead className="text-right">Kwota (na)</TableHead>
+                      {/* Wymiana to zamiana jednej waluty na drugą, nie zysk ani strata —
+                          kwoty bez czerwieni i zieleni, znak mówi o kierunku. */}
+                      <TableHead className="text-right">Wydano</TableHead>
+                      <TableHead className="text-right">Otrzymano</TableHead>
                       <TableHead className="w-[60px]"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -250,10 +254,10 @@ export function CurrencyExchangePage() {
                         <TableCell className="text-right font-medium tabular-nums">
                           {formatNumber(ex.rate, 4)}
                         </TableCell>
-                        <TableCell className="text-right text-loss tabular-nums">
+                        <TableCell className="text-right tabular-nums text-muted-foreground">
                           −{formatNumber(ex.amountFrom)} {ex.currencyFrom}
                         </TableCell>
-                        <TableCell className="text-right text-gain tabular-nums">
+                        <TableCell className="text-right tabular-nums">
                           +{formatNumber(ex.amountTo)} {ex.currencyTo}
                         </TableCell>
                         <TableCell>

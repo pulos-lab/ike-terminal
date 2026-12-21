@@ -26,7 +26,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { useTheme } from '@/lib/use-theme';
 import { getPresetStartDate } from '@/lib/returns';
-import { formatNumber } from '@/lib/formatters';
+import { formatDate, formatNumber } from '@/lib/formatters';
 
 /** Te same etykiety co zakres wykresu dashboardu/share — spójna konwencja. */
 const PRESET_RANGES = ['1M', '3M', '6M', 'YTD', '1Y', '3Y', 'ALL'] as const;
@@ -261,7 +261,7 @@ export function PriceMarkerChart({
           : '';
 
       tooltip.innerHTML = `
-        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#787068'};margin-bottom:4px">${dateStr}</div>
+        <div style="font-size:11px;color:${isDark ? '#a8a29e' : '#787068'};margin-bottom:4px">${formatDate(dateStr)}</div>
         <div style="font-size:12px">Kurs: <strong>${formatNumber(priceVal)} ${currency}</strong></div>
         ${stepRow}
         ${tooltipRowsFor?.(dateStr) ?? ''}
