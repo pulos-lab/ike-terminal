@@ -94,6 +94,14 @@ describe('grupowanie tysięcy', () => {
   });
 });
 
+describe('kwoty ujemne', () => {
+  // Ten sam minus typograficzny co w procentach obok („−278,67 zł · −2,88%”).
+  it('formatPLN i formatCurrency piszą U+2212, nie łącznik', () => {
+    expect(formatPLN(-278.67)).toBe(nb('−278,67 zł'));
+    expect(formatCurrency(-12.5, 'EUR')).toBe(nb('−12,50 €'));
+  });
+});
+
 describe('formatSignedAmount', () => {
   it('liczba ze znakiem osobno od kodu waluty', () => {
     expect(formatSignedAmount(4465.66, 'EUR')).toEqual({ number: nb('+4 465,66'), code: 'EUR' });

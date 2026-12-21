@@ -101,7 +101,8 @@ describe('dzienna zmiana w HeroKPI', () => {
     positionsMock.mockReturnValue({ dayChange: dayChange({ change: -500, changePct: -0.25 }) });
     render(<HeroKPI />);
     expect(screen.getByText('dziś')).toBeTruthy();
-    expect(screen.getByText(/-500,00/)).toBeTruthy();
+    // Minus typograficzny (U+2212), jak w każdej kwocie z formatPLN.
+    expect(screen.getByText(/−500,00/)).toBeTruthy();
     expect(screen.getByText('od początku')).toBeTruthy();
   });
 });

@@ -736,7 +736,8 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                         <SignedAmount value={s.totalPL} currency={s.currency} />
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        ({s.count} poz: {s.wins}Z / {s.losses}S)
+                        ({countPl(s.count, ...PL_POSITIONS)}: {s.wins} z zyskiem, {s.losses} ze
+                        stratą)
                       </span>
                     </div>
                   ))}

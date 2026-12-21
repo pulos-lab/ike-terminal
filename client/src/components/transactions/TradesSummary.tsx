@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { formatPLN, formatNumber, formatPercent } from '@/lib/formatters';
+import { countPl, formatNumber, formatPercent, formatPLN, pluralPl } from '@/lib/formatters';
 import { plColor } from '@/components/ui/pl-badge';
 import { cn } from '@/lib/utils';
 import { groupClosedTrades, lotCostBasis } from '@/lib/closed-trades-grouping';
@@ -36,6 +36,9 @@ export function TradesSummary({
     );
   return <OpenTilesView positions={positions} />;
 }
+
+/** waluta / waluty / walut */
+const PL_CCY = ['waluta', 'waluty', 'walut'] as const;
 
 // ═══════════════════════ WSZYSTKIE ═══════════════════════
 
@@ -84,28 +87,28 @@ function AllTilesView() {
   return (
     <Grid>
       <Tile
-        label="Transakcji"
+        label="Transakcje"
         value={String(stats.count)}
-        sub={`${stats.buys} kupno · ${stats.sells} sprzedaż`}
+        sub={`kupno ${stats.buys} · sprzedaż ${stats.sells}`}
       />
       <Tile
         label="Obrót"
         value={formatPLN(stats.turnover)}
         sub={
           stats.unconvertible > 0
-            ? `łącznie (bez ${stats.unconvertible} poz. bez kursu)`
+            ? `łącznie; pominięto ${stats.unconvertible} ${pluralPl(stats.unconvertible, 'transakcję', 'transakcje', 'transakcji')} bez kursu`
             : 'łącznie'
         }
       />
       <Tile
         label="Prowizje"
         value={formatPLN(stats.commissionPln)}
-        sub={`${stats.commissionPct.toFixed(2)}% obrotu`}
+        sub={`${formatNumber(stats.commissionPct, 2)}% obrotu`}
       />
       <Tile
-        label="Instrumentów"
+        label="Instrumenty"
         value={String(stats.tickers)}
-        sub={`${stats.currencies} walut · ${stats.categories} kategorii`}
+        sub={`${countPl(stats.currencies, ...PL_CCY)} · ${countPl(stats.categories, 'kategoria', 'kategorie', 'kategorii')}`}
       />
     </Grid>
   );
@@ -143,7 +146,11 @@ function OpenTilesView({ positions }: { positions: Position[] }) {
 
   return (
     <Grid>
-      <Tile label="Pozycji" value={String(stats.count)} sub={`${stats.currencies} walut`} />
+      <Tile
+        label="Pozycje"
+        value={String(stats.count)}
+        sub={countPl(stats.currencies, ...PL_CCY)}
+      />
       <Tile label="Wartość" value={formatPLN(stats.totalValue)} />
       <Tile
         label="P/L niezrealizowany"
@@ -170,37 +177,27 @@ function BestWorstTile({ best, worst }: { best: Position | null; worst: Position
   }
   return (
     <div className="rounded-xl bg-card border border-border px-3 py-2.5 md:px-4 md:py-3">
-      <p className="text-[10px] md:text-[11px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">
-        Najlepsza · Najgorsza
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <p className="font-mono text-xs font-semibold truncate">
-            {displayOptionTicker(best.ticker)}
-          </p>
-          <p
-            className={cn(
-              'text-sm md:text-base font-bold tabular-nums tracking-tight',
-              plColor(best.profitLossPct),
-            )}
-          >
-            {formatPercent(best.profitLossPct)}
-          </p>
-        </div>
-        <div className="border-l border-border/60 pl-2">
-          <p className="font-mono text-xs font-semibold truncate">
-            {displayOptionTicker(worst.ticker)}
-          </p>
-          <p
-            className={cn(
-              'text-sm md:text-base font-bold tabular-nums tracking-tight',
-              plColor(worst.profitLossPct),
-            )}
-          >
-            {formatPercent(worst.profitLossPct)}
-          </p>
-        </div>
-      </div>
+      <p className="text-xs font-medium text-muted-foreground mb-1">Najlepsza · Najgorsza</p>
+      {/* Dwa wiersze „ticker … wynik” zamiast dwóch kolumn: w kafelku ćwiartki
+          szerokości dwa procenty obok siebie („+164,59%+1,94%”) zlewały się
+          w jeden ciąg, a po zwężeniu kolumn musiałyby być ucinane. */}
+      <dl className="space-y-0.5">
+        {[best, worst].map((p) => (
+          <div key={p.ticker} className="flex items-baseline justify-between gap-2">
+            <dt className="min-w-0 truncate font-mono text-xs font-semibold">
+              {displayOptionTicker(p.ticker)}
+            </dt>
+            <dd
+              className={cn(
+                'shrink-0 text-sm font-bold tabular-nums tracking-tight',
+                plColor(p.profitLossPct),
+              )}
+            >
+              {formatPercent(p.profitLossPct)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -293,7 +290,11 @@ function ClosedTilesView({
 
   return (
     <Grid>
-      <Tile label="Zamknięć" value={String(stats.count)} sub={`${stats.uniqueTickers} tickerów`} />
+      <Tile
+        label="Zamknięte pozycje"
+        value={String(stats.count)}
+        sub={countPl(stats.uniqueTickers, 'instrument', 'instrumenty', 'instrumentów')}
+      />
       <Tile
         label="P/L zrealizowany"
         value={formatPLN(stats.totalPnl)}
@@ -301,7 +302,9 @@ function ClosedTilesView({
         sub={
           [
             stats.pnlPct !== 0 ? formatPercent(stats.pnlPct) : '',
-            stats.unconvertible > 0 ? `bez ${stats.unconvertible} poz. bez kursu` : '',
+            stats.unconvertible > 0
+              ? `pominięto ${stats.unconvertible} ${pluralPl(stats.unconvertible, 'pozycję', 'pozycje', 'pozycji')} bez kursu`
+              : '',
           ]
             .filter(Boolean)
             .join(' · ') || undefined
@@ -314,12 +317,16 @@ function ClosedTilesView({
         valueClass={
           stats.winRate >= 50 ? 'text-gain' : stats.winRate >= 40 ? 'text-foreground' : 'text-loss'
         }
-        sub={`${stats.profitable} zyskownych · ${stats.losers} stratnych`}
+        sub={`${countPl(stats.profitable, 'zyskowna', 'zyskowne', 'zyskownych')} · ${countPl(stats.losers, 'stratna', 'stratne', 'stratnych')}`}
       />
       <Tile
         label="Śr. czas trzymania"
         value={`${formatNumber(stats.avgHold, 0)} dni`}
-        sub={stats.count > 0 ? `min ${stats.minHold} · max ${stats.maxHold}` : undefined}
+        sub={
+          stats.count > 0
+            ? `od ${formatNumber(stats.minHold, 0)} do ${formatNumber(stats.maxHold, 0)} dni`
+            : undefined
+        }
       />
     </Grid>
   );
@@ -342,9 +349,7 @@ interface TileProps {
 function Tile({ label, value, valueClass, sub, subClass }: TileProps) {
   return (
     <div className="rounded-xl bg-card border border-border px-3 py-2.5 md:px-4 md:py-3">
-      <p className="text-[10px] md:text-[11px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">
-        {label}
-      </p>
+      <p className="text-xs font-medium text-muted-foreground mb-1">{label}</p>
       <p className={cn('text-sm md:text-base font-bold tabular-nums tracking-tight', valueClass)}>
         {value}
       </p>
