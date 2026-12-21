@@ -37,6 +37,7 @@ import {
 import {
   groupDividendsByMonthAndCurrency,
   groupDividendsByYearAndCurrency,
+  type DividendChartRow,
 } from '@/lib/dividends-yearly';
 import { computeYieldOnCost } from '@/lib/yield-on-cost';
 import { cn } from '@/lib/utils';
@@ -289,6 +290,74 @@ function DivStatTile({
   );
 }
 
+// ============ Chart tooltip ============
+
+const seriesColor = (index: number) => `var(--chart-${(index % 5) + 1})`;
+
+/**
+ * Tooltip słupka dywidend: segmenty w PLN z kwotą oryginalną w nawiasie
+ * („≈ 25,40 zł (6,35 USD)") i dopiskiem o wypłatach bez kursu, które nie
+ * weszły do wysokości słupka. Wiersz bierzemy po etykiecie osi, nie z `payload`
+ * — okres złożony wyłącznie z wypłat bez kursu nie ma żadnego segmentu.
+ */
+function DividendsChartTooltip({
+  active,
+  label,
+  rowsByPeriod,
+  currencies,
+}: {
+  active?: boolean;
+  label?: string | number;
+  rowsByPeriod: Map<string, DividendChartRow>;
+  currencies: string[];
+}) {
+  const row = active && label != null ? rowsByPeriod.get(String(label)) : undefined;
+  if (!row) return null;
+  const segments = currencies.filter((c) => row.pln[c] != null);
+  const unconverted = Object.entries(row.unconverted);
+  if (!segments.length && !unconverted.length) return null;
+  const showTotal = segments.length > 1 || (segments.length > 0 && row.approx);
+
+  return (
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+      <p className="mb-1 font-semibold">{row.year}</p>
+      <div className="space-y-0.5">
+        {segments.map((c) => (
+          <div key={c} className="flex items-center justify-between gap-4 tabular-nums">
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <span
+                className="h-2 w-2 rounded-sm"
+                style={{ backgroundColor: seriesColor(currencies.indexOf(c)) }}
+              />
+              {c}
+            </span>
+            <span>
+              {c === 'PLN'
+                ? formatPLN(row.pln[c])
+                : `≈ ${formatPLN(row.pln[c])} (${formatCurrency(row.original[c], c)})`}
+            </span>
+          </div>
+        ))}
+      </div>
+      {showTotal && (
+        <div className="mt-1 flex justify-between gap-4 border-t border-border pt-1 font-medium tabular-nums">
+          <span>Razem</span>
+          <span>
+            {row.approx ? '≈ ' : ''}
+            {formatPLN(row.totalPln)}
+          </span>
+        </div>
+      )}
+      {unconverted.length > 0 && (
+        <p className="mt-1 max-w-[240px] text-muted-foreground">
+          Bez kursu z dnia wypłaty, poza słupkiem:{' '}
+          {unconverted.map(([c, amount]) => formatCurrency(amount, c)).join(', ')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ============ Main Page ============
 
 export function DividendsPage() {
@@ -363,8 +432,8 @@ export function DividendsPage() {
   }, [dividends]);
   const hasFullYear = monthsCovered >= 12;
 
-  // Sumy per waluta (stacked bars) — słupki celowo w walutach oryginalnych
-  // (mieszanie walut w jednym słupku PLN zaciemniałoby strukturę wypłat).
+  // Słupki w PLN po kursie z dnia wypłaty (jak kafel „Suma dywidend"), stakowane
+  // per waluta pochodzenia — jedna oś, jedna jednostka; wypłaty bez kursu poza słupkiem.
   const yearlyGrouped = useMemo(() => groupDividendsByYearAndCurrency(dividends), [dividends]);
   const monthlyGrouped = useMemo(() => groupDividendsByMonthAndCurrency(dividends), [dividends]);
 
@@ -378,6 +447,7 @@ export function DividendsPage() {
   const { rows: chartData, currencies: chartCurrencies } = showYearly
     ? yearlyGrouped
     : monthlyGrouped;
+  const chartRowsByPeriod = useMemo(() => new Map(chartData.map((r) => [r.year, r])), [chartData]);
 
   // Yield on cost: dywidendy 12M (amountPln + isin anotowane przez backend)
   // vs koszt nabycia otwartych pozycji.
@@ -579,23 +649,18 @@ export function DividendsPage() {
               <BarChart
                 data={chartData}
                 accessibilityLayer
-                aria-label={`Suma dywidend per ${showYearly ? 'rok' : 'miesiąc'}`}
+                aria-label={`Suma dywidend w złotych per ${showYearly ? 'rok' : 'miesiąc'}`}
               >
                 <XAxis dataKey="year" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                 <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatNumber(v, 0)} />
                 <Tooltip
                   cursor={{ fill: 'var(--primary)', fillOpacity: 0.1 }}
-                  contentStyle={{
-                    backgroundColor: 'var(--popover)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
-                  formatter={(v, name) => [
-                    formatCurrency(Number(v) || 0, String(name)),
-                    String(name),
-                  ]}
+                  content={
+                    <DividendsChartTooltip
+                      rowsByPeriod={chartRowsByPeriod}
+                      currencies={chartCurrencies}
+                    />
+                  }
                 />
                 {chartCurrencies.length > 1 && (
                   <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
@@ -603,9 +668,13 @@ export function DividendsPage() {
                 {chartCurrencies.map((currency, i) => (
                   <Bar
                     key={currency}
-                    dataKey={currency}
+                    name={currency}
+                    dataKey={(row: DividendChartRow) => row.pln[currency]}
                     stackId="dividends"
-                    fill={`var(--chart-${(i % 5) + 1})`}
+                    fill={seriesColor(i)}
+                    // Kilkadziesiąt zł z USD przy skali tysięcy to ułamek piksela — niezerowy
+                    // segment dostaje 3 px, żeby wypłata nie znikała; puste miesiące zostają puste.
+                    minPointSize={(v) => (v ? 3 : 0)}
                     radius={i === chartCurrencies.length - 1 ? [4, 4, 0, 0] : undefined}
                     maxBarSize={showYearly ? 80 : 32}
                   />
