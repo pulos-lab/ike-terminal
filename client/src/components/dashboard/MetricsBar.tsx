@@ -359,9 +359,7 @@ function FxImpactTooltipBody({ fxImpact }: { fxImpact: FxImpact }) {
         <ul className="space-y-1.5">
           {fxImpact.breakdown.map((e) => (
             <li key={e.currency} className="text-muted-foreground">
-              {/* Treść podpowiedzi ma odwrócone kolory (bg-foreground text-background) —
-                  wyróżnienie w środku to text-background; text-foreground znika w tle. */}
-              <div className="font-medium text-background">
+              <div className="font-medium text-foreground">
                 {e.currency}:{' '}
                 {e.avgPlnPerCurrency !== null
                   ? `${formatPercent(e.impactPct)} kursu (${formatPLN(e.impactPln)})`

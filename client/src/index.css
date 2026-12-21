@@ -18,6 +18,9 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-tooltip-border: var(--tooltip-border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -100,6 +103,12 @@
   --sidebar-ring: oklch(0.55 0.15 55);
   /* Ciepły, miękki cień kart (szary shadow-sm na pergaminie wyglądał brudno). */
   --shadow-card: 0 1px 2px oklch(0.4 0.03 60 / 0.07), 0 2px 6px oklch(0.4 0.03 60 / 0.05);
+  /* Dymki (Tooltip, InfoPopover): biała karta z ramką, jak dymki wykresów.
+     Dawny odwrócony dymek (ciemny na pergaminie) dawał szaremu tekstowi 3,2:1. */
+  --tooltip: var(--popover);
+  --tooltip-foreground: var(--popover-foreground);
+  --tooltip-border: var(--border);
+  --shadow-tooltip: 0 8px 24px -6px oklch(0.4 0.03 60 / 0.25);
   --success: oklch(0.5 0.12 145); /* = --gain: jedna zieleń w całej aplikacji */
   --success-foreground: oklch(0.995 0.001 60);
   --warning: oklch(0.68 0.16 75); /* #c49520 ciemny żółty/amber */
@@ -145,6 +154,15 @@
   --chart-7: oklch(0.72 0.13 293); /* fiolet — seria „Łącznie" trybu porównania */
   --sidebar: oklch(0.2 0.006 60); /* = --card: sidebar wygląda jak dotąd (był malowany bg-card) */
   --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); /* = shadow-sm */
+  /* Dymki o stopień jaśniejsze od karty (kolor chipów/hovera): czytają się jako
+     warstwa nad treścią. Odwrócony, prawie biały dymek był najjaśniejszym
+     elementem ekranu, a szary tekst miał na nim 2,7:1 — tu 5,4:1. Ramka musi
+     być jaśniejsza od --border, bo --border = tło dymka (podziałki w środku
+     dostają ją przez nadpisanie --border na treści dymka). */
+  --tooltip: var(--secondary);
+  --tooltip-foreground: var(--foreground);
+  --tooltip-border: oklch(0.34 0.008 60);
+  --shadow-tooltip: 0 8px 24px -6px rgb(0 0 0 / 0.55);
   --sidebar-foreground: oklch(0.985 0.002 60);
   --sidebar-primary: oklch(0.78 0.17 70);
   --sidebar-primary-foreground: oklch(0.145 0.005 60);
