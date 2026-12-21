@@ -161,7 +161,8 @@ export function pickSymlogTicks(
 }
 
 export function formatTickPct(v: number): string {
-  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+  // Polski przecinek dziesiętny jak w reszcie aplikacji („12,5%”, nie „12.5%”).
+  return `${Number.isInteger(v) ? v : v.toFixed(1).replace('.', ',')}%`;
 }
 
 // ─── Podpisy punktów z rozstrzyganiem kolizji ────────────────────────────────

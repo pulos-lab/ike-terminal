@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatDate, formatNumber, formatQuantity } from '@/lib/formatters';
+import { countPl, formatDate, formatNumber, formatQuantity, PL_TX } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import { AlertTriangle, Check, Info, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import { displayOptionTicker } from 'shared';
@@ -452,7 +452,7 @@ export function DeleteTransactionDialog({ target, onClose }: Props) {
               </div>
               {fifoData && (
                 <div className="text-[10px] text-muted-foreground tabular-nums">
-                  Łącznie: {fifoData.transactions.length} transakcji · K:{' '}
+                  Łącznie: {countPl(fifoData.transactions.length, ...PL_TX)} · K:{' '}
                   {formatQuantity(fifoData.totalBuys)} · S: {formatQuantity(fifoData.totalSells)} ·
                   netto otwarte: {formatQuantity(fifoData.netOpenQty)}
                 </div>

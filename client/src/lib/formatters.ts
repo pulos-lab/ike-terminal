@@ -155,3 +155,26 @@ export function formatChartPct(value: number, decimals = 2, signed = false): str
     .replace('-', MINUS);
   return `${signed && value >= 0 ? '+' : ''}${s}%`;
 }
+
+/**
+ * Polska odmiana rzeczownika po liczebniku: 1 pozycja, 2–4 pozycje (ale 12–14
+ * pozycji), 5+ pozycji, 22 pozycje. Nagłówki wklejały na sztywno dopełniacz
+ * liczby mnogiej, więc przy dwóch pozycjach wychodziło „2 pozycji”.
+ */
+export function pluralPl(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n);
+  if (abs === 1) return one;
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+}
+
+/** Liczba z odmienionym rzeczownikiem: `countPl(2, 'transakcja', 'transakcje', 'transakcji')` → „2 transakcje”. */
+export function countPl(n: number, one: string, few: string, many: string): string {
+  return `${n} ${pluralPl(n, one, few, many)}`;
+}
+
+/** Najczęstsze rzeczowniki liczone w UI — jedno miejsce na formy. */
+export const PL_TX = ['transakcja', 'transakcje', 'transakcji'] as const;
+export const PL_OPS = ['operacja', 'operacje', 'operacji'] as const;
+export const PL_POSITIONS = ['pozycja', 'pozycje', 'pozycji'] as const;

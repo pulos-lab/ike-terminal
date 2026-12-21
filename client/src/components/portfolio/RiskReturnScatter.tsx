@@ -364,7 +364,7 @@ export function RiskReturnScatter({ positions }: Props) {
               axisLine={{ stroke: 'var(--border)' }}
               tickLine={false}
               label={{
-                value: 'Zmienność (ann., skala log)',
+                value: 'Zmienność roczna (skala log.)',
                 position: 'insideBottomRight',
                 offset: -2,
                 fontSize: 10,

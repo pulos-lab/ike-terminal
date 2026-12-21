@@ -15,7 +15,7 @@ import { QUERY_KEYS } from '@/lib/query-keys';
 import { useTheme } from '@/lib/use-theme';
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import { PriceMarkerChart, snapToSession } from '@/components/shared/PriceMarkerChart';
-import { formatNumber, formatQuantity } from '@/lib/formatters';
+import { formatNumber, formatQuantity, formatWeight } from '@/lib/formatters';
 
 interface InstrumentChartProps {
   isin: string;
@@ -338,7 +338,7 @@ export function InstrumentChart({
       const spinOffRow = so
         ? eventRow(
             so.parentIsin === isin
-              ? `Spin-off: <strong>${so.childTicker}</strong> (−${(so.allocationPct * 100).toFixed(1)}% kosztu)`
+              ? `Spin-off: <strong>${so.childTicker}</strong> (−${formatWeight(so.allocationPct * 100)} kosztu)`
               : `Wydzielenie z <strong>${so.parentTicker}</strong>`,
           )
         : '';

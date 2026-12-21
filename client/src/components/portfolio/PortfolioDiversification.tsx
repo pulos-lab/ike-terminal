@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTheme } from '@/lib/use-theme';
+import { formatWeight } from '@/lib/formatters';
 import { regionLabel } from 'shared';
 import type { Position } from 'shared';
 
@@ -293,7 +294,7 @@ function DonutChart({ data, size = 160, onHoverChange, onSliceClick }: DonutChar
                 fontSize={10}
                 className="fill-muted-foreground pointer-events-none"
               >
-                {hoveredSlice.pct.toFixed(1)}%
+                {formatWeight(hoveredSlice.pct)}
               </text>
             </>
           );
@@ -312,7 +313,7 @@ function ChartLegend({ data }: { data: SliceData[] }) {
             style={{ backgroundColor: item.color }}
           />
           <span>{item.name}</span>
-          <span className="font-medium text-foreground">{item.pct.toFixed(1)}%</span>
+          <span className="font-medium text-foreground">{formatWeight(item.pct)}</span>
         </div>
       ))}
     </div>
@@ -449,7 +450,7 @@ function SectorsChart({
                     <span className="text-muted-foreground truncate flex-1" title={p.paperName}>
                       {p.paperName}
                     </span>
-                    <span className="tabular-nums text-foreground">{pct.toFixed(1)}%</span>
+                    <span className="tabular-nums text-foreground">{formatWeight(pct)}</span>
                   </li>
                 );
               })}
@@ -458,7 +459,7 @@ function SectorsChart({
             <div className="text-xs text-muted-foreground italic">
               {drillSupersector
                 ? 'Brak spółek w tym sektorze.'
-                : 'Kliknij w slice aby zobaczyć podsektory.'}
+                : 'Kliknij wycinek, aby zobaczyć podsektory.'}
             </div>
           )}
         </div>
@@ -497,8 +498,8 @@ export function PortfolioDiversification({ positions, totalValuePln }: Props) {
       count: positions.length,
       hhi: Math.round(hhi),
       top1Ticker: top1.ticker,
-      top1Weight: top1.weight.toFixed(1),
-      top5Weight: top5Weight.toFixed(1),
+      top1Weight: formatWeight(top1.weight),
+      top5Weight: formatWeight(top5Weight),
       sectorCount: supers.size,
       regionCount: regions.size,
     };
@@ -565,8 +566,8 @@ export function PortfolioDiversification({ positions, totalValuePln }: Props) {
                     : 'Skoncentrowany'
               }
             />
-            <StatCard label="Top 1" value={`${metrics.top1Weight}%`} sub={metrics.top1Ticker} />
-            <StatCard label="Top 5" value={`${metrics.top5Weight}%`} sub="łącznie" />
+            <StatCard label="Top 1" value={metrics.top1Weight} sub={metrics.top1Ticker} />
+            <StatCard label="Top 5" value={metrics.top5Weight} sub="łącznie" />
           </div>
         </CardContent>
       </Card>

@@ -124,7 +124,7 @@ export function PortfolioPositionCardMobile({
                 <TooltipContent side="bottom" className="max-w-[280px]">
                   Ta pozycja powstała z wydzielenia ze spółki {spinOffInfo.parentTicker} (spin-off{' '}
                   {spinOffInfo.ratio}:1, ex {spinOffInfo.exDate}). Koszt nabycia (
-                  {(spinOffInfo.allocationPct * 100).toFixed(1)}% kosztu spółki macierzystej) został
+                  {formatWeight(spinOffInfo.allocationPct * 100)} kosztu spółki macierzystej) został
                   przeniesiony automatycznie.
                 </TooltipContent>
               </Tooltip>

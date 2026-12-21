@@ -21,6 +21,7 @@ import {
   formatNumber,
   formatPLN,
   formatQuantity,
+  formatWeight,
 } from '@/lib/formatters';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import { PortfolioOptionsGreeks } from './PortfolioOptionsGreeks';
@@ -404,7 +405,7 @@ export function PortfolioOptionsCard({
                   </TableCell>
                   <TableCell colSpan={2} className="text-right text-muted-foreground font-normal">
                     {totalValuePln > 0
-                      ? `${((optionsValuePln / totalValuePln) * 100).toFixed(1)}% portfela`
+                      ? `${formatWeight((optionsValuePln / totalValuePln) * 100)} portfela`
                       : ''}
                   </TableCell>
                 </TableRow>
