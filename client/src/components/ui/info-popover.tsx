@@ -103,7 +103,7 @@ export function InfoPopover({
           onPointerEnter={onPointerEnter}
           onPointerLeave={onPointerLeave}
           className={cn(
-            'bg-foreground text-background animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 z-50 max-h-(--radix-popover-content-available-height) w-fit max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto origin-(--radix-popover-content-transform-origin) rounded-md px-3 py-2 text-xs whitespace-normal outline-none',
+            'bg-tooltip text-tooltip-foreground border border-tooltip-border shadow-[var(--shadow-tooltip)] [--border:var(--tooltip-border)] animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 z-50 max-h-(--radix-popover-content-available-height) w-fit max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto origin-(--radix-popover-content-transform-origin) rounded-md px-3 py-2 text-xs whitespace-normal outline-none',
             contentClassName,
           )}
         >
