@@ -6,6 +6,7 @@ import { Maximize2 } from 'lucide-react';
 import {
   CHART_ATTRIBUTION_LOGO,
   CHART_LOCALIZATION,
+  CHART_RIGHT_OFFSET_PX,
   CHART_MIN_BAR_SPACING,
 } from '@/lib/chart-options';
 import { CHART_AXIS_BORDER, CHART_GRID, CHART_LABEL_BG, CHART_TEXT } from '@/lib/chart-palette';
@@ -58,6 +59,7 @@ export function CashFlowChart({ data, currency, showPortfolio, showCashFlow }: C
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
       },
       timeScale: {
+        rightOffsetPixels: CHART_RIGHT_OFFSET_PX,
         borderColor: isDark ? CHART_AXIS_BORDER.dark : CHART_AXIS_BORDER.light,
         timeVisible: false,
         lockVisibleTimeRangeOnResize: true,

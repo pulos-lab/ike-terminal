@@ -1,29 +1,19 @@
 import { NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  Briefcase,
-  ArrowLeftRight,
-  Coins,
-  DollarSign,
-  Wallet,
-  Receipt,
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { APP_NAV_ITEMS } from './nav-items';
 
-const tabs = [
-  { to: '/app', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/app/portfolio', label: 'Portfel', icon: Briefcase },
-  { to: '/app/trades', label: 'Trades', icon: ArrowLeftRight },
-  { to: '/app/dividends', label: 'Dywidendy', icon: Coins },
-  { to: '/app/currency', label: 'Waluty', icon: DollarSign },
-  { to: '/app/cash', label: 'Depozyty', icon: Wallet },
-  { to: '/app/corrections-and-costs', label: 'Koszty', icon: Receipt },
-];
+const tabs = APP_NAV_ITEMS;
 
+/**
+ * Zakładki dzielą szerokość wg długości nazw (`flex-auto`), nie po równo: przy
+ * siedmiu równych kolumnach „Transakcje” i „Dywidendy” stały 1–4 px od siebie
+ * (telefony 360–375 px), a krótkie „Portfel”/„Koszty” miały po kilkanaście.
+ * Teraz wolne miejsce rozkłada się po równo między wszystkie zakładki.
+ */
 export function BottomTabBar() {
   return (
     <nav
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-7 bg-background/95 backdrop-blur border-t border-border"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 flex bg-background/95 backdrop-blur border-t border-border"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 14px)' }}
     >
       {tabs.map((tab) => (
@@ -33,7 +23,7 @@ export function BottomTabBar() {
           end={tab.to === '/app'}
           className={({ isActive }) =>
             cn(
-              'relative flex flex-col items-center gap-1 pt-2.5 pb-2 text-muted-foreground transition-colors',
+              'relative flex flex-auto flex-col items-center gap-1 pt-2.5 pb-2 text-muted-foreground transition-colors',
               isActive && 'text-foreground',
             )
           }
@@ -50,7 +40,7 @@ export function BottomTabBar() {
                   isActive && 'text-primary font-semibold',
                 )}
               >
-                {tab.label}
+                {tab.shortLabel ?? tab.label}
               </span>
             </>
           )}
