@@ -182,7 +182,7 @@ export function CurrencyExchangePage() {
                               −{formatNumber(ex.amountFrom)} {ex.currencyFrom}
                             </span>
                             <span className="text-muted-foreground mx-1">→</span>
-                            <span>
+                            <span className="text-gain">
                               +{formatNumber(ex.amountTo)} {ex.currencyTo}
                             </span>
                           </span>
@@ -200,7 +200,7 @@ export function CurrencyExchangePage() {
                       </div>
                       <div className="flex justify-between gap-3 items-baseline">
                         <span className="text-muted-foreground">Otrzymano</span>
-                        <span className="tabular-nums text-right">
+                        <span className="tabular-nums text-right text-gain">
                           +{formatNumber(ex.amountTo)} {ex.currencyTo}
                         </span>
                       </div>
@@ -257,7 +257,9 @@ export function CurrencyExchangePage() {
                         <TableCell className="text-right tabular-nums text-muted-foreground">
                           −{formatNumber(ex.amountFrom)} {ex.currencyFrom}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        {/* Otrzymana kwota na zielono (decyzja użytkownika, wariant D):
+                            widać, co wpłynęło na konto; wydana zostaje przygaszona. */}
+                        <TableCell className="text-right tabular-nums text-gain">
                           +{formatNumber(ex.amountTo)} {ex.currencyTo}
                         </TableCell>
                         <TableCell>
