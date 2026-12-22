@@ -1,7 +1,34 @@
+import { useEffect, useReducer } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { isDeepAppPath, rememberPostLoginPath } from '@/lib/post-login-redirect';
 import { useSession } from '@/lib/auth-client';
-import { isDemoMode } from '@/lib/demo';
+import { exitDemo, isDemoMode } from '@/lib/demo';
+
+function GuardLoading() {
+  return (
+    <div
+      data-test-id="client__auth__auth-guard-loading"
+      className="min-h-screen bg-[#0a0a0a] flex items-center justify-center"
+    >
+      <div className="text-zinc-500 text-sm">Ładowanie...</div>
+    </div>
+  );
+}
+
+/**
+ * Zamyka demo, ZANIM zamontuje się aplikacja: PortfolioProvider czyta aktywny
+ * portfel raz, przy montowaniu, więc podmiana pod żywym drzewem zostawiłaby go
+ * na portfelu demo.
+ */
+function LeaveDemo({ onDone }: { onDone: () => void }) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    exitDemo(queryClient);
+    onDone();
+  }, [queryClient, onDone]);
+  return <GuardLoading />;
+}
 
 /**
  * Wraps protected routes — redirects to /login (deep link, cel zapamiętany) or
@@ -9,23 +36,17 @@ import { isDemoMode } from '@/lib/demo';
  * or to /verify-email if email is not verified.
  * Shows a loading spinner while the session is being fetched.
  * Wyjątek: tryb demo (aktywny portfel = 'demo') wpuszcza gościa bez sesji —
- * serwer i tak ogranicza taki ruch do GET-ów na portfelu demo.
+ * serwer i tak ogranicza taki ruch do GET-ów na portfelu demo. Zalogowany
+ * z demo zawsze wychodzi — inaczej gość, który z demo założył konto, dalej
+ * widziałby cudze dane, a import odsyłałby go do zakładania konta.
  */
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { data: session, isPending } = useSession();
   const location = useLocation();
+  const [, recheckDemo] = useReducer((n: number) => n + 1, 0);
   const requestedPath = `${location.pathname}${location.search}${location.hash}`;
 
-  if (isPending) {
-    return (
-      <div
-        data-test-id="client__auth__auth-guard-loading"
-        className="min-h-screen bg-[#0a0a0a] flex items-center justify-center"
-      >
-        <div className="text-zinc-500 text-sm">Ładowanie...</div>
-      </div>
-    );
-  }
+  if (isPending) return <GuardLoading />;
 
   if (!session?.user) {
     if (isDemoMode()) return <>{children}</>;
@@ -47,6 +68,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       <Navigate to={`/verify-email?email=${encodeURIComponent(session.user.email)}`} replace />
     );
   }
+
+  if (isDemoMode()) return <LeaveDemo onDone={recheckDemo} />;
 
   return <>{children}</>;
 }

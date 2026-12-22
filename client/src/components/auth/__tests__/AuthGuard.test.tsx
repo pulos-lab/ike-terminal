@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthGuard } from '../AuthGuard';
+import { getActivePortfolioId, setActivePortfolioId } from '@/lib/api-client';
+import { enterDemo, isDemoMode } from '@/lib/demo';
 import { consumePostLoginPath } from '@/lib/post-login-redirect';
 
 const authGuardLoadingDataTestId = 'client__auth__auth-guard-loading';
@@ -21,38 +25,116 @@ function VerifyEmailRoute() {
   return <div data-test-id={verifyEmailPageDataTestId} data-search={search} />;
 }
 
-function renderWithRouter(initialPath = '/protected') {
-  return render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <Routes>
-        <Route path="/" element={<div data-test-id={landingPageDataTestId} />} />
-        <Route path="/verify-email" element={<VerifyEmailRoute />} />
-        <Route path="/login" element={<div data-test-id={loginPageDataTestId} />} />
-        <Route
-          path="/app/*"
-          element={
-            <AuthGuard>
-              <div data-test-id={protectedContentDataTestId} />
-            </AuthGuard>
-          }
-        />
-        <Route
-          path="/protected"
-          element={
-            <AuthGuard>
-              <div data-test-id={protectedContentDataTestId} />
-            </AuthGuard>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+/** Portfel, z którym treść się ZAMONTOWAŁA — tak jak useState w PortfolioProvider. */
+function ProtectedContent() {
+  const [mountedWith] = useState(getActivePortfolioId);
+  return <div data-test-id={protectedContentDataTestId} data-portfolio={mountedWith} />;
+}
+
+let queryClient: QueryClient;
+
+function guardTree(initialPath: string) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <Routes>
+          <Route path="/" element={<div data-test-id={landingPageDataTestId} />} />
+          <Route path="/verify-email" element={<VerifyEmailRoute />} />
+          <Route path="/login" element={<div data-test-id={loginPageDataTestId} />} />
+          <Route
+            path="/app/*"
+            element={
+              <AuthGuard>
+                <ProtectedContent />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/protected"
+            element={
+              <AuthGuard>
+                <ProtectedContent />
+              </AuthGuard>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+}
+
+function renderWithRouter(initialPath = '/protected') {
+  return render(guardTree(initialPath));
 }
 
 describe('AuthGuard', () => {
   beforeEach(() => {
     useSessionMock.mockReset();
     window.sessionStorage.clear();
+    queryClient = new QueryClient();
+    setActivePortfolioId('default');
+  });
+
+  describe('tryb demo', () => {
+    const verifiedSession = {
+      data: { user: { email: 'user@example.com', emailVerified: true } },
+      isPending: false,
+    };
+
+    it('gość bez sesji ogląda demo', () => {
+      enterDemo(queryClient);
+      useSessionMock.mockReturnValue({ data: null, isPending: false });
+
+      renderWithRouter('/app');
+
+      expect(screen.getByTestId(protectedContentDataTestId)).toHaveAttribute(
+        'data-portfolio',
+        'demo',
+      );
+    });
+
+    it('po zalogowaniu demo się zamyka, zanim zamontuje się aplikacja', () => {
+      enterDemo(queryClient);
+      queryClient.setQueryData(['portfolios'], [{ id: 'demo' }]);
+      useSessionMock.mockReturnValue(verifiedSession);
+
+      renderWithRouter('/app');
+
+      expect(screen.getByTestId(protectedContentDataTestId)).toHaveAttribute(
+        'data-portfolio',
+        'default',
+      );
+      expect(isDemoMode()).toBe(false);
+      expect(queryClient.getQueryData(['portfolios'])).toBeUndefined();
+    });
+
+    it('sesja pojawia się w trakcie oglądania demo — aplikacja montuje się od nowa', () => {
+      enterDemo(queryClient);
+      useSessionMock.mockReturnValue({ data: null, isPending: false });
+      const { rerender } = renderWithRouter('/app');
+
+      useSessionMock.mockReturnValue(verifiedSession);
+      rerender(guardTree('/app'));
+
+      expect(screen.getByTestId(protectedContentDataTestId)).toHaveAttribute(
+        'data-portfolio',
+        'default',
+      );
+    });
+
+    it('zalogowany poza demo zachowuje wybrany portfel i cache', () => {
+      setActivePortfolioId('moj-portfel');
+      queryClient.setQueryData(['portfolios'], [{ id: 'moj-portfel' }]);
+      useSessionMock.mockReturnValue(verifiedSession);
+
+      renderWithRouter('/app');
+
+      expect(screen.getByTestId(protectedContentDataTestId)).toHaveAttribute(
+        'data-portfolio',
+        'moj-portfel',
+      );
+      expect(queryClient.getQueryData(['portfolios'])).toEqual([{ id: 'moj-portfel' }]);
+    });
   });
 
   it('gość z linkiem do podstrony trafia na logowanie, a cel jest zapamiętany', () => {

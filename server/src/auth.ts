@@ -142,6 +142,12 @@ export const auth = betterAuth({
     requireEmailVerification: true,
   },
 
+  // Kod z maila kończy rejestrację — bez sesji nowy użytkownik wracał na /app
+  // jako gość (landing albo portfel demo) i musiał logować się drugi raz.
+  emailVerification: {
+    autoSignInAfterVerification: true,
+  },
+
   socialProviders: {
     google: {
       clientId: config.googleClientId,
