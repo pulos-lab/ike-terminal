@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardDescription } from '@/components/ui/card';
 import { Logo } from '@/components/ui/Logo';
 import { takePostLoginTarget } from '@/lib/post-login-redirect';
+import { authErrorMessage } from '@/lib/auth-errors';
 
 export function LoginPage() {
   const { data: session, isPending } = useSession();
@@ -39,7 +40,7 @@ export function LoginPage() {
           name: name || email.split('@')[0],
         });
         if (err) {
-          setError(err.message || 'Błąd rejestracji');
+          setError(authErrorMessage(err, 'Nie udało się założyć konta. Spróbuj ponownie.'));
           return;
         }
         // Redirect to OTP verification page after registration
@@ -53,7 +54,7 @@ export function LoginPage() {
             navigate(`/verify-email?email=${encodeURIComponent(email)}&from=signin`);
             return;
           }
-          setError(err.message || 'Nieprawidłowy email lub hasło');
+          setError(authErrorMessage(err, 'Nieprawidłowy e-mail lub hasło.'));
           return;
         }
       }
@@ -90,7 +91,7 @@ export function LoginPage() {
         <CardHeader className="text-center justify-items-center gap-2 pb-4">
           <Logo size="xl" className="mb-2 mx-auto" />
           <CardDescription>
-            {isRegister ? 'Utwórz nowe konto' : 'Zaloguj się do portfela'}
+            {isRegister ? 'Załóż darmowe konto' : 'Zaloguj się do portfela'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -128,8 +129,8 @@ export function LoginPage() {
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t border-border" />
                 </div>
-                <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
-                  <span className="bg-card px-2 text-muted-foreground font-semibold">lub</span>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-card px-2 text-muted-foreground">lub</span>
                 </div>
               </div>
             </>
@@ -141,20 +142,23 @@ export function LoginPage() {
               <Input
                 type="text"
                 placeholder="Imię (opcjonalne)"
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             )}
             <Input
               type="email"
-              placeholder="Email"
+              placeholder="Adres e-mail"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
             <Input
               type="password"
-              placeholder="Hasło"
+              placeholder={isRegister ? 'Hasło (co najmniej 8 znaków)' : 'Hasło'}
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -164,7 +168,13 @@ export function LoginPage() {
             {error && <p className="text-sm text-destructive">{error}</p>}
 
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Ładowanie...' : isRegister ? 'Zarejestruj się' : 'Zaloguj się'}
+              {loading
+                ? isRegister
+                  ? 'Zakładam konto…'
+                  : 'Loguję…'
+                : isRegister
+                  ? 'Załóż konto'
+                  : 'Zaloguj się'}
             </Button>
           </form>
 
@@ -175,7 +185,7 @@ export function LoginPage() {
                 onClick={() => navigate('/forgot-password')}
                 className="text-muted-foreground hover:text-foreground hover:underline transition-colors"
               >
-                Zapomniałeś hasła?
+                Nie pamiętasz hasła?
               </button>
             </p>
           )}
@@ -190,7 +200,7 @@ export function LoginPage() {
               }}
               className="text-primary font-medium hover:underline"
             >
-              {isRegister ? 'Zaloguj się' : 'Zarejestruj się'}
+              {isRegister ? 'Zaloguj się' : 'Załóż konto'}
             </button>
           </p>
         </CardContent>

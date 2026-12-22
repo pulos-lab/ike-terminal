@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Logo } from '@/components/ui/Logo';
 import { takePostLoginTarget } from '@/lib/post-login-redirect';
+import { authErrorMessage } from '@/lib/auth-errors';
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 60; // seconds
@@ -121,7 +122,7 @@ export function VerifyOTPPage() {
       });
 
       if (err) {
-        setError(err.message || 'Nieprawidłowy kod. Spróbuj ponownie.');
+        setError(authErrorMessage(err, 'Nieprawidłowy kod. Spróbuj ponownie.'));
         setOtp(Array(OTP_LENGTH).fill(''));
         inputRefs.current[0]?.focus();
         return;
@@ -168,7 +169,7 @@ export function VerifyOTPPage() {
       <Card className="w-full max-w-md relative z-10">
         <CardHeader className="text-center justify-items-center gap-2 pb-4">
           <Logo size="xl" className="mb-2 mx-auto" />
-          <CardTitle className="text-lg font-semibold">Weryfikacja email</CardTitle>
+          <CardTitle className="text-lg font-semibold">Potwierdź adres e-mail</CardTitle>
           <CardDescription>
             Wysłaliśmy 6-cyfrowy kod na
             <br />
@@ -186,6 +187,8 @@ export function VerifyOTPPage() {
                 type="text"
                 inputMode="numeric"
                 maxLength={1}
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                aria-label={`Cyfra ${index + 1} z ${OTP_LENGTH}`}
                 value={digit}
                 onChange={(e) => handleInputChange(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
@@ -198,9 +201,7 @@ export function VerifyOTPPage() {
           {error && <p className="text-sm text-destructive text-center">{error}</p>}
 
           {success && (
-            <p className="text-sm text-success text-center">
-              Email zweryfikowany! Przekierowywanie...
-            </p>
+            <p className="text-sm text-success text-center">Adres potwierdzony. Przekierowuję…</p>
           )}
 
           <Button
@@ -208,15 +209,15 @@ export function VerifyOTPPage() {
             className="w-full"
             disabled={loading || success || otp.join('').length !== OTP_LENGTH}
           >
-            {loading ? 'Weryfikacja...' : 'Zweryfikuj'}
+            {loading ? 'Sprawdzam…' : 'Potwierdź'}
           </Button>
 
           <div className="text-center">
             <p className="text-sm text-muted-foreground">
-              Nie otrzymałeś kodu?{' '}
+              Kod nie dotarł? Sprawdź też spam.{' '}
               {resendCooldown > 0 ? (
-                <span className="text-muted-foreground/70 tabular-nums">
-                  Wyślij ponownie za {resendCooldown}s
+                <span className="text-muted-foreground/70 tabular-nums whitespace-nowrap">
+                  Wyślij ponownie za {resendCooldown} s
                 </span>
               ) : (
                 <button
