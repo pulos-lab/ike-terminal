@@ -17,6 +17,14 @@ import {
   type SplitEventsService,
   type SplitHistoryFetchResult,
 } from './split-events-store.js';
+import {
+  clearYahooHistoryNotFound,
+  getYahooHistoryFloor,
+  isLongExpiredOption,
+  isYahooHistoryNotFound,
+  noteYahooHistoryFloor,
+  noteYahooHistoryNotFound,
+} from './yahoo-history-dead-ends.js';
 
 const YAHOO_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
 const YAHOO_V10_BASE = 'https://query2.finance.yahoo.com/v10/finance/quoteSummary';
@@ -369,9 +377,21 @@ async function fetchYahooHistoryUncached(
   const lastCached = getLastCachedDate(ticker);
   const firstCached = getFirstCachedDate(ticker);
   const today = new Date().toISOString().split('T')[0];
+  const nowMs = Date.now();
 
-  // Check if cache covers the requested start date
-  const cacheCoversStart = firstCached != null && firstCached <= startDate;
+  // Ślepe zaułki (yahoo-history-dead-ends.ts): wygasła opcja i świeże 404 —
+  // Yahoo i tak nic nie odda, zostaje to, co mamy w trwałym cache'u.
+  if (isLongExpiredOption(ticker, today) || isYahooHistoryNotFound(ticker, nowMs)) {
+    setCached(cacheKey, cachedData, 12 * 3600);
+    return cachedData;
+  }
+
+  // Cache pokrywa początek, gdy sięga daty startu ALBO gdy wiemy, że wcześniej
+  // Yahoo nic nie ma (debiut po pierwszej transakcji portfela — bez tej
+  // wiedzy pobieranie wstecz wracało przy każdym przeliczeniu z 400).
+  const floor = firstCached != null ? getYahooHistoryFloor(ticker, nowMs) : null;
+  const cacheCoversStart =
+    firstCached != null && (firstCached <= startDate || (floor != null && firstCached <= floor));
 
   // Cache pokrywa początek i sięga ostatniej zakończonej sesji → bez sieci.
   // Reguła świeżości ogona (i powód odejścia od progu „≤3 dni") jest opisana
@@ -386,12 +406,12 @@ async function fetchYahooHistoryUncached(
   // Determine what ranges to fetch
   // 1. Backfill: if cache starts later than requested startDate, fetch the gap
   // 2. Forward: if cache doesn't cover recent dates, fetch from lastCached to end
-  const fetchRanges: Array<{ from: string; to: string }> = [];
+  const fetchRanges: Array<{ from: string; to: string; backfill: boolean }> = [];
 
   if (!cacheCoversStart) {
     // Need to backfill from startDate to firstCached (or end if no cache)
     const backfillEnd = firstCached && firstCached > startDate ? firstCached : end;
-    fetchRanges.push({ from: startDate, to: backfillEnd });
+    fetchRanges.push({ from: startDate, to: backfillEnd, backfill: true });
   }
 
   if (!lastCached || lastCached < end) {
@@ -399,7 +419,7 @@ async function fetchYahooHistoryUncached(
     const forwardFrom = lastCached && lastCached > startDate ? lastCached : startDate;
     // Avoid duplicate range if backfill already covers this
     if (fetchRanges.length === 0 || forwardFrom > fetchRanges[0].to) {
-      fetchRanges.push({ from: forwardFrom, to: end });
+      fetchRanges.push({ from: forwardFrom, to: end, backfill: false });
     }
   }
 
@@ -425,9 +445,33 @@ async function fetchYahooHistoryUncached(
       // (papier nieznany/wycofany). Tylko druga jest odpowiedzią źródła, więc
       // stan bezpiecznika czytamy PRZED wywołaniem.
       const blockedBefore = getYahooGuard().isBlocked();
-      const result = await yahooChart(ticker, { interval: '1d', period1, period2 });
+      // Pobieranie wstecz kończące się na pierwszej dacie z cache'u: tylko jego
+      // pusta odpowiedź dowodzi „przed tą datą Yahoo nic nie ma".
+      const floorProbe = range.backfill && firstCached != null ? firstCached : null;
+      let result: any;
+      try {
+        result = await yahooChart(ticker, { interval: '1d', period1, period2 });
+      } catch (error) {
+        if (error instanceof YahooHttpError && error.status === 404) {
+          // „No data found, symbol may be delisted" — dotyczy całego symbolu,
+          // więc kolejny zakres dostałby to samo.
+          noteYahooHistoryNotFound(ticker, Date.now());
+          break;
+        }
+        if (error instanceof YahooHttpError && error.status === 400 && floorProbe) {
+          // „Data doesn't exist for startDate…" — zakres w całości sprzed
+          // debiutu. Pobranie do przodu (następny zakres) idzie dalej: dawniej
+          // ten wyjątek przerywał całą pętlę.
+          noteYahooHistoryFloor(ticker, floorProbe, Date.now());
+          continue;
+        }
+        throw error;
+      }
       if (range.to === end && !blockedBefore) tailAnswered = true;
-      if (!result) continue;
+      if (!result) {
+        if (floorProbe && !blockedBefore) noteYahooHistoryFloor(ticker, floorProbe, Date.now());
+        continue;
+      }
 
       const timestamps: number[] = result.timestamp || [];
       const closes: (number | null)[] = result.indicators?.quote?.[0]?.close || [];
@@ -454,6 +498,10 @@ async function fetchYahooHistoryUncached(
 
       if (freshData.length > 0) {
         storeHistoricalPrices(ticker, freshData, 'yahoo');
+        clearYahooHistoryNotFound(ticker);
+      }
+      if (floorProbe && !freshData.some((r) => r.date < floorProbe)) {
+        noteYahooHistoryFloor(ticker, floorProbe, Date.now());
       }
     }
 
