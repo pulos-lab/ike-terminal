@@ -211,7 +211,7 @@ export function PortfolioSelector() {
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="np. IKE, IKZE, Maklerski..."
+              placeholder="np. IKE, IKZE, rachunek maklerski"
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
               autoFocus
             />
@@ -222,7 +222,7 @@ export function PortfolioSelector() {
               Anuluj
             </Button>
             <Button onClick={handleCreate} disabled={!newName.trim() || creating}>
-              {creating ? 'Tworzę...' : 'Utwórz'}
+              {creating ? 'Tworzę…' : 'Utwórz'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -233,7 +233,9 @@ export function PortfolioSelector() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Ustawienia portfela</DialogTitle>
-            <DialogDescription>Skonfiguruj typ portfela i limity wpłat.</DialogDescription>
+            <DialogDescription>
+              Nazwa, typ konta, domyślne prowizje i oprocentowanie gotówki.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
@@ -264,7 +266,9 @@ export function PortfolioSelector() {
                   className="h-4 w-4 rounded border-input accent-primary disabled:cursor-not-allowed"
                 />
                 <span className="text-sm">Portfel IKE</span>
-                <span className="text-xs text-muted-foreground">— wyświetla limit wpłat IKE</span>
+                <span className="text-xs text-muted-foreground">
+                  — limit wpłat IKE, bez podatku Belki
+                </span>
               </label>
 
               <label
@@ -285,7 +289,9 @@ export function PortfolioSelector() {
                   className="h-4 w-4 rounded border-input accent-primary disabled:cursor-not-allowed"
                 />
                 <span className="text-sm">Portfel IKZE</span>
-                <span className="text-xs text-muted-foreground">— wyświetla limit wpłat IKZE</span>
+                <span className="text-xs text-muted-foreground">
+                  — limit wpłat IKZE, bez podatku Belki
+                </span>
               </label>
 
               {editSettings.isIKZE && isPlnPortfolio && (
@@ -316,7 +322,7 @@ export function PortfolioSelector() {
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="0.39"
+                    placeholder="0,39"
                     value={editSettings.commissionPl || ''}
                     onChange={(e) =>
                       setEditSettings({
@@ -332,7 +338,7 @@ export function PortfolioSelector() {
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="5.00"
+                    placeholder="5,00"
                     value={editSettings.minCommissionPl || ''}
                     onChange={(e) =>
                       setEditSettings({
@@ -353,7 +359,7 @@ export function PortfolioSelector() {
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="0.29"
+                    placeholder="0,29"
                     value={editSettings.commissionForeign || ''}
                     onChange={(e) =>
                       setEditSettings({
@@ -369,7 +375,7 @@ export function PortfolioSelector() {
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="1.00"
+                    placeholder="1,00"
                     value={editSettings.minCommissionForeign || ''}
                     onChange={(e) =>
                       setEditSettings({
@@ -379,7 +385,7 @@ export function PortfolioSelector() {
                     }
                     className="w-20 text-right"
                   />
-                  <span className="text-xs text-muted-foreground">w wal. giełdy</span>
+                  <span className="text-xs text-muted-foreground">w walucie giełdy</span>
                 </div>
               </div>
             </div>
@@ -391,7 +397,7 @@ export function PortfolioSelector() {
                 <label className="text-sm font-medium">Oprocentowanie wolnych środków</label>
                 <span className="text-xs text-muted-foreground">
                   Aplikacja co miesiąc dopisze odsetki od dodatniego salda gotówki (kategoria
-                  „Odsetki"). Podaj roczną stawkę i opcjonalny limit kwoty osobno dla każdej waluty.
+                  „Odsetki”). Podaj roczną stawkę i opcjonalny limit kwoty osobno dla każdej waluty.
                 </span>
               </div>
 
@@ -419,7 +425,7 @@ export function PortfolioSelector() {
                         type="number"
                         step="0.01"
                         min="0"
-                        placeholder="4.00"
+                        placeholder="4,00"
                         value={row.annualRatePct || ''}
                         onChange={(e) =>
                           updateInterestRow(i, { annualRatePct: parseFloat(e.target.value) || 0 })
@@ -466,6 +472,9 @@ export function PortfolioSelector() {
             </div>
           </div>
 
+          {/* Jedyny wypełniony przycisk to „Zapisz”. Pełny czerwony „Usuń portfel” obok
+              niego przyciągał wzrok bardziej niż główna akcja; mocne ostrzeżenie i tak
+              pokazuje okno potwierdzenia. */}
           <DialogFooter className="flex !justify-between">
             <div className="flex gap-2">
               <Button
@@ -478,7 +487,12 @@ export function PortfolioSelector() {
                 Wyczyść dane
               </Button>
               {activeId !== 'default' && (
-                <Button variant="destructive" size="sm" onClick={() => setDeleteConfirmOpen(true)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive/80 hover:bg-destructive/10"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
                   <Trash2 className="h-4 w-4 mr-1" />
                   Usuń portfel
                 </Button>
@@ -500,8 +514,8 @@ export function PortfolioSelector() {
           <DialogHeader>
             <DialogTitle>Usuń portfel</DialogTitle>
             <DialogDescription>
-              Czy na pewno chcesz usunąć portfel &quot;{activeName}&quot;? Wszystkie dane
-              (transakcje, operacje, wpłaty) zostaną trwale usunięte.
+              Czy na pewno chcesz usunąć portfel „{activeName}”? Wszystkie dane (transakcje,
+              operacje, wpłaty) zostaną trwale usunięte.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -509,7 +523,7 @@ export function PortfolioSelector() {
               Anuluj
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting ? 'Usuwam...' : 'Usuń'}
+              {deleting ? 'Usuwam…' : 'Usuń'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -521,9 +535,9 @@ export function PortfolioSelector() {
           <DialogHeader>
             <DialogTitle>Wyczyść dane portfela</DialogTitle>
             <DialogDescription>
-              Czy na pewno chcesz usunąć wszystkie dane z portfela &quot;{activeName}&quot;?
-              Usunięte zostaną wszystkie transakcje, dywidendy, wpłaty, wymiany walut i historia —
-              zarówno zaimportowane jak i dodane ręcznie. Ustawienia portfela zostaną zachowane.
+              Czy na pewno chcesz usunąć wszystkie dane z portfela „{activeName}”? Usunięte zostaną
+              wszystkie transakcje, dywidendy, wpłaty, wymiany walut i historia — zarówno
+              zaimportowane, jak i dodane ręcznie. Ustawienia portfela zostaną zachowane.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -531,7 +545,7 @@ export function PortfolioSelector() {
               Anuluj
             </Button>
             <Button variant="destructive" onClick={handlePurge} disabled={purging}>
-              {purging ? 'Czyszczę...' : 'Wyczyść wszystko'}
+              {purging ? 'Czyszczę…' : 'Wyczyść wszystko'}
             </Button>
           </DialogFooter>
         </DialogContent>
