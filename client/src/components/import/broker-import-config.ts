@@ -10,7 +10,7 @@ import type { BrokerType } from 'shared';
  * i mogą wymagać dopracowania.
  */
 
-/** Brokerzy ze znanym schematem importu (osobno od ścieżki „Inny broker"). */
+/** Brokerzy ze znanym schematem importu (osobno od ścieżki „Inny broker”). */
 export type KnownBroker =
   | 'bossa'
   | 'mbank'
@@ -47,23 +47,23 @@ export interface BrokerImportConfig {
 
 /** Kolejność i podpis kafelków na ekranie wyboru. */
 export const BROKER_TILES: Array<{ id: KnownBroker | 'generic'; tagline: string }> = [
-  { id: 'bossa', tagline: '2 pliki CSV (transakcje + operacje)' },
-  { id: 'degiro', tagline: '2 pliki CSV (Transactions + Account)' },
-  { id: 'mbank', tagline: '1 plik CSV (operacje opcjonalnie)' },
-  { id: 'ing', tagline: '2+ pliki CSV (transakcje + historia finansowa per waluta)' },
-  { id: 'pko', tagline: '1+ plik CSV (Raport transakcji)' },
-  { id: 'xtb', tagline: '1 plik XLSX' },
-  { id: 'ibkr', tagline: 'Pliki HTML (Activity Statement, 1 na rok)' },
-  { id: 'trading212', tagline: '1 plik CSV (transakcje + gotówka)' },
-  { id: 'generic', tagline: 'Inny broker — plik CSV lub XLSX' },
+  { id: 'bossa', tagline: '2 pliki CSV: transakcje i operacje' },
+  { id: 'degiro', tagline: '2 pliki CSV: Transactions i Account' },
+  { id: 'mbank', tagline: 'Plik CSV z transakcjami, operacje opcjonalnie' },
+  { id: 'ing', tagline: 'Pliki CSV: transakcje i historia finansowa każdej waluty' },
+  { id: 'pko', tagline: 'Pliki CSV „Raport transakcji”' },
+  { id: 'xtb', tagline: 'Plik XLSX z raportem rachunku' },
+  { id: 'ibkr', tagline: 'Pliki HTML Activity Statement, po jednym na rok' },
+  { id: 'trading212', tagline: 'Plik CSV z transakcjami i operacjami gotówkowymi' },
+  { id: 'generic', tagline: 'Plik CSV lub XLSX z dowolnego brokera' },
 ];
 
 export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
   bossa: {
     exportSteps: [
       'Zaloguj się do bossa.pl → zakładka Portfel → Historia.',
-      'Pobierz historię transakcji papierów wartościowych w CSV (plik o nazwie zaczynającej się od „hisPW"). Jeśli masz rachunki w kilku walutach, pobierz osobny plik dla każdej waluty.',
-      'Pobierz historię finansową (w typie operacji wybierz wszystkie) w CSV — plik z „operacje_bez_transakcji" w nazwie.',
+      'Pobierz historię transakcji papierów wartościowych w CSV (plik o nazwie zaczynającej się od „hisPW”). Jeśli masz rachunki w kilku walutach, pobierz osobny plik dla każdej waluty.',
+      'Pobierz historię finansową (w typie operacji wybierz wszystkie) w CSV — plik z „operacje_bez_transakcji” w nazwie.',
       'Wgraj oba poniżej i kliknij Importuj.',
     ],
     files: [
@@ -73,7 +73,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         accept: '.csv',
         multiple: true,
         required: true,
-        hint: 'Bossa eksportuje historię osobno per waluta — wgraj wszystkie pliki naraz (np. hisPW-PLN.csv, hisPW-USD.csv).',
+        hint: 'Bossa eksportuje historię osobno dla każdej waluty — wgraj wszystkie pliki naraz (np. hisPW-PLN.csv, hisPW-USD.csv).',
       },
       {
         role: 'operations',
@@ -81,7 +81,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         accept: '.csv',
         multiple: false,
         required: true,
-        hint: 'Plik historii finansowej: „…historia_finansowa_operacje_bez_transakcji…csv" (dywidendy, wpłaty, wymiany walut).',
+        hint: 'Plik historii finansowej: „…historia_finansowa_operacje_bez_transakcji…csv” (dywidendy, wpłaty, wymiany walut).',
       },
     ],
     formatNote: 'Format Bossa: CSV ze średnikami, kodowanie Windows-1250.',
@@ -90,8 +90,8 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
   degiro: {
     exportSteps: [
       'Zaloguj się do DEGIRO → menu Aktywność.',
-      'W zakładce Transakcje wyeksportuj historię do CSV (plik „Transactions.csv").',
-      'W zakładce Konto wyeksportuj historię konta do CSV (plik „Account.csv") — zawiera dywidendy, wpłaty/wypłaty i wymiany walut.',
+      'W zakładce Transakcje wyeksportuj historię do CSV (plik „Transactions.csv”).',
+      'W zakładce Konto wyeksportuj historię konta do CSV (plik „Account.csv”) — zawiera dywidendy, wpłaty/wypłaty i wymiany walut.',
       'Wgraj oba pliki poniżej i kliknij Importuj.',
     ],
     files: [
@@ -120,7 +120,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
       'Zaloguj się do serwisu mBank → eMakler → Historia.',
       'Pobierz historię transakcji do pliku CSV.',
       'Opcjonalnie pobierz historię finansową (dywidendy, wpłaty) — bez niej zaimportujemy same transakcje.',
-      'Wgraj plik(i) poniżej i kliknij Importuj.',
+      'Wgraj pliki poniżej i kliknij Importuj.',
     ],
     files: [
       {
@@ -146,7 +146,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
   pko: {
     exportSteps: [
       'Zaloguj się do iPKO → część maklerska (Supermakler) → Historia / Raporty.',
-      'Wygeneruj „Raport transakcji" w formacie CSV (plik „Raport_transakcji_….csv").',
+      'Wygeneruj „Raport transakcji” w formacie CSV (plik „Raport_transakcji_….csv”).',
       'Zakres dat ustaw od początku rachunku. Jeśli formularz ogranicza długość okresu, wygeneruj kilka raportów pod rząd — wgraj je wszystkie naraz, nakładające się transakcje zostaną wykryte jako duplikaty.',
       'Raport zawiera WYŁĄCZNIE transakcje. Dywidendy, wpłaty, wypłaty i podatek trzeba na razie dodać ręcznie — historii rachunku pieniężnego PKO jeszcze nie obsługujemy.',
     ],
@@ -157,7 +157,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         accept: '.csv',
         multiple: true,
         required: true,
-        hint: 'Pliki „Raport_transakcji_….csv". Wiersz podsumowania na końcu i zlecenia „Unieważnione" pomijamy automatycznie.',
+        hint: 'Pliki „Raport_transakcji_….csv”. Wiersz podsumowania na końcu i zlecenia „Unieważnione” pomijamy automatycznie.',
       },
     ],
     formatNote: 'Format PKO: CSV ze średnikami, kodowanie UTF-8.',
@@ -166,9 +166,9 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
   ing: {
     exportSteps: [
       'Zaloguj się do Mojego ING → Inwestycje (Biuro Maklerskie) → Historia.',
-      'Pobierz „Historię transakcji" do pliku CSV (plik „historiaTransakcji_….csv").',
-      'Pobierz „Historię finansową" do CSV OSOBNO dla każdej waluty rachunku (pliki „historiaFinansowa_….csv") — zawiera dywidendy, wpłaty/wypłaty i wykupy.',
-      'Zakres dat ustaw od początku rachunku — starsze sprzedaże bez widocznych zakupów trafią do skrzynki „Sprzedaż bez kupna".',
+      'Pobierz „Historię transakcji” do pliku CSV (plik „historiaTransakcji_….csv”).',
+      'Pobierz „Historię finansową” do CSV OSOBNO dla każdej waluty rachunku (pliki „historiaFinansowa_….csv”) — zawiera dywidendy, wpłaty/wypłaty i wykupy.',
+      'Zakres dat ustaw od początku rachunku — starsze sprzedaże bez widocznych zakupów trafią do skrzynki „Sprzedaż bez kupna”.',
       'Wgraj wszystkie pliki naraz poniżej i kliknij Importuj.',
     ],
     files: [
@@ -178,24 +178,25 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         accept: '.csv',
         multiple: false,
         required: true,
-        hint: 'Plik „historiaTransakcji_….csv" — 9 kolumn bez nagłówka (data, nr zlecenia, papier, kierunek…).',
+        hint: 'Plik „historiaTransakcji_….csv” — 9 kolumn bez nagłówka (data, nr zlecenia, papier, kierunek…).',
       },
       {
         role: 'operations',
-        label: 'Historia finansowa (CSV, per waluta)',
+        label: 'Historia finansowa (CSV, każda waluta osobno)',
         accept: '.csv',
         multiple: true,
         required: true,
-        hint: 'Pliki „historiaFinansowa_….csv" — po jednym na walutę. Plik PLN jest niezbędny: bez niego brakuje dywidend, wpłat i rozpoznania ISIN-ów.',
+        hint: 'Pliki „historiaFinansowa_….csv” — po jednym na walutę. Plik PLN jest niezbędny: bez niego brakuje dywidend, wpłat i rozpoznania ISIN-ów.',
       },
     ],
-    formatNote: 'Format ING: CSV ze średnikami, kodowanie Windows-1250, pliki bez wiersza nagłówka.',
+    formatNote:
+      'Format ING: CSV ze średnikami, kodowanie Windows-1250, pliki bez wiersza nagłówka.',
   },
 
   xtb: {
     exportSteps: [
       'Zaloguj się do xStation 5 → menu Historia konta.',
-      'Wyeksportuj pełny raport rachunku do pliku XLSX (Eksport → nowy raport → zaznacz wszystkie konta, a przedział czasowy ustaw na „wszystko").',
+      'Wyeksportuj pełny raport rachunku do pliku XLSX (Eksport → nowy raport → zaznacz wszystkie konta, a przedział czasowy ustaw na „wszystko”).',
       'Jeden plik dla danej waluty zawiera transakcje, dywidendy, wpłaty i zamknięte pozycje CFD — wgraj go poniżej i kliknij Importuj.',
     ],
     files: [
@@ -205,7 +206,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         accept: '.xlsx',
         multiple: false,
         required: true,
-        hint: 'Jeden plik XLSX dla danej waluty — arkusze „Cash Operations" i (opcjonalnie) „Closed Positions". Zawiera wszystko w jednym; przy kilku walutach zaimportuj każdy plik osobno.',
+        hint: 'Jeden plik XLSX dla danej waluty — arkusze „Cash Operations” i (opcjonalnie) „Closed Positions”. Zawiera wszystko w jednym; przy kilku walutach zaimportuj każdy plik osobno.',
       },
     ],
     formatNote: 'Format XTB: skoroszyt XLSX (Excel).',
@@ -235,7 +236,7 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
   ibkr: {
     exportSteps: [
       'Zaloguj się do IBKR Client Portal → menu Performance & Reports → Statements.',
-      'Przy „Activity Statement" wybierz okres roczny (Annual lub Custom Date Range obejmujący cały rok) i format HTML/Download.',
+      'Przy „Activity Statement” wybierz okres roczny (Annual lub Custom Date Range obejmujący cały rok) i format HTML/Download.',
       'Pobierz osobny plik dla każdego roku. Jeśli konto było przenoszone (zmiana numeru, np. transfer rezydencji), pobierz wyciągi z obu kont.',
       'Wgraj wszystkie pliki naraz poniżej i kliknij Importuj — transfer pozycji między kontami zostanie rozpoznany automatycznie.',
     ],
@@ -249,7 +250,8 @@ export const BROKER_IMPORT_CONFIG: Record<KnownBroker, BrokerImportConfig> = {
         hint: 'Roczne wyciągi Activity Statement — jeden plik na rok, z obu kont jeśli był transfer. Zawierają wszystko: akcje, opcje, obligacje, dywidendy, odsetki i opłaty.',
       },
     ],
-    formatNote: 'Format IBKR: HTML (Activity Statement). Obsługiwane: akcje/ETF, opcje, obligacje, forex, dywidendy z podatkiem u źródła, odsetki margin, splity i zmiany ISIN.',
+    formatNote:
+      'Format IBKR: HTML (Activity Statement). Obsługiwane: akcje/ETF, opcje, obligacje, forex, dywidendy z podatkiem u źródła, odsetki margin, splity i zmiany ISIN.',
   },
 };
 

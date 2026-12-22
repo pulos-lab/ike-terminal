@@ -9,10 +9,17 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api-client';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { CheckCircle, AlertCircle, AlertTriangle, Loader2, Info, ChevronLeft } from 'lucide-react';
+import {
+  CheckCircle,
+  AlertCircle,
+  AlertTriangle,
+  Loader2,
+  Info,
+  ChevronLeft,
+  Upload,
+} from 'lucide-react';
 import { countPl, formatDate, formatQuantity, PL_OPS, PL_TX } from '@/lib/formatters';
 import {
   type BrokerType,
@@ -361,9 +368,6 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     [queryClient, addMessage],
   );
 
-  const fileInputClass =
-    'file:bg-muted file:border-0 file:mr-3 file:py-1.5 file:px-3 file:rounded file:text-xs file:font-semibold file:text-foreground hover:file:bg-accent file:cursor-pointer text-xs text-muted-foreground';
-
   return (
     <Dialog
       open={open}
@@ -393,10 +397,12 @@ export function ImportDialog({ open, onOpenChange }: Props) {
           </DialogTitle>
           <DialogDescription>
             {screen === null
-              ? 'Wybierz swojego brokera, a powiemy dokładnie jaki plik wgrać.'
+              ? 'Wybierz swojego brokera, a powiemy dokładnie, jaki plik wgrać.'
               : screen === 'generic'
                 ? 'Wgraj plik CSV lub XLSX z dowolnego brokera — sami rozpoznamy kolumny.'
-                : 'Wgraj plik(i) wymienione poniżej i kliknij Importuj.'}
+                : knownConfig && knownConfig.files.length === 1 && !knownConfig.files[0].multiple
+                  ? 'Pobierz plik od brokera według kroków poniżej i wgraj go tutaj.'
+                  : 'Pobierz pliki od brokera według kroków poniżej i wgraj je tutaj.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -440,25 +446,20 @@ export function ImportDialog({ open, onOpenChange }: Props) {
 
             {knownConfig.files.map((slot) => (
               <div key={slot.role} className="flex flex-col gap-1.5">
-                <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                {/* Bez wersalików i bez czerwieni: „wymagany" to informacja, nie błąd. */}
+                <span className="text-sm font-medium">
                   {slot.label}{' '}
-                  {slot.required ? (
-                    <span className="text-destructive">(wymagane)</span>
-                  ) : (
-                    <span className="text-muted-foreground/70">(opcjonalne)</span>
-                  )}
-                </label>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {slot.required ? '· wymagany' : '· opcjonalny'}
+                  </span>
+                </span>
                 <span className="text-xs text-muted-foreground -mt-0.5">{slot.hint}</span>
-                <Input
-                  type="file"
+                <FilePicker
                   accept={slot.accept}
                   multiple={slot.multiple}
                   disabled={uploading}
-                  className={fileInputClass}
-                  onChange={(e) => {
-                    handleSlotFiles(slot.role, e.target.files, slot.multiple);
-                    e.target.value = '';
-                  }}
+                  count={filesByRole[slot.role].length}
+                  onFiles={(files) => handleSlotFiles(slot.role, files, slot.multiple)}
                 />
                 {filesByRole[slot.role].length > 0 && (
                   <ul className="flex flex-col gap-1 mt-0.5">
@@ -533,29 +534,24 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         {screen === 'generic' && (
           <div className="space-y-4">
             <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-              Import uniwersalny sam rozpozna układ kolumn Twojego pliku. Jeśli to nowy format —
-              poprowadzimy Cię przez szybkie mapowanie i pokażemy podgląd przed zapisem. Plików nie
-              przechowujemy na serwerze — jeśli kiedyś poprawimy mapowanie, poprosimy Cię o ponowne
-              wgranie pliku.
+              Jeśli to nowy format, poprowadzimy Cię przez szybkie mapowanie kolumn i pokażemy
+              podgląd przed zapisem. Plików nie przechowujemy na serwerze, więc gdy kiedyś poprawimy
+              mapowanie, poprosimy o ponowne wgranie pliku.
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Pliki CSV lub XLSX
-              </label>
+              <span className="text-sm font-medium">Pliki CSV lub XLSX</span>
               <span className="text-xs text-muted-foreground -mt-0.5">
                 Eksport historii z dowolnego brokera w formacie CSV lub XLSX (Excel). Możesz wgrać
                 kilka plików naraz (np. osobno transakcje i operacje) — scalimy je w jeden import.
                 Plik XLSX z kilkoma arkuszami danych też zaimportujemy w całości.
               </span>
-              <Input
-                type="file"
+              <FilePicker
                 accept=".csv,.xlsx"
                 multiple
                 disabled={uploading}
-                className={fileInputClass}
-                onChange={(e) => {
-                  const picked = e.target.files ? Array.from(e.target.files) : [];
-                  e.target.value = '';
+                count={0}
+                onFiles={(files) => {
+                  const picked = files ? Array.from(files) : [];
                   if (picked.length > 0) {
                     setGenericFiles(picked);
                     setWizardOpen(true);
@@ -689,5 +685,58 @@ function FeedbackBlock({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Wybór plików z polskim podpisem. Natywne `<input type=file>` pokazuje tekst
+ * przeglądarki („Choose file / No file chosen") w jej języku, a po każdym wyborze
+ * czyścimy jego wartość (wybrane pliki listujemy osobno) — więc i tak zawsze
+ * wyglądał na pusty. Input zostaje w DOM-ie (ukryty), klik w etykietę go otwiera.
+ */
+function FilePicker({
+  accept,
+  multiple,
+  disabled,
+  count,
+  onFiles,
+}: {
+  accept: string;
+  multiple: boolean;
+  disabled: boolean;
+  count: number;
+  onFiles: (files: FileList | null) => void;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <label
+        className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 text-xs font-medium hover:bg-accent focus-within:ring-2 focus-within:ring-ring ${
+          disabled ? 'pointer-events-none opacity-60' : ''
+        }`}
+      >
+        <Upload className="h-3.5 w-3.5" />
+        {multiple ? 'Wybierz pliki' : 'Wybierz plik'}
+        <input
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          disabled={disabled}
+          className="sr-only"
+          onChange={(e) => {
+            onFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+      </label>
+      <span className="text-xs text-muted-foreground">
+        {count === 0
+          ? multiple
+            ? 'Nie wybrano plików'
+            : 'Nie wybrano pliku'
+          : multiple
+            ? `Wybrano: ${count}`
+            : 'Wybrano plik'}
+      </span>
+    </div>
   );
 }
