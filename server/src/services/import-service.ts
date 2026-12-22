@@ -40,6 +40,8 @@ import {
   type OperationsParseResult,
 } from '../parsers/registry.js';
 import { dataLossError, layoutError, layoutWarning } from '../parsers/layout-guard.js';
+import { amountGapsWarning, balanceWarning } from '../parsers/balance-check.js';
+import { computeCashBalances } from './portfolio-engine.js';
 import type { TransactionTax } from '../parsers/degiro-operations.js';
 import { upsertSplits } from '../db/splits-repo.js';
 import { upsertOptionContracts } from '../db/option-contracts-repo.js';
@@ -287,8 +289,20 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
     // Zmieniony układ jest przyczyną utraty wierszy, więc jego komunikat ma pierwszeństwo.
     const error = layoutError(label, fileName, layout) ?? dataLossError(label, fileName, parsed);
     if (error) layoutErrors.push(error);
-    const warning = layoutWarning(label, fileName, layout);
-    if (warning) parserWarnings.push(warning);
+    // Pliki operacji nie zawierają transakcji — te stoją w osobnym pliku i sald nie dotyczą.
+    const operations = parsed.cashFromBalances ? (parsed as OperationsParseResult).data : [];
+    parserWarnings.push(
+      ...[
+        layoutWarning(label, fileName, layout),
+        amountGapsWarning(label, fileName, layout),
+        balanceWarning(
+          label,
+          fileName,
+          parsed.cashFromBalances,
+          computeCashBalances([], operations),
+        ),
+      ].filter((w) => w !== null),
+    );
   };
 
   // PRE-PASS (Etap 2 #167): self-heal obligacji Catalyst spoza mapy PRZED klasyfikacją.
@@ -853,8 +867,18 @@ async function importCombinedFiles(
       dataLossError(parser.label, file.originalName, output.transactions) ??
       dataLossError(parser.label, file.originalName, output.operations);
     if (error) layoutErrors.push(error);
-    const warning = layoutWarning(parser.label, file.originalName, output.layout);
-    if (warning) parserWarnings.push(warning);
+    parserWarnings.push(
+      ...[
+        layoutWarning(parser.label, file.originalName, output.layout),
+        amountGapsWarning(parser.label, file.originalName, output.layout),
+        balanceWarning(
+          parser.label,
+          file.originalName,
+          output.operations.cashFromBalances,
+          computeCashBalances(output.transactions.data, output.operations.data),
+        ),
+      ].filter((w) => w !== null),
+    );
     if (output.warnings?.length) parserWarnings.push(...output.warnings);
     parsedFiles.push({ name: file.originalName, output });
   }

@@ -207,6 +207,8 @@ export function parseBossaTransactions(
         commission,
         total,
         side: side as 'K' | 'S',
+        row: rowNum,
+        currency: currency || 'PLN',
       });
     }
     if (!currency) blankCurrency++;

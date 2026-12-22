@@ -1,5 +1,5 @@
 import type { LayoutReport, SkipReason, SkippedRow } from 'shared';
-import { isStrictNumber, normalizeForDetect, parseNumber } from './utils.js';
+import { isStrictNumber, normalizeForDetect, parseNumber, roundTo2 } from './utils.js';
 
 /**
  * Strażnik układu eksportu — jeden kontrakt dla wszystkich brokerów.
@@ -87,6 +87,7 @@ export function emptyLayout(headers: string[] = []): LayoutReport {
     extra: [],
     unreadAmounts: [],
     renamed: [],
+    amountGaps: [],
     headers,
   };
 }
@@ -290,6 +291,9 @@ const BAD_DATE_SHARE = 0.2;
 /** Udział wierszy sprzecznych rachunkowo, od którego winny jest układ, a nie wiersz. */
 const BAD_ROW_SHARE = 0.5;
 
+/** Rozjazd ilość × cena z wartością, o którym ostrzegamy (stop dopiero przy 2% w większości wierszy). */
+export const AMOUNT_GAP_SHARE = 0.005;
+
 /**
  * Zbiera dowody z wierszy pliku i na końcu dopisuje je do oceny układu. Pojedynczy
  * uszkodzony wiersz nie zatrzymuje importu — robi to dopiero ich wyraźny udział.
@@ -300,6 +304,7 @@ export class RowEvidence {
   private badDateSample = '';
   private trades = 0;
   private contradictions = 0;
+  private gaps: LayoutReport['amountGaps'] = [];
 
   date(raw: string | undefined, parsed: string | null): void {
     if (!raw?.trim()) return; // brak daty obsługuje walidacja pól
@@ -323,6 +328,9 @@ export class RowEvidence {
     side?: 'K' | 'S';
     /** Zapis ilości w pliku ma część dziesiętną, choć ten broker podaje sztuki całkowite. */
     decimalQuantity?: boolean;
+    /** Numer wiersza i waluta kwot — do ostrzeżenia o rozjeździe. */
+    row: number;
+    currency: string;
   }): void {
     this.trades++;
     // Wartość bywa liczona z niezaokrąglonego kursu, więc ma luźniejszy próg niż suma.
@@ -340,9 +348,22 @@ export class RowEvidence {
       !!t.side &&
       off(t.total, t.value + signed * (t.commission ?? 0), 0.0001);
     if (swapped || badValue || badTotal) this.contradictions++;
+
+    const expectedTotal = (t.value ?? 0) + signed * (t.commission ?? 0);
+    if (t.value && off(t.value, t.quantity * t.price, AMOUNT_GAP_SHARE)) {
+      this.amountGap(t.row, t.value - t.quantity * t.price, t.currency);
+    } else if (badTotal) {
+      this.amountGap(t.row, t.total! - expectedTotal, t.currency);
+    }
+  }
+
+  /** Kwota z pliku różni się od zaksięgowanej, ale samo to nie zatrzymuje importu. */
+  amountGap(row: number, gap: number, currency: string): void {
+    this.gaps.push({ row, gap: roundTo2(gap), currency });
   }
 
   applyTo(layout: LayoutReport): void {
+    layout.amountGaps = this.gaps;
     if (this.badDates > 0 && this.badDates / this.dates > BAD_DATE_SHARE) {
       markCritical(
         layout,

@@ -178,12 +178,17 @@ describe('parsePkoTransactions — waluty i kontrola kwot', () => {
     expect(result.warnings?.join(' ')).toContain('USA-NYSE');
   });
 
-  it('wartość ≠ ilość × kurs → ostrzeżenie (typowo obligacje w % nominału)', () => {
+  it('wartość ≠ ilość × kurs → różnica z kwotą, ale nie dla obligacji w % nominału', () => {
     const bond =
       '02-02-2026 15:00:00;PKN0528;WWA;PLN;Kupno;10;99,50;PLN;9950,00;PLN;18,91;PLN;' +
       'Z2603300000002;Zrealizowane;04-02-2026;25500002;;PLN;';
     const result = parsePkoTransactions(csv(HEADER_2026, bond), 'b');
     expect(result.data).toHaveLength(1);
-    expect(result.warnings?.join(' ')).toContain('ilość × kurs');
+    expect(result.layout?.amountGaps).toEqual([]);
+
+    const share = bond.replace('PKN0528', 'PKNORLEN').replace('9950,00', '985,00');
+    expect(parsePkoTransactions(csv(HEADER_2026, share), 'b').layout?.amountGaps).toEqual([
+      { row: 2, gap: -10, currency: 'PLN' },
+    ]);
   });
 });

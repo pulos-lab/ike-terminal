@@ -286,6 +286,8 @@ export function parseMbankTransactions(
         paymentCurrency === currency && !isBondInstrument(paperName ?? '')
           ? settleValue
           : undefined,
+      row: rowNum,
+      currency,
     });
 
     // Kurs rozliczenia wprost z pliku (konwencja payment-per-quote, jak Transaction.fxRate

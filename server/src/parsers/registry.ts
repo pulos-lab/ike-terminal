@@ -255,7 +255,11 @@ const COMBINED_PARSER_REGISTRY: CombinedBrokerParser[] = [
           data: out.transactions,
           skipped: out.skipped.map((row) => ignoreIfAliased(row, ctx)),
         },
-        operations: { data: out.operations, skipped: [] },
+        operations: {
+          data: out.operations,
+          skipped: [],
+          cashFromBalances: out.cashFromBalances,
+        },
         warnings: out.warnings,
         splits: out.splits,
         isinChanges: out.isinChanges,

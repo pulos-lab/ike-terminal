@@ -21,6 +21,7 @@ import {
 import { emptyLayout, markCritical, RowEvidence } from './layout-guard.js';
 import type { ParserContext } from './registry.js';
 import { routeUnknownOperation } from './alias-ops.js';
+import { CashTally, isAwaitingOrIgnored } from './balance-check.js';
 
 /**
  * Parse ING Biuro Maklerskie financial history CSV (historiaFinansowa_*.csv).
@@ -509,6 +510,7 @@ export function parseIngOperations(
     data: operations,
     layout,
     aliased,
+    cashFromBalances: cashFromBalances(rows, skipped, aliased),
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
     redemptions,
@@ -548,6 +550,45 @@ function inspectLedgerShape(rows: string[][]): LayoutReport {
     markCritical(layout, 'kolumny „Kwota" i „Saldo" są zamienione miejscami.');
   }
   return layout;
+}
+
+/** Powody, z których wiersz ING celowo nie jest operacją (dubluje plik transakcji itp.). */
+const NOT_BOOKED_REASONS = new Set<SkippedRow['reason']>([
+  'settlement_record',
+  'redemption_reconciled',
+]);
+
+/** „Saldo końcowe" − „Saldo początkowe" bez wierszy, których ten plik nie księguje. */
+function cashFromBalances(
+  rows: string[][],
+  skipped: SkippedRow[],
+  aliased: AliasedRow[],
+): Map<string, number> | undefined {
+  const cash = new CashTally();
+  const marks = { start: 0, end: 0 };
+  for (const row of rows) {
+    const sign = { 'Saldo końcowe': 1, 'Saldo początkowe': -1 }[row[3]?.trim() ?? ''];
+    if (!sign || !row[5]?.trim()) continue;
+    marks[sign === 1 ? 'end' : 'start']++;
+    cash.add(row[6]?.trim().toUpperCase() ?? '', sign * parseNumber(row[5]));
+  }
+  if (marks.start === 0 || marks.start !== marks.end) return undefined;
+
+  const amountOf = (rowNum: number): [string, number] => {
+    const row = rows[rowNum - 1];
+    return [row[6]?.trim().toUpperCase() ?? '', parseNumber(row[4])];
+  };
+  for (const s of skipped) {
+    if (!NOT_BOOKED_REASONS.has(s.reason) && !isAwaitingOrIgnored(s)) continue;
+    const [currency, amount] = amountOf(s.row);
+    cash.add(currency, -amount);
+  }
+  for (const { row, operation } of aliased) {
+    if (!operation) continue; // „nieistotny" jest już w `skipped`
+    const [currency, amount] = amountOf(row.row);
+    cash.add(currency, operation.amount - amount);
+  }
+  return cash.totals;
 }
 
 /** Nagłówki pozycyjne eksportu bez nagłówka — do podglądu wiersza w skrzynce. */

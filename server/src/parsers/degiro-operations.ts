@@ -13,6 +13,7 @@ import {
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 import type { ParserContext } from './registry.js';
 import { routeUnknownOperation } from './alias-ops.js';
+import { CashTally, changeFromRunningBalance } from './balance-check.js';
 
 /** Nagłówek „Zmiana" stoi nad WALUTĄ, a kwota jest w bezimiennej kolumnie za nim (tak samo Saldo). */
 const DEGIRO_OPS_SPEC = {
@@ -106,6 +107,10 @@ const INTERNAL_ROW_PATTERNS: RegExp[] = [
   /^Degiro Cash Sweep Transfer$/,
   /^Processed Flatex Withdrawal$/,
 ];
+
+const CASH_SWEEP_RE = /^Degiro Cash Sweep Transfer$/;
+
+const normalizeRowCurrency = (currency: string) => (currency === 'NO' ? 'NOK' : currency);
 
 interface AccountRow {
   rowNum: number;
@@ -202,7 +207,7 @@ export function parseDegiroOperations(
       continue;
     }
 
-    const normalizedCurrency = currency === 'NO' ? 'NOK' : currency;
+    const normalizedCurrency = normalizeRowCurrency(currency);
     rawCells.set(rowNum, row);
     parsed.push({
       rowNum,
@@ -454,7 +459,8 @@ export function parseDegiroOperations(
 
   // Podatki transakcyjne obsługuje parseDegiroTransactionTaxes (dolicza je do
   // prowizji transakcji) — dla passu operacji są "skonsumowane", nie nieznane.
-  take((r) => TRANSACTION_TAX_DESCRIPTIONS.includes(r.description));
+  // `notBooked` = wiersze, które zmieniają saldo w pliku, ale nie są operacjami.
+  const notBooked = take((r) => TRANSACTION_TAX_DESCRIPTIONS.includes(r.description));
 
   // ── Catch-all: wiersze spoza wszystkich allowlist ──
   // Wcześniej znikały bez śladu. NIE księgujemy ich na ślepo jako 'other'
@@ -464,7 +470,11 @@ export function parseDegiroOperations(
   for (const r of parsed) {
     if (consumed.has(r.rowNum)) continue;
     if (r.amount === 0) continue; // informacyjne (np. rezerwacje 0,00)
-    if (INTERNAL_ROW_PATTERNS.some((re) => re.test(r.description))) continue;
+    if (INTERNAL_ROW_PATTERNS.some((re) => re.test(r.description))) {
+      if (!CASH_SWEEP_RE.test(r.description)) notBooked.push(r);
+      continue;
+    }
+    notBooked.push(r);
     routeUnknownOperation(
       {
         row: {
@@ -497,6 +507,33 @@ export function parseDegiroOperations(
     );
   }
 
+  /** Zmiana sald z kolumny „Saldo" bez wierszy, których ten plik nie księguje. */
+  const cashFromBalances = (): Map<string, number> | undefined => {
+    if (col.balance < 0 || col.amount < 0) return undefined;
+    const ledgers = new Map<string, Array<{ amount: number; balance: number }>>();
+    // Z SUROWYCH wierszy, żeby wiersz odrzucony po drodze był widoczny jako różnica.
+    for (const row of rows.slice(1)) {
+      if (!row[col.amount]?.trim() || !row[col.balance]?.trim()) continue;
+      // Przelew między kieszeniami DEGIRO↔flatex: saldo w pliku go nie uwzględnia.
+      if (CASH_SWEEP_RE.test(row[col.description]?.trim() ?? '')) continue;
+      const currency = normalizeRowCurrency(row[col.currency]?.trim() || '');
+      const ledger = ledgers.get(currency) ?? [];
+      ledger.push({ amount: parseNumber(row[col.amount]), balance: parseNumber(row[col.balance]) });
+      ledgers.set(currency, ledger);
+    }
+    const cash = new CashTally();
+    for (const [currency, ledger] of ledgers) {
+      const change = changeFromRunningBalance(ledger);
+      if (change === null) return undefined;
+      cash.add(currency, change);
+    }
+    for (const r of notBooked) cash.add(r.currency, -r.amount);
+    for (const { operation } of aliased) {
+      if (operation) cash.add(operation.currency, operation.amount);
+    }
+    return cash.totals;
+  };
+
   evidence.applyTo(layout);
   return {
     data: operations,
@@ -504,6 +541,7 @@ export function parseDegiroOperations(
     warnings: warnings.length > 0 ? warnings : undefined,
     layout,
     aliased,
+    cashFromBalances: cashFromBalances(),
   };
 }
 
