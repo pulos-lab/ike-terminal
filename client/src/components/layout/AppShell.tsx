@@ -219,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-card border border-border hover:border-border-hover hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              {dark ? 'Light' : 'Dark'}
+              {dark ? 'Jasny motyw' : 'Ciemny motyw'}
             </button>
             {session?.user && (
               <DropdownMenu>
