@@ -443,14 +443,13 @@ const MAX_UNKNOWN_SIDE_SHARE = 0.3;
 const MIN_LOST_ROWS = 3;
 
 /**
- * Błąd importu, gdy z pliku przepada zbyt wiele wierszy, albo `null`. Import części
- * historii kończył się dotąd „sukcesem", a brak widać było dopiero w pozycjach.
+ * Zbyt duża część pliku przepadła → co i ile, albo `null`. Import części historii
+ * kończył się dotąd „sukcesem", a brak widać było dopiero w pozycjach.
  */
-export function dataLossError(
-  broker: string,
-  fileName: string,
-  parsed: { data: unknown[]; skipped: SkippedRow[] },
-): string | null {
+export function findDataLoss(parsed: {
+  data: unknown[];
+  skipped: SkippedRow[];
+}): { problem: string } | null {
   const lost = new Map<string, number>();
   let lostRows = 0;
   let unknownSides = 0;
@@ -472,8 +471,17 @@ export function dataLossError(
   } else if (!tooMany(lostRows, MAX_LOSS_SHARE)) return null;
 
   const reasons = [...lost].sort((a, b) => b[1] - a[1]).map(([label, n]) => `${label}: ${n}`);
-  return (
-    `Plik "${fileName}" (${broker}): nie udało się odczytać ${lostRows} z ${total} wierszy ` +
-    `(${reasons.join(', ')}). Import zatrzymany, nic nie zostało zapisane.`
-  );
+  return {
+    problem: `nie udało się odczytać ${lostRows} z ${total} wierszy (${reasons.join(', ')}).`,
+  };
+}
+
+export function dataLossError(
+  broker: string,
+  fileName: string,
+  parsed: { data: unknown[]; skipped: SkippedRow[] },
+): string | null {
+  const loss = findDataLoss(parsed);
+  if (!loss) return null;
+  return `Plik "${fileName}" (${broker}): ${loss.problem} Import zatrzymany, nic nie zostało zapisane.`;
 }

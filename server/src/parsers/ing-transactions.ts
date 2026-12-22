@@ -18,7 +18,7 @@ import type { ParserContext } from './registry.js';
 import { unknownSideRow } from './alias-ops.js';
 
 /** Kolejność kluczy = kolejność kolumn w wariancie bez nagłówka. */
-const ING_TX_SPEC = {
+export const ING_TX_SPEC = {
   broker: 'ING',
   columns: {
     date: { label: 'Data transakcji', names: ['data transakcji'], role: 'critical' },

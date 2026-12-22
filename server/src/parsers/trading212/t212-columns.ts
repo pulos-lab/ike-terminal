@@ -18,7 +18,7 @@
 
 import type { LayoutReport } from 'shared';
 import { normalizeForDetect, parseNumber } from '../utils.js';
-import { markCritical, resolveTable, type ColumnSpec } from '../layout-guard.js';
+import { markCritical, resolveTable, type ColumnSpec, type TableSpec } from '../layout-guard.js';
 
 /** Opłata/podatek transakcyjny: kwota + własna kolumna waluty. */
 export interface T212FeeColumn {
@@ -142,6 +142,12 @@ const IGNORED = [
   ...FEE_COLUMNS.flatMap((label) => [label, `currency (${label})`]),
 ];
 
+export const T212_SPEC: TableSpec<T212Key> = {
+  broker: 'Trading 212',
+  columns: COLUMNS,
+  ignored: IGNORED,
+};
+
 /**
  * Buduje mapę kolumn i ocenę układu albo zwraca `null`, gdy plik nie wygląda na
  * eksport T212. Rdzeń (`core`) występuje we wszystkich 14 wariantach nagłówka, także
@@ -151,11 +157,7 @@ export function resolveT212Table(
   rawHeaders: string[],
   rows: string[][] = [],
 ): { cols: T212Columns; layout: LayoutReport } | null {
-  const { col, layout } = resolveTable(
-    { broker: 'Trading 212', columns: COLUMNS, ignored: IGNORED },
-    rawHeaders,
-    rows,
-  );
+  const { col, layout } = resolveTable(T212_SPEC, rawHeaders, rows);
   if (DETECTION_KEYS.some((key) => col[key] < 0)) return null;
 
   const headers = rawHeaders.map((h) => normalizeForDetect(h ?? ''));

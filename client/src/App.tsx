@@ -26,6 +26,7 @@ import { ImportHubPage } from '@/components/import/ImportHubPage';
 import { BugReportsPage } from '@/components/admin/BugReportsPage';
 import { ImportProfilesPage } from '@/components/admin/ImportProfilesPage';
 import { TypeAliasesPage } from '@/components/admin/TypeAliasesPage';
+import { LayoutReportsPage } from '@/components/admin/LayoutReportsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -114,6 +115,7 @@ function App() {
                           <Route path="/admin/bugs" element={<BugReportsPage />} />
                           <Route path="/admin/import-profiles" element={<ImportProfilesPage />} />
                           <Route path="/admin/type-aliases" element={<TypeAliasesPage />} />
+                          <Route path="/admin/layout-reports" element={<LayoutReportsPage />} />
                           <Route path="*" element={<Navigate to="/app" replace />} />
                         </Routes>
                       </AppShell>

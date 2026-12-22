@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BrokerLayoutReport } from 'shared';
 import type { ImportProfileRow } from '../../db/import-profiles-repo.js';
 
 // Mock transportu — zachowujemy prawdziwy escapeHtml (test anty-wstrzyknięcia),
@@ -11,6 +12,7 @@ vi.mock('../email.js', async (importOriginal) => {
 vi.mock('../../auth.js', () => ({ getAuthDb: vi.fn() }));
 
 import {
+  notifyLayoutChange,
   notifyNewImportProfile,
   notifyNewBugReport,
   notifySourceGuardAlert,
@@ -104,6 +106,47 @@ describe('notifyNewImportProfile', () => {
   it('nie rzuca, gdy sendEmail zawiedzie', async () => {
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error('boom'));
     await expect(notifyNewImportProfile(profileRow())).resolves.toBeUndefined();
+  });
+});
+
+describe('notifyLayoutChange', () => {
+  const report = (over: Partial<BrokerLayoutReport> = {}): BrokerLayoutReport => ({
+    id: 1,
+    broker: 'bossa',
+    kind: 'critical',
+    missing: ['waluta'],
+    extra: ['<b>waluta</b> notowania'],
+    renamed: [],
+    details: [],
+    headers: [],
+    reporterCount: 1,
+    occurrenceCount: 1,
+    status: 'open',
+    firstReportedAt: '2026-12-01 10:00:00',
+    lastReportedAt: '2026-12-01 10:00:00',
+    ...over,
+  });
+
+  it('podaje brokera i kolumny, escapuje nazwy z pliku, linkuje listę', async () => {
+    await notifyLayoutChange(report(), 'user-2');
+    const arg = vi.mocked(sendEmail).mock.calls[0][0];
+    expect(arg.to).toBe(ADMIN.email);
+    expect(arg.subject).toBe('Zmiana formatu pliku: Bossa');
+    expect(arg.html).toContain('waluta');
+    expect(arg.html).not.toContain('<b>waluta</b> notowania');
+    expect(arg.html).toContain('/app/admin/layout-reports');
+  });
+
+  it('temat odróżnia zatrzymany import od nowej kolumny', async () => {
+    await notifyLayoutChange(report({ kind: 'extra', missing: [] }), 'user-2');
+    expect(vi.mocked(sendEmail).mock.calls[0][0].subject).toBe('Nowe kolumny w eksporcie: Bossa');
+  });
+
+  it('pomija import samego admina i wyłączone powiadomienia', async () => {
+    await notifyLayoutChange(report(), ADMIN.id);
+    process.env.ADMIN_NOTIFICATIONS = 'off';
+    await notifyLayoutChange(report(), 'user-2');
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });
 

@@ -16,7 +16,7 @@ import { routeUnknownOperation } from './alias-ops.js';
 import { CashTally, changeFromRunningBalance } from './balance-check.js';
 
 /** Nagłówek „Zmiana" stoi nad WALUTĄ, a kwota jest w bezimiennej kolumnie za nim (tak samo Saldo). */
-const DEGIRO_OPS_SPEC = {
+export const DEGIRO_OPS_SPEC = {
   broker: 'DEGIRO',
   columns: {
     // Pierwsza „Data" = data operacji; druga (po czasie) = data waluty, nieczytana.

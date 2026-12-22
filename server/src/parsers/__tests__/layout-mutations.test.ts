@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import type { LayoutReport } from 'shared';
 import { PARSER_REGISTRY, detectBroker, detectCombinedBroker } from '../registry.js';
+import { probeLayout } from '../layout-probe.js';
 
 /**
  * Test mutacyjny formatów eksportu.
@@ -602,6 +603,41 @@ describe('zmiana układu XTB — zero cichych błędów', () => {
       expect(out.warnings.join()).toMatch(/Brak arkusza "Closed Positions"/);
     });
   }
+});
+
+describe('diagnoza pliku, którego po zmianie nazwy żaden parser nie rozpoznaje', () => {
+  const brokerOf = (content: string) =>
+    (PARSER_REGISTRY.find((p) => p.detectOperations?.(content)) ?? detectBroker(content))!.id;
+
+  it.each(Object.keys(CSV))('%s: wskazuje nową nazwę kolumny', async (name) => {
+    const { delimiter, table } = CSV[name];
+    const broker = brokerOf(join(table, delimiter));
+    for (const [mutation, mutated] of mutations(table)) {
+      const content = join(mutated, delimiter);
+      if (!mutation.startsWith('nowa nazwa') || importCsv(content).status !== 'unrecognised') {
+        continue;
+      }
+      const layout = await probeLayout(Buffer.from(content), broker);
+      expect(layout?.status, mutation).toBe('critical');
+      expect(layout?.extra.join(), mutation).toContain('Nowe ');
+      expect(layout?.missing.length, mutation).toBeGreaterThan(0);
+    }
+  });
+
+  it('XTB: zmieniona nazwa arkusza operacji', async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('Closed Positions').addRow(['Instrument', 'Category']);
+    wb.addWorksheet('Nowa nazwa').addRow(['Type', 'Amount']);
+    const buffer = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    expect((await probeLayout(buffer, 'xtb'))?.missing).toContain('arkusz Cash Operation History');
+  });
+
+  it('plik niepodobny do formatu brokera to nie zmiana układu', async () => {
+    const other = Buffer.from('imie;miasto\nJan;Gdynia');
+    expect(await probeLayout(other, 'bossa')).toBeNull();
+    expect(await probeLayout(other, 'xtb')).toBeNull();
+    expect(await probeLayout(other, 'ibkr')).toBeNull();
+  });
 });
 
 // ── IBKR (HTML) ──────────────────────────────────────────────────────────────

@@ -90,6 +90,52 @@ describe('bulkImport — strażnik układu eksportu', () => {
     expect(result.crossFileWarnings?.join()).toContain('„cena" nazywa się teraz „kurs"');
   });
 
+  it('oddaje opis zmiany: przy zatrzymaniu i przy imporcie, który przeszedł', async () => {
+    const stopped = await run(
+      'layout-change-critical',
+      file('hisPW.csv', HEADER.replace(/waluta$/, 'waluta notowania'), ROWS),
+    );
+    expect(stopped.layoutChanges).toMatchObject([
+      {
+        broker: 'bossa',
+        fileName: 'hisPW.csv',
+        kind: 'critical',
+        missing: ['waluta'],
+        extra: ['waluta notowania'],
+      },
+    ]);
+
+    const extra = await run(
+      'layout-change-extra',
+      file('hisPW.csv', `${HEADER};podatek`, [`${ROWS[0]};1,50`, `${ROWS[1]};2,50`]),
+    );
+    expect(extra.success).toBe(true);
+    expect(extra.layoutChanges).toMatchObject([{ kind: 'extra', extra: ['podatek'] }]);
+
+    const known = await run('layout-change-none', file('hisPW.csv', HEADER, ROWS));
+    expect(known.layoutChanges).toBeUndefined();
+  });
+
+  it('plik nierozpoznany: diagnoza względem brokera wybranego przez użytkownika', async () => {
+    used.add('layout-unknown');
+    const renamed = HEADER.replace('papier;isin', 'walor;kod ISIN');
+    const result = await bulkImport({
+      transactionsFiles: [
+        file('zmieniony.csv', renamed, ROWS),
+        file('inny.csv', 'imie;miasto', ['Jan;Gdynia']),
+      ],
+      portfolioId: 'layout-unknown',
+      requestedBroker: 'bossa',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.layoutChanges).toMatchObject([
+      { fileName: 'zmieniony.csv', kind: 'critical', missing: ['papier', 'isin'] },
+      { fileName: 'inny.csv', kind: 'unrecognized', missing: [] },
+    ]);
+    expect(txRepo.getTransactionsCount('layout-unknown')).toBe(0);
+  });
+
   it('zmiana zapisu dat między eksportami nie dubluje historii', async () => {
     await run('layout-dates', file('stary.csv', HEADER, ROWS));
     const iso = ROWS.map((r) => r.replace(/^(\d\d)\.(\d\d)\.(\d{4})/, '$3-$2-$1'));

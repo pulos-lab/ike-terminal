@@ -13,6 +13,9 @@
  *                            skrzynki "Do wyjaśnienia" (kind: classified = luka
  *                            parsera, unsupported = brak funkcjonalności); trzyma
  *                            WYŁĄCZNIE zredagowaną próbkę (sample-redactor),
+ * - layout_reports         — zagregowane zmiany układu plików znanych brokerów: same
+ *                            nazwy kolumn, sekcji i arkuszy, BEZ danych z wierszy
+ *                            i bez nazw plików (te zawierają numery rachunków),
  * - operation_type_aliases — mapa (broker, surowy typ) → klasyfikacja; approved
  *                            konsumowane przez parsery PRZED oznaczeniem unknown
  *                            (nowy typ działa dla wszystkich bez deployu),
@@ -113,6 +116,26 @@ export function getImportsDb(): Database.Database {
         UNIQUE(broker, raw_type, kind)
       );
       CREATE INDEX IF NOT EXISTS idx_utr_status ON unknown_type_reports(status);
+
+      CREATE TABLE IF NOT EXISTS layout_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        broker TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('critical','data_loss','unrecognized','extra')),
+        change_key TEXT NOT NULL,
+        missing_json TEXT NOT NULL,
+        extra_json TEXT NOT NULL,
+        renamed_json TEXT NOT NULL,
+        details_json TEXT NOT NULL,
+        headers_json TEXT NOT NULL,
+        reporter_ids_json TEXT NOT NULL,
+        occurrence_count INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved','ignored')),
+        first_reported_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_reported_at TEXT NOT NULL DEFAULT (datetime('now')),
+        reviewed_by_user_id TEXT,
+        reviewed_at TEXT,
+        UNIQUE(broker, kind, change_key)
+      );
 
       CREATE TABLE IF NOT EXISTS operation_type_aliases (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
