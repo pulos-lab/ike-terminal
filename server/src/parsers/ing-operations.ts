@@ -1,16 +1,23 @@
 import { ISIN_PATTERN } from 'shared';
 import Papa from 'papaparse';
-import type { CashOperation, SkippedRow, RedemptionMarker, ParseResult } from 'shared';
+import type {
+  CashOperation,
+  LayoutReport,
+  SkippedRow,
+  RedemptionMarker,
+  ParseResult,
+} from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
   roundTo2,
-  parseDashedDateTime,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
   netDividendAmount,
 } from './utils.js';
+import { emptyLayout, markCritical, RowEvidence } from './layout-guard.js';
 
 /**
  * Parse ING Biuro Maklerskie financial history CSV (historiaFinansowa_*.csv).
@@ -189,6 +196,8 @@ export function parseIngOperations(
   const warnings: string[] = [];
   const redemptions: RedemptionMarker[] = [];
   const orderIsinMap = new Map<string, string>();
+  const layout = inspectLedgerShape(rows);
+  const evidence = new RowEvidence();
   /** Zlecenia z konfliktem ISIN — usunięte z mapy i nie wracają. */
   const conflictedOrders = new Set<string>();
 
@@ -241,13 +250,18 @@ export function parseIngOperations(
       { label: 'Kwota', value: amountStr, kind: 'number' },
       { label: 'Waluta', value: currency, kind: 'currency' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: description });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ';')));
       continue;
     }
 
-    const isoDate = parseDashedDateTime(dateStr);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: description });
+      continue;
+    }
     const amount = parseNumber(amountStr);
 
     // ── Rozliczenia sprzedaży: harvest (orderId, ISIN) + skip (dublują plik transakcji) ──
@@ -484,13 +498,49 @@ export function parseIngOperations(
     });
   }
 
+  evidence.applyTo(layout);
   return {
     data: operations,
+    layout,
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
     redemptions,
     orderIsinMap,
   };
+}
+
+/** Liczba kolumn księgi ING. */
+const ING_OPS_COLUMNS = 7;
+
+/**
+ * Strażnik układu dla pliku BEZ nagłówka: liczba kolumn i ciągłość salda.
+ *
+ * Zamiana kolumn Kwota i Saldo jest niewidoczna w pojedynczym wierszu (obie to
+ * liczby), ale w poprawnym pliku saldo po operacji = saldo wiersza niżej + kwota.
+ * Zatrzymujemy import dopiero, gdy równanie działa po ZAMIANIE kolumn — samo jego
+ * niespełnienie bywa skutkiem wyciętych wierszy.
+ */
+function inspectLedgerShape(rows: string[][]): LayoutReport {
+  const layout = emptyLayout();
+  const wider = rows.filter((r) => r.length > ING_OPS_COLUMNS).length;
+  if (wider > rows.length / 2) {
+    markCritical(layout, `wiersze mają ${rows[0].length} kolumn zamiast ${ING_OPS_COLUMNS}.`);
+  }
+
+  const ledger = rows
+    .filter((r) => r.length >= ING_OPS_COLUMNS && r[4]?.trim())
+    .map((r) => ({ amount: parseNumber(r[4]), balance: parseNumber(r[5]) }));
+  let straight = 0;
+  let swapped = 0;
+  for (let i = 0; i + 1 < ledger.length; i++) {
+    const [newer, older] = [ledger[i], ledger[i + 1]];
+    if (Math.abs(older.balance + newer.amount - newer.balance) < 0.015) straight++;
+    if (Math.abs(older.amount + newer.balance - newer.amount) < 0.015) swapped++;
+  }
+  if (swapped > straight && swapped > (ledger.length - 1) / 2) {
+    markCritical(layout, 'kolumny „Kwota" i „Saldo" są zamienione miejscami.');
+  }
+  return layout;
 }
 
 /** Nagłówki pozycyjne eksportu bez nagłówka — do podglądu wiersza w skrzynce. */

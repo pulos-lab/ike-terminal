@@ -1,6 +1,7 @@
 /**
  * Orkiestrator: pełny HTML wyciągu → IbkrStatement (model pośredni).
  */
+import type { StatementSource } from './html-tables.js';
 import type { IbkrStatement } from './section-types.js';
 import {
   parseAccountInformation,
@@ -27,7 +28,7 @@ export function isIbkrStatementHtml(content: string): boolean {
   );
 }
 
-export function parseIbkrStatementHtml(html: string, warnings: string[]): IbkrStatement {
+export function parseIbkrStatementHtml(html: StatementSource, warnings: string[]): IbkrStatement {
   const { account, baseCurrency } = parseAccountInformation(html);
   const { stocks, options, bonds } = parseContractInfo(html);
   return {

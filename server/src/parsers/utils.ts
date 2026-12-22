@@ -295,45 +295,25 @@ export function columnShiftWarning(rowNum: number, problems: string[], rawRow: s
 }
 
 /**
- * Parse DD.MM.YYYY with optional HH:MM:SS time to ISO 8601.
- * "25.02.2026 09:47:27" -> "2026-02-25T09:47:27"
- * "25.02.2026"          -> "2026-02-25T00:00:00"
+ * Data z pliku brokera → ISO w JEDNEJ postaci (`YYYY-MM-DDTHH:MM:SS`) albo `null`.
+ *
+ * Akceptuje DD.MM.YYYY, DD-MM-YYYY i YYYY-MM-DD z opcjonalnym czasem (HH:MM[:SS],
+ * archiwalne ING: HH-MM-SS). Postać wyniku musi być stała, bo data wchodzi do klucza
+ * dedup dosłownie: ten sam moment zapisany jako `2026-02-25 09:47:27` zamiast z `T`
+ * dublował historię przy ponownym imporcie. DD/MM/YYYY odrzucamy celowo — nie da się
+ * go odróżnić od amerykańskiego MM/DD/YYYY. Nieistniejący dzień („2026-25-02") = `null`.
  */
-export function parseDottedDate(dateStr: string): string {
-  const match = dateStr.match(/(\d{2})\.(\d{2})\.(\d{4})\s*(\d{2}:\d{2}:\d{2})?/);
-  if (match) {
-    const time = match[4] || '00:00:00';
-    return `${match[3]}-${match[2]}-${match[1]}T${time}`;
-  }
-  return dateStr;
-}
+export function parseBrokerDate(dateStr: string | undefined, timeStr?: string): string | null {
+  const m = /^\s*(?:(\d{2})[.-](\d{2})[.-](\d{4})|(\d{4})-(\d{2})-(\d{2}))(?:[ T]+(.+?))?\s*$/.exec(
+    dateStr ?? '',
+  );
+  if (!m) return null;
+  const [y, mo, d] = m[3] ? [m[3], m[2], m[1]] : [m[4], m[5], m[6]];
+  const day = new Date(Date.UTC(+y, +mo - 1, +d));
+  if (day.getUTCMonth() !== +mo - 1 || day.getUTCDate() !== +d) return null;
 
-/**
- * Parse DEGIRO date (DD-MM-YYYY) + optional time (HH:MM) to ISO 8601.
- * "25-02-2026" + "09:47" -> "2026-02-25T09:47:00"
- * "25-02-2026"           -> "2026-02-25T00:00:00"
- */
-export function parseDegiroDate(dateStr: string, timeStr?: string): string {
-  const match = dateStr.match(/(\d{2})-(\d{2})-(\d{4})/);
-  if (match) {
-    const time = timeStr ? `${timeStr}:00` : '00:00:00';
-    return `${match[3]}-${match[2]}-${match[1]}T${time}`;
-  }
-  return dateStr;
-}
-
-/**
- * Parse ING date-time: DD-MM-YYYY + czas HH:MM:SS lub HH-MM-SS (archiwalne
- * eksporty ~2020 mają czas z myślnikami: "28-12-2020 09-00-00").
- * "29-08-2023 14:25:33" -> "2023-08-29T14:25:33"
- * "29-08-2023"          -> "2023-08-29T00:00:00"
- * Nierozpoznany format zwraca wejście bez zmian (konwencja parseDottedDate).
- */
-export function parseDashedDateTime(dateStr: string): string {
-  const match = dateStr.match(/(\d{2})-(\d{2})-(\d{4})(?:[ T](\d{2})[:-](\d{2})[:-](\d{2}))?/);
-  if (match) {
-    const time = match[4] ? `${match[4]}:${match[5]}:${match[6]}` : '00:00:00';
-    return `${match[3]}-${match[2]}-${match[1]}T${time}`;
-  }
-  return dateStr;
+  const rawTime = (timeStr ?? m[7])?.trim();
+  if (!rawTime) return `${y}-${mo}-${d}T00:00:00`;
+  const t = /^(\d{2})[:-](\d{2})(?:[:-](\d{2}))?(?:\.\d+)?$/.exec(rawTime);
+  return t ? `${y}-${mo}-${d}T${t[1]}:${t[2]}:${t[3] ?? '00'}` : null;
 }

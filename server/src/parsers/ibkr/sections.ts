@@ -13,6 +13,7 @@ import {
   cellsToRecord,
   parseIbkrNumber,
   parseIbkrDate,
+  type StatementSource,
 } from './html-tables.js';
 import { parseOptionSymbol, normalizeBondSymbol, normalizeOccSymbol } from './symbols.js';
 import type {
@@ -27,7 +28,7 @@ import type {
 } from './section-types.js';
 
 /** Sekcja Account Information — tabela klucz/wartość bez nagłówków th. */
-export function parseAccountInformation(html: string): {
+export function parseAccountInformation(html: StatementSource): {
   account?: string;
   baseCurrency?: string;
 } {
@@ -43,7 +44,7 @@ export function parseAccountInformation(html: string): {
   return result;
 }
 
-export function parseTrades(html: string, warnings: string[]): IbkrTrade[] {
+export function parseTrades(html: StatementSource, warnings: string[]): IbkrTrade[] {
   const trades: IbkrTrade[] = [];
   for (const table of extractSectionTables(html, 'Transactions')) {
     // Kolumna prowizji zmienia nazwę między blokami tej samej tabeli:
@@ -94,7 +95,7 @@ export function parseTrades(html: string, warnings: string[]): IbkrTrade[] {
  * Financial Instrument Information — do trzech tabel (Stocks / Options / Bonds) w jednym body.
  * Rozpoznajemy tabelę po zestawie nagłówków, nie po kolejności (zestawy różnią się między latami).
  */
-export function parseContractInfo(html: string): {
+export function parseContractInfo(html: StatementSource): {
   stocks: IbkrStockInstrument[];
   options: IbkrOptionInstrument[];
   bonds: IbkrBondInstrument[];
@@ -162,7 +163,7 @@ export function parseContractInfo(html: string): {
 }
 
 /** Wspólny parser sekcji cash: Date | Description | Amount (+ opcjonalny Code). */
-function parseCashSection(html: string, sectionName: string): IbkrCashRow[] {
+function parseCashSection(html: StatementSource, sectionName: string): IbkrCashRow[] {
   const rows: IbkrCashRow[] = [];
   for (const table of extractSectionTables(html, sectionName)) {
     for (const row of table.rows) {
@@ -178,12 +179,14 @@ function parseCashSection(html: string, sectionName: string): IbkrCashRow[] {
   return rows;
 }
 
-export const parseDividends = (html: string) => parseCashSection(html, 'CombDiv');
-export const parseWithholdingTax = (html: string) => parseCashSection(html, 'WithholdingTax');
-export const parseInterest = (html: string) => parseCashSection(html, 'CombInt');
-export const parseFees = (html: string) => parseCashSection(html, 'CombFees');
-export const parseBrokerFees = (html: string) => parseCashSection(html, 'BrokerFees');
-export const parseDepositsWithdrawals = (html: string) => parseCashSection(html, 'CombDepWith');
+export const parseDividends = (html: StatementSource) => parseCashSection(html, 'CombDiv');
+export const parseWithholdingTax = (html: StatementSource) =>
+  parseCashSection(html, 'WithholdingTax');
+export const parseInterest = (html: StatementSource) => parseCashSection(html, 'CombInt');
+export const parseFees = (html: StatementSource) => parseCashSection(html, 'CombFees');
+export const parseBrokerFees = (html: StatementSource) => parseCashSection(html, 'BrokerFees');
+export const parseDepositsWithdrawals = (html: StatementSource) =>
+  parseCashSection(html, 'CombDepWith');
 
 /**
  * Sales Tax (VAT od prowizji/opłat) istnieje w wyciągu WYŁĄCZNIE jako agregat
@@ -191,7 +194,9 @@ export const parseDepositsWithdrawals = (html: string) => parseCashSection(html,
  * mapper emituje jedną operację `fee` per waluta (data = koniec okresu wyciągu),
  * żeby saldo gotówki zgadzało się z wyciągiem.
  */
-export function parseCashReportSalesTax(html: string): Array<{ currency: string; amount: number }> {
+export function parseCashReportSalesTax(
+  html: StatementSource,
+): Array<{ currency: string; amount: number }> {
   const result: Array<{ currency: string; amount: number }> = [];
   for (const table of extractSectionTables(html, 'CashReport')) {
     for (const row of table.rows) {
@@ -206,7 +211,7 @@ export function parseCashReportSalesTax(html: string): Array<{ currency: string;
   return result;
 }
 
-export function parseCorporateActions(html: string): IbkrCorporateActionRow[] {
+export function parseCorporateActions(html: StatementSource): IbkrCorporateActionRow[] {
   const rows: IbkrCorporateActionRow[] = [];
   for (const table of extractSectionTables(html, 'CorporateActions')) {
     for (const row of table.rows) {
@@ -229,7 +234,7 @@ export function parseCorporateActions(html: string): IbkrCorporateActionRow[] {
   return rows;
 }
 
-export function parseTransfers(html: string): IbkrTransferRow[] {
+export function parseTransfers(html: StatementSource): IbkrTransferRow[] {
   const rows: IbkrTransferRow[] = [];
   for (const table of extractSectionTables(html, 'AccountTransfers')) {
     for (const row of table.rows) {
@@ -253,7 +258,7 @@ export function parseTransfers(html: string): IbkrTransferRow[] {
   return rows;
 }
 
-export function parseTransactionsTax(html: string): IbkrTransactionTaxRow[] {
+export function parseTransactionsTax(html: StatementSource): IbkrTransactionTaxRow[] {
   const rows: IbkrTransactionTaxRow[] = [];
   for (const table of extractSectionTables(html, 'TransactionsTax')) {
     for (const row of table.rows) {

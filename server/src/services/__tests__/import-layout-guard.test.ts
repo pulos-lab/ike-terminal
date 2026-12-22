@@ -1,0 +1,101 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+// DATA_DIR przed importem modułów dotykających config/connection
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ike-test-layout-'));
+process.env.DATA_DIR = tmpDir;
+process.env.BOND_CATALOG_ONDEMAND = 'off';
+
+vi.mock('../isin-resolver.js', () => ({
+  resolveUnknownIsins: vi.fn().mockResolvedValue({ resolved: [], unresolved: [] }),
+}));
+
+const HEADER = 'data;papier;isin;ilość;-;cena;wartość;prowizja;po prowizji;waluta';
+const ROWS = [
+  '15.03.2023 10:00:00;CDPROJEKT;PLOPTTC00011;10;K;100,00;1000,00;3,90;1003,90;PLN',
+  '20.05.2024 11:00:00;APPLE;US0378331005;7;K;180,00;1260,00;5,00;1265,00;USD',
+];
+const file = (name: string, header: string, rows: string[]) => ({
+  buffer: Buffer.from([header, ...rows].join('\n'), 'utf-8'),
+  originalname: name,
+});
+
+describe('bulkImport — strażnik układu eksportu', () => {
+  let bulkImport: typeof import('../import-service.js').bulkImport;
+  let txRepo: typeof import('../../db/transactions-repo.js');
+  let connection: typeof import('../../db/connection.js');
+  const used = new Set<string>();
+
+  const run = (portfolioId: string, ...files: ReturnType<typeof file>[]) => {
+    used.add(portfolioId);
+    return bulkImport({ transactionsFiles: files, portfolioId });
+  };
+
+  beforeAll(async () => {
+    ({ bulkImport } = await import('../import-service.js'));
+    txRepo = await import('../../db/transactions-repo.js');
+    connection = await import('../../db/connection.js');
+  });
+
+  afterAll(() => {
+    for (const id of used) connection.closeDb(id);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('zmieniona kolumna krytyczna: błąd z nazwą kolumny i ZERO zapisanych wierszy', async () => {
+    const renamed = HEADER.replace(/waluta$/, 'waluta notowania');
+    const result = await run('layout-critical', file('hisPW.csv', renamed, ROWS));
+
+    expect(result.success).toBe(false);
+    expect(result.errors.join()).toContain('„waluta"');
+    expect(result.errors.join()).toContain('„waluta notowania"');
+    expect(txRepo.getTransactionsCount('layout-critical')).toBe(0);
+  });
+
+  it('jeden zmieniony plik w paczce zatrzymuje całą paczkę', async () => {
+    const result = await run(
+      'layout-bulk',
+      file('ok.csv', HEADER, [ROWS[0]]),
+      file('zmieniony.csv', HEADER.replace('prowizja;', 'opłata;'), [ROWS[1]]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('zmieniony.csv');
+    expect(txRepo.getTransactionsCount('layout-bulk')).toBe(0);
+  });
+
+  it('nowa kolumna z kwotami: import przechodzi z ostrzeżeniem', async () => {
+    const result = await run(
+      'layout-extra',
+      file('hisPW.csv', `${HEADER};podatek`, [`${ROWS[0]};1,50`, `${ROWS[1]};2,50`]),
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.transactionsImported).toBe(2);
+    expect(result.crossFileWarnings?.join()).toContain('„podatek"');
+  });
+
+  it('nowa nazwa ceny potwierdzona rachunkiem: import przechodzi z ostrzeżeniem', async () => {
+    const third = '21.05.2024 11:00:00;KGHM;PLKGHM000017;12;K;140,10;1681,20;6,56;1687,76;PLN';
+    const result = await run(
+      'layout-renamed',
+      file('hisPW.csv', HEADER.replace('cena', 'kurs'), [...ROWS, third]),
+    );
+
+    expect(result.success).toBe(true);
+    expect(txRepo.getTransactionsCount('layout-renamed')).toBe(3);
+    expect(result.crossFileWarnings?.join()).toContain('„cena" nazywa się teraz „kurs"');
+  });
+
+  it('zmiana zapisu dat między eksportami nie dubluje historii', async () => {
+    await run('layout-dates', file('stary.csv', HEADER, ROWS));
+    const iso = ROWS.map((r) => r.replace(/^(\d\d)\.(\d\d)\.(\d{4})/, '$3-$2-$1'));
+    const second = await run('layout-dates', file('nowy.csv', HEADER, iso));
+
+    expect(second.transactionsImported).toBe(0);
+    expect(txRepo.getTransactionsCount('layout-dates')).toBe(2);
+  });
+});

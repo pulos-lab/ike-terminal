@@ -8,6 +8,7 @@ import type {
   SkippedRow,
   SkippedRowRaw,
   InstrumentCategory,
+  LayoutReport,
 } from 'shared';
 import { applyIsinAlias, findCfdTicker } from 'shared';
 import type { ParserContext } from './registry.js';
@@ -22,6 +23,8 @@ import {
   netDividendAmount,
 } from './utils.js';
 import { buildAliasedCashOperation } from './alias-ops.js';
+import { RowEvidence } from './layout-guard.js';
+import { inspectXtbLayout } from './xtb-layout.js';
 
 /** Infer CFD category from instrument name using static CFD_TICKER_MAP.
  *  Used as fallback when Closed Positions sheet is missing. */
@@ -451,6 +454,7 @@ function parseXtbTime(time: string | number | Date): string | null {
   const match = str.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2}:\d{2})$/);
   if (!match) return null;
   const [, dd, mm, yyyy, hms] = match;
+  if (+mm > 12) return null; // MM/DD/YYYY — nie zgadujemy
   return `${yyyy}-${mm}-${dd}T${hms}`;
 }
 
@@ -662,8 +666,11 @@ export async function parseXtbFile(
   transactions: ParseResult<Transaction>;
   operations: ParseResult<CashOperation>;
   warnings?: string[];
+  layout?: LayoutReport;
 }> {
   const wb = await loadWorkbook(buffer);
+  const layoutReport = inspectXtbLayout(wb);
+  const evidence = new RowEvidence();
 
   // ── Extract instrument categories and ticker lookup from Closed Positions sheet ──
   const categoryMap = extractCategoryMap(wb);
@@ -723,6 +730,7 @@ export async function parseXtbFile(
     return {
       transactions: { data: [], skipped: [] },
       operations: { data: [], skipped: [] },
+      layout: layoutReport,
     };
   }
   const { headerIdx, col } = layout;
@@ -773,6 +781,7 @@ export async function parseXtbFile(
       amount = parseNumber(amountStr);
     }
 
+    evidence.date(String(time), parseXtbTime(time));
     rawRows.push({
       rowNum,
       id: row[col.id]?.toString().trim() || '',
@@ -1590,10 +1599,12 @@ export async function parseXtbFile(
     );
   }
 
+  evidence.applyTo(layoutReport);
   return {
     transactions: { data: transactions, skipped: txSkipped },
     operations: { data: operations, skipped: opsSkipped },
     warnings: warnings.length > 0 ? warnings : undefined,
+    layout: layoutReport,
   };
 }
 

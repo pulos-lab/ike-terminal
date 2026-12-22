@@ -4,11 +4,21 @@ import {
   normalizeForDetect,
   parseNumber,
   isStrictNumber,
-  parseDottedDate,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+const MBANK_OPS_SPEC = {
+  broker: 'mBank eMakler',
+  columns: {
+    date: { label: 'Data', names: ['data'], role: 'critical' },
+    description: { label: 'Opis', names: ['opis'], role: 'critical' },
+    amount: { label: 'Kwota', names: ['kwota'], role: 'critical' },
+  },
+} as const satisfies TableSpec<string>;
 
 /**
  * Parse mBank eMakler financial history CSV (eMAKLER_historia_finansowa.Csv).
@@ -110,16 +120,22 @@ const DIVIDEND_SHORT_RE = /^Dywidenda:\s*DP:\s*(\d{4}-\d{2}-\d{2})\s+(\S+)\s*\((
  * dodatkowe puste pole między opisem a kwotą (nagłówek deklaruje `Data;Opis;Kwota`,
  * a wiersz ma cztery pola: `Data;Opis;;Kwota`).
  *
- * Wcześniej czytaliśmy sztywno `row[2]`, więc taki wiersz dawał kwotę 0 i był
- * pomijany jako `zero_amount` — pieniądze znikały po cichu. Teraz przy pustej
- * trzeciej kolumnie szukamy pierwszego pola, które JEST liczbą (`isStrictNumber`,
- * nie „coś, co się parsuje"), i raportujemy fakt w ostrzeżeniach.
+ * Taki wiersz dawał kwotę 0 i był pomijany jako `zero_amount` — pieniądze znikały po
+ * cichu. Przy pustej kwocie szukamy pierwszego pola, które JEST liczbą
+ * (`isStrictNumber`, nie „coś, co się parsuje"), i raportujemy fakt w ostrzeżeniach.
+ * Tylko w wierszu DŁUŻSZYM niż nagłówek: w równym dalsza liczba to inna kolumna
+ * (np. saldo), a nie przesunięta kwota.
  */
-function readAmount(row: string[]): { amount: number; shifted: boolean } {
-  const primary = row[2]?.trim();
+function readAmount(
+  row: string[],
+  amountIdx: number,
+  headerLength: number,
+): { amount: number; shifted: boolean } {
+  const primary = row[amountIdx]?.trim();
   if (primary) return { amount: parseNumber(primary), shifted: false };
+  if (row.length <= headerLength) return { amount: 0, shifted: false };
 
-  for (let i = 3; i < row.length; i++) {
+  for (let i = amountIdx + 1; i < row.length; i++) {
     const candidate = row[i]?.trim();
     if (candidate && isStrictNumber(candidate)) {
       return { amount: parseNumber(candidate), shifted: true };
@@ -155,6 +171,9 @@ export function parseMbankOperations(
   });
 
   const rows = result.data as string[][];
+  const headers = lines[headerIdx].split(delimiter);
+  const { col, layout } = resolveTable(MBANK_OPS_SPEC, headers, rows);
+  const evidence = new RowEvidence();
   const operations: CashOperation[] = [];
   const skipped: SkippedRow[] = [];
   const warnings: string[] = [];
@@ -170,9 +189,9 @@ export function parseMbankOperations(
       continue;
     }
 
-    const dateStr = row[0]?.trim();
-    const description = row[1]?.trim();
-    const { amount, shifted } = readAmount(row);
+    const dateStr = row[col.date]?.trim();
+    const description = row[col.description]?.trim();
+    const { amount, shifted } = readAmount(row, col.amount, headers.length);
     if (shifted) amountFromLaterColumn++;
 
     if (!dateStr) {
@@ -188,15 +207,20 @@ export function parseMbankOperations(
     // zawiera delimiter, Kwota ląduje w złej kolumnie (reszta opisu zamiast liczby).
     const shiftProblems = detectColumnShift([
       { label: 'Data', value: dateStr, kind: 'date' },
-      { label: 'Kwota', value: row[2], kind: 'number' },
+      { label: 'Kwota', value: row[col.amount], kind: 'number' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: description });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, delimiter)));
       continue;
     }
 
-    const isoDate = parseDottedDate(dateStr);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: description });
+      continue;
+    }
 
     // ── Skip internal bookkeeping entries ──
     if (BLOCK_RE.test(description) || UNBLOCK_RE.test(description)) {
@@ -346,7 +370,13 @@ export function parseMbankOperations(
     );
   }
 
-  return { data: operations, skipped, warnings: warnings.length > 0 ? warnings : undefined };
+  evidence.applyTo(layout);
+  return {
+    data: operations,
+    skipped,
+    warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
+  };
 }
 
 /**

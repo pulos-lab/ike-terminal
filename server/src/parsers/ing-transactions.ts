@@ -1,18 +1,41 @@
 import Papa from 'papaparse';
 import type { Transaction, SkippedRow, ParseResult } from 'shared';
-import { applyIsinAlias } from 'shared';
+import { applyIsinAlias, isBondInstrument } from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
   computeTotal,
   roundTo2,
   validateTradeFields,
-  parseDashedDateTime,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
   normalizeQuantity,
 } from './utils.js';
+import { emptyLayout, resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+/** Kolejność kluczy = kolejność kolumn w wariancie bez nagłówka. */
+const ING_TX_SPEC = {
+  broker: 'ING',
+  columns: {
+    date: { label: 'Data transakcji', names: ['data transakcji'], role: 'critical' },
+    orderId: { label: 'Numer zlecenia', names: ['numer zlecenia'], role: 'critical' },
+    ticker: { label: 'Papier', names: ['papier'], role: 'critical' },
+    side: { label: 'Kierunek', names: ['kierunek'], role: 'critical' },
+    quantity: { label: 'Ilość', names: ['ilosc'], role: 'critical' },
+    price: { label: 'Kurs', names: ['kurs'], role: 'critical' },
+    value: { label: 'Wartość', names: ['wartosc'], role: 'critical' },
+    commission: { label: 'Prowizja', names: ['prowizja'], role: 'critical' },
+    total: { label: 'Wartość z prowizją', names: ['wartosc z prowizja'], role: 'critical' },
+  },
+  arithmetic: { value: 'value', exact: (cell) => !isBondInstrument(cell('ticker')) },
+} as const satisfies TableSpec<string>;
+
+type IngColumn = keyof typeof ING_TX_SPEC.columns;
+const ING_POSITIONS = Object.fromEntries(
+  Object.keys(ING_TX_SPEC.columns).map((key, i) => [key, i]),
+) as Record<IngColumn, number>;
 
 /**
  * Parse ING Biuro Maklerskie transaction CSV (historiaTransakcji_*.csv).
@@ -90,6 +113,12 @@ export function parseIngTransactions(
   const warnings: string[] = [];
   /** Wiersze, w których „Wartość z prowizją" z pliku ≠ wartość ± prowizja. */
   let filledValues = 0;
+  const evidence = new RowEvidence();
+
+  const hasHeader = !!rows[0]?.some((c) => normalizeForDetect(c ?? '') === 'numer zlecenia');
+  const { col, layout } = hasHeader
+    ? resolveTable(ING_TX_SPEC, rows[0], rows.slice(1))
+    : { col: ING_POSITIONS, layout: emptyLayout() };
   let totalMismatches = 0;
 
   for (let i = 0; i < rows.length; i++) {
@@ -97,17 +126,23 @@ export function parseIngTransactions(
     const rowNum = i + 1;
 
     // Wiersz nagłówka (archiwalny wariant) — pomijany bez śladu w skipped.
-    if (i === 0 && row.some((c) => normalizeForDetect(c ?? '') === 'numer zlecenia')) {
-      continue;
-    }
+    if (i === 0 && hasHeader) continue;
 
     if (!row || row.length < ING_COLUMNS) {
       skipped.push({ row: rowNum, reason: 'short_row' });
       continue;
     }
 
-    const [dateStr, orderId, ticker, sideStr, qtyStr, priceStr, valueStr, commissionStr, totalStr] =
-      row.map((c) => c?.trim() ?? '');
+    const at = (key: IngColumn): string => row[col[key]]?.trim() ?? '';
+    const dateStr = at('date');
+    const orderId = at('orderId');
+    const ticker = at('ticker');
+    const sideStr = at('side');
+    const qtyStr = at('quantity');
+    const priceStr = at('price');
+    const valueStr = at('value');
+    const commissionStr = at('commission');
+    const totalStr = at('total');
 
     // Ochrona przed przesunięciem kolumn — sygnały treści, nie liczba kolumn.
     const shiftProblems = detectColumnShift([
@@ -118,6 +153,8 @@ export function parseIngTransactions(
       { label: 'Prowizja', value: commissionStr, kind: 'number' },
       { label: 'Wartość z prowizją', value: totalStr, kind: 'number' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: ticker });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ';')));
@@ -141,7 +178,10 @@ export function parseIngTransactions(
       continue;
     }
 
-    const isoDate = parseDashedDateTime(dateStr);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: ticker });
+      continue;
+    }
     // Pusta „Wartość" dawała 0 → total = sama prowizja (zakup prawie za darmo).
     const valueMissing = !valueStr?.trim();
     const value = valueMissing ? roundTo2(quantity * price) : parseNumber(valueStr);
@@ -154,6 +194,16 @@ export function parseIngTransactions(
     if (fileTotal !== 0 && Math.abs(roundTo2(fileTotal) - total) > 0.01) {
       totalMismatches++;
     }
+
+    evidence.trade({
+      quantity,
+      price,
+      value: isBondInstrument(ticker) ? undefined : value,
+      commission,
+      total: fileTotal,
+      side: side as 'K' | 'S',
+      decimalQuantity: /[.,]\d{1,2}$/.test(qtyStr),
+    });
 
     // Pseudo-ISIN = ticker (konwencja mBank); alias PDA→akcje (ZKA1→ZABKA) przed
     // zapisem, żeby obie nogi pozycji zbiegły do jednego papieru.
@@ -187,9 +237,11 @@ export function parseIngTransactions(
     );
   }
 
+  evidence.applyTo(layout);
   return {
     data: transactions,
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
   };
 }

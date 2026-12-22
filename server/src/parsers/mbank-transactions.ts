@@ -1,18 +1,62 @@
 import Papa from 'papaparse';
 import type { Transaction, ParseResult, SkippedRow } from 'shared';
+import { isBondInstrument } from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
   roundTo2,
   computeTotal,
   validateTradeFields,
-  parseDottedDate,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
   roundFxRate,
   normalizeQuantity,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+/** „Waluta" występuje trzy razy — każda musi stać bezpośrednio za swoją kwotą. */
+const MBANK_TX_SPEC = {
+  broker: 'mBank eMakler',
+  columns: {
+    date: { label: 'Czas transakcji', names: ['czas transakcji', 'czas'], role: 'critical' },
+    paper: { label: 'Papier', names: ['papier', 'walor'], role: 'critical' },
+    // „Giełda" z pliku CP1250 odczytanego jako ISO-8859-2 ma „³" zamiast „ł".
+    exchange: { label: 'Giełda', names: ['gielda', 'gie3da'], role: 'critical' },
+    side: { label: 'K/S', names: ['k/s', 'rodzaj'], role: 'critical' },
+    quantity: { label: 'Liczba', names: ['liczba'], role: 'critical' },
+    price: { label: 'Kurs', names: ['kurs'], role: 'critical' },
+    priceCurrency: {
+      label: 'Waluta (za Kurs)',
+      names: ['waluta'],
+      role: 'critical',
+      follows: 'price',
+    },
+    // Eksport „transakcje bieżące" nie ma prowizji wcale.
+    commission: { label: 'Prowizja', names: ['prowizja'], role: 'expected' },
+    commissionCurrency: {
+      label: 'Waluta (za Prowizja)',
+      names: ['waluta'],
+      role: 'critical',
+      follows: 'commission',
+    },
+    value: { label: 'Wartość', names: ['wartosc', 'warto¶æ'], role: 'critical' },
+    valueCurrency: {
+      label: 'Waluta (za Wartość)',
+      names: ['waluta'],
+      role: 'critical',
+      follows: 'value',
+    },
+  },
+  arithmetic: {
+    value: 'value',
+    exact: (cell) =>
+      cell('priceCurrency') !== '' &&
+      cell('priceCurrency') === cell('valueCurrency') &&
+      !isBondInstrument(cell('paper')),
+  },
+} as const satisfies TableSpec<string>;
 
 /**
  * Parse mBank eMakler transaction CSV.
@@ -119,8 +163,8 @@ export function parseMbankTransactions(
   const lines = csvContent.split('\n');
 
   // Find header row — look for line containing "Czas" and "Papier" (or legacy "Walor")
-  const { headerIdx, colMap, delimiter } = findHeaderRow(lines);
-  if (headerIdx < 0 || !colMap) return { data: [], skipped: [] };
+  const { headerIdx, headers, delimiter } = findHeaderRow(lines);
+  if (headerIdx < 0) return { data: [], skipped: [] };
 
   // Join only data rows (after header) and parse with Papa
   const dataSection = lines.slice(headerIdx + 1).join('\n');
@@ -131,6 +175,8 @@ export function parseMbankTransactions(
   });
 
   const rows = result.data as string[][];
+  const { col: colMap, layout } = resolveTable(MBANK_TX_SPEC, headers, rows);
+  const evidence = new RowEvidence();
   const transactions: Transaction[] = [];
   const skipped: SkippedRow[] = [];
   const warnings: string[] = [];
@@ -179,6 +225,8 @@ export function parseMbankTransactions(
       { label: 'Prowizja', value: at(colMap.commission), kind: 'number' },
       { label: 'Waluta', value: priceCurrency, kind: 'currency' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: paperName || undefined });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, delimiter)));
@@ -193,7 +241,10 @@ export function parseMbankTransactions(
       continue;
     }
 
-    const isoDate = parseDottedDate(dateStr!);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName });
+      continue;
+    }
     const value = roundTo2(quantity * price);
     // Infer currency from exchange column when price currency is empty
     const inferred = priceCurrency ? undefined : currencyFromExchange(exchange);
@@ -205,6 +256,15 @@ export function parseMbankTransactions(
     // notowanym w USD/EUR mBank przewalutowuje po WŁASNYM kursie i obciąża konto
     // kwotą z kolumny „Wartość". Wcześniej paymentCurrency było zaszyte na 'PLN'.
     const paymentCurrency = settleCurrency || 'PLN';
+
+    evidence.trade({
+      quantity,
+      price,
+      value:
+        paymentCurrency === currency && !isBondInstrument(paperName ?? '')
+          ? settleValue
+          : undefined,
+    });
 
     // Kurs rozliczenia wprost z pliku (konwencja payment-per-quote, jak Transaction.fxRate
     // i parser XTB): Wartość[PLN] / (ilość × Kurs[USD]). Na realnym rachunku daje
@@ -291,7 +351,13 @@ export function parseMbankTransactions(
     );
   }
 
-  return { data: transactions, skipped, warnings: warnings.length > 0 ? warnings : undefined };
+  evidence.applyTo(layout);
+  return {
+    data: transactions,
+    skipped,
+    warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
+  };
 }
 
 /**
@@ -318,94 +384,24 @@ export function isMbankFormat(csvContent: string): boolean {
 }
 
 /**
- * Find header row, auto-detect delimiter, and build column index map.
- * Supports both semicolon (older exports) and comma (newer exports) delimiters.
- * Supports both real export format and legacy/test format.
+ * Wiersz nagłówka i separator (średnik w starszych eksportach, przecinek w nowszych).
+ * Indeksy kolumn wyznacza `resolveTable` — po nazwach, bez zgadywania pozycji.
  */
 function findHeaderRow(lines: string[]): {
   headerIdx: number;
-  colMap: ColumnMap | null;
+  headers: string[];
   delimiter: string;
 } {
+  const { date, paper, side } = MBANK_TX_SPEC.columns;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lower = line.toLowerCase();
-
-    // Auto-detect delimiter: if the line has semicolons use ';', otherwise ','
-    const delimiter = lower.includes(';') ? ';' : ',';
-    const cols = line.split(delimiter).map((c) => c.trim().toLowerCase());
-
-    // Real format: "Czas transakcji;Papier;Giełda;K/S;Liczba;Kurs;Waluta;Prowizja;Waluta;Wartość;Waluta"
-    const dateIdx = cols.findIndex((c) => c === 'czas transakcji' || c === 'czas');
-    const paperIdx = cols.findIndex((c) => c === 'papier' || c === 'walor');
-    const sideIdx = cols.findIndex((c) => c === 'k/s' || c === 'rodzaj');
-
-    if (dateIdx >= 0 && paperIdx >= 0 && sideIdx >= 0) {
-      // Find other columns by name
-      const exchangeIdx = cols.findIndex(
-        (c) => c === 'gie\u0142da' || c === 'gielda' || c === 'gie\u00b3da',
-      );
-      const quantityIdx = cols.findIndex((c) => c === 'liczba');
-      const priceIdx = cols.findIndex((c) => c === 'kurs');
-
-      // Find commission (Prowizja) — may appear before or after Wartość
-      const prowizjaIdx = cols.indexOf('prowizja');
-
-      // Price currency is the first Waluta after Kurs
-      const priceCurrencyIdx = priceIdx >= 0 ? cols.indexOf('waluta', priceIdx + 1) : -1;
-
-      // Kwota rozliczenia + jej waluta: „…;Prowizja;Waluta;Wartość;Waluta".
-      // startsWith('warto') zamiast równości — pliki bywają dekodowane z CP1250
-      // niepoprawnie i „Wartość" przychodzi jako „Warto¶æ" (tak jak „Giełda"→„Gie³da").
-      const commissionCurrencyIdx = prowizjaIdx >= 0 ? cols.indexOf('waluta', prowizjaIdx + 1) : -1;
-      const valueIdx = cols.findIndex((c) => c.startsWith('warto'));
-      const valueCurrencyIdx = valueIdx >= 0 ? cols.indexOf('waluta', valueIdx + 1) : -1;
-
-      // Indeksy pozycyjne TYLKO tam, gdzie są niezbędne dla znanego formatu legacy
-      // ("Czas;Walor;Giełda;Rodzaj;Liczba;Kurs;..."): liczba→4 i kurs→5 — bez nich
-      // legacy nie sparsowałby się wcale (pola obowiązkowe walidacji). Pozostałe
-      // kolumny (giełda/waluta/prowizja) przy braku nagłówka dostają −1 = pole
-      // NIEOBECNE: prowizja = 0, waluta z giełdy lub PLN. Zgadywanie stałych
-      // indeksów (2/6/7) potrafiło cicho czytać złe kolumny w wariantach layoutu.
-      return {
-        headerIdx: i,
-        delimiter,
-        colMap: {
-          date: dateIdx,
-          paper: paperIdx,
-          exchange: exchangeIdx,
-          side: sideIdx,
-          quantity: quantityIdx >= 0 ? quantityIdx : 4,
-          price: priceIdx >= 0 ? priceIdx : 5,
-          priceCurrency: priceCurrencyIdx,
-          commission: prowizjaIdx,
-          commissionCurrency: commissionCurrencyIdx,
-          value: valueIdx,
-          valueCurrency: valueCurrencyIdx,
-        },
-      };
+    const delimiter = lines[i].includes(';') ? ';' : ',';
+    const headers = lines[i].split(delimiter);
+    const cols = headers.map(normalizeForDetect);
+    if (
+      [date, paper, side].every((c) => cols.some((h) => (c.names as readonly string[]).includes(h)))
+    ) {
+      return { headerIdx: i, headers, delimiter };
     }
   }
-
-  return { headerIdx: -1, colMap: null, delimiter: ',' };
-}
-
-interface ColumnMap {
-  date: number;
-  paper: number;
-  /** −1 = kolumna nieobecna w nagłówku — brak inferencji waluty z giełdy */
-  exchange: number;
-  side: number;
-  quantity: number;
-  price: number;
-  /** −1 = kolumna nieobecna w nagłówku — waluta inferowana z giełdy / PLN */
-  priceCurrency: number;
-  /** −1 = kolumna nieobecna w nagłówku — prowizja przyjęta jako 0 */
-  commission: number;
-  /** Waluta prowizji (kolumna „Waluta" po „Prowizja"). −1 = przyjmujemy walutę rozliczenia. */
-  commissionCurrency: number;
-  /** Kwota rozliczenia („Wartość"). −1 = brak → nie da się wyliczyć kursu przewalutowania. */
-  value: number;
-  /** Waluta kwoty rozliczenia (kolumna „Waluta" po „Wartość"). −1 = przyjmujemy PLN. */
-  valueCurrency: number;
+  return { headerIdx: -1, headers: [], delimiter: ',' };
 }
