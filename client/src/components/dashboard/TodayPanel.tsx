@@ -14,6 +14,7 @@ import {
   type StaleContributions,
 } from '@/lib/day-contributions';
 import { buildWaterfall, type WaterfallStep } from '@/lib/day-waterfall';
+import { athBadgeNote, athDetails, detectAllTimeHigh, type AllTimeHigh } from '@/lib/day-ath';
 import {
   compareWithBenchmark,
   describeDayInHistory,
@@ -121,11 +122,11 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
   const asOf = data.quotes?.asOf ? new Date(data.quotes.asOf) : null;
   const sessionDate = asOf && !Number.isNaN(asOf.getTime()) ? localIsoDate(asOf) : today;
   const isToday = dayView.label === 'Dziś';
-  const fact = describeDayInHistory(history ?? [], dayView.pct, sessionDate, {
-    // Wynik jest jeszcze niepełny także wtedy, gdy część pozycji czeka na swoją
-    // sesję (USA przed 15:30) — nawet jeśli w tej chwili żaden rynek nie handluje.
-    provisional: Boolean(data.quotes?.marketOpen) || (isToday && contributions.stale !== null),
-  });
+  // Wynik jest jeszcze niepełny także wtedy, gdy część pozycji czeka na swoją
+  // sesję (USA przed 15:30) — nawet jeśli w tej chwili żaden rynek nie handluje.
+  const provisional = Boolean(data.quotes?.marketOpen) || (isToday && contributions.stale !== null);
+  const fact = describeDayInHistory(history ?? [], dayView.pct, sessionDate, { provisional });
+  const ath = detectAllTimeHigh(history ?? [], dayView.pct, sessionDate, { provisional });
   const comparison =
     benchmark === 'none'
       ? null
@@ -135,9 +136,12 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
   return (
     <Card className="gap-5">
       <CardHeader className="gap-0 pb-0">
-        <CardTitle className="text-sm font-semibold">
-          {isToday ? 'Dziś w portfelu' : 'Ostatnia sesja w portfelu'}
-        </CardTitle>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <CardTitle className="text-sm font-semibold">
+            {isToday ? 'Dziś w portfelu' : 'Ostatnia sesja w portfelu'}
+          </CardTitle>
+          {ath && <AthBadge ath={ath} />}
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid grid-cols-1 gap-x-10 gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)] md:items-end">
@@ -236,6 +240,71 @@ function PctPill({ value }: { value: number }) {
     >
       {formatDayPct(value)}
     </span>
+  );
+}
+
+/**
+ * Góra z proporczykiem na szczycie — znak „ATH". W lucide nie ma takiej ikony
+ * (sama `Mountain` czyta się jak „teren", a strzałki w górę jak zwykły wzrost).
+ * Obrys w konwencji lucide: viewBox 24, zaokrąglone końce.
+ */
+function PeakFlagIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M2 21 10 10l3.5 5 2.5-3 6 9z" />
+      <path d="M10 10V3" />
+      <path d="M10 3.5 15.5 5 10 6.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * Plakietka „ATH" przy tytule panelu — portfel (indeks TWR) najwyżej w historii.
+ *
+ * Celowo cicha: ta sama obwódka i szary tekst co znacznik okresu przy
+ * statystykach (`PeriodBadge`), jedyny kolor to bursztynowa ikona — kolor
+ * portfela, a nie zysku, bo plakietka mówi o POZIOMIE, nie o kierunku dnia
+ * (ten niesie już zielona kwota obok). Szczegóły w podpowiedzi.
+ */
+function AthBadge({ ath }: { ath: AllTimeHigh }) {
+  const note = athBadgeNote(ath);
+  const details = athDetails(ath);
+  return (
+    <InfoPopover
+      label={`ATH. ${details.join(' ')}`}
+      triggerClassName="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground tabular-nums transition-colors hover:text-foreground"
+      trigger={
+        <>
+          <PeakFlagIcon className="h-3 w-3 shrink-0 text-chart-1" />
+          <span className="font-semibold tracking-wide text-foreground/85">ATH</span>
+          {note && (
+            <>
+              <span className="opacity-55" aria-hidden>
+                ·
+              </span>
+              <span>{note}</span>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="max-w-64 space-y-0.5">
+        {details.map((line, i) => (
+          <p key={line} className={i === 0 ? 'font-semibold' : undefined}>
+            {line}
+          </p>
+        ))}
+      </div>
+    </InfoPopover>
   );
 }
 
