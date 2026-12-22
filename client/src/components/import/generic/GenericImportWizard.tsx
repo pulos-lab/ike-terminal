@@ -504,7 +504,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
           kind: 'info',
           text:
             `${n} ${n === 1 ? 'nierozpoznany wiersz trafił' : n < 5 ? 'nierozpoznane wiersze trafiły' : 'nierozpoznanych wierszy trafiło'} ` +
-            `do skrzynki „Do wyjaśnienia" (pozycja w menu) — możesz je przejrzeć i zdecydować, co oznaczają.`,
+            `do skrzynki „Do wyjaśnienia” (pozycja w menu) — możesz je przejrzeć i zdecydować, co oznaczają.`,
         });
       }
       // Wiersze ze skrzynki "Do wyjaśnienia" mają własny komunikat wyżej.
@@ -812,8 +812,8 @@ function EditingSourceBanner({ lossy }: { lossy: string[] }) {
       <div className="flex items-start gap-2 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-info">
         <Pencil className="h-4 w-4 shrink-0 mt-0.5" />
         <span>
-          Edytujesz istniejące mapowanie. Zmień, co trzeba, i kliknij „Pokaż podgląd" — albo „Wróć
-          bez zmian", by zachować je nietknięte.
+          Edytujesz istniejące mapowanie. Zmień, co trzeba, i kliknij „Pokaż podgląd” — albo „Wróć
+          bez zmian”, by zachować je nietknięte.
         </span>
       </div>
     );
@@ -824,7 +824,7 @@ function EditingSourceBanner({ lossy }: { lossy: string[] }) {
       <span>
         To mapowanie zawiera elementy, których formularz nie pokazuje i które{' '}
         <span className="font-medium">przepadną po zapisaniu</span>: {lossy.join(', ')}. Jeśli nie
-        chcesz ich stracić, kliknij „Wróć bez zmian".
+        chcesz ich stracić, kliknij „Wróć bez zmian”.
       </span>
     </div>
   );

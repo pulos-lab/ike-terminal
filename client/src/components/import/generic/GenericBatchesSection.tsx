@@ -50,7 +50,7 @@ export function GenericBatchesSection() {
 
   return (
     <div className="space-y-2">
-      <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+      <p className="text-sm font-medium text-muted-foreground">
         Twoje poprzednie importy uniwersalne
       </p>
       {flagged.length > 0 && (

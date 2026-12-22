@@ -45,7 +45,7 @@ export const SELECT_TRIGGER = 'h-8 w-full min-w-0 text-xs';
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+      <label className="text-xs text-muted-foreground">
         {label}
       </label>
       {children}

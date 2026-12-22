@@ -140,7 +140,7 @@ function tradeMappedCols(profile: ImportProfile, headers: string[]): Set<number>
 /** Etykieta kolumny do komunikatu: ` „Nagłówek"` lub pusto (kolumna bez nazwy). */
 function colLabel(c: number, headers: string[]): string {
   const h = (headers[c] ?? '').trim();
-  return h ? ` „${h}"` : '';
+  return h ? ` „${h}”` : '';
 }
 
 /** Kolumna „kwoty" operacji: najpierw jawne mapowanie 'amount' w sekcjach gotówkowych,
@@ -211,15 +211,15 @@ export function lintProfile(
         code: 'payment-currency-assumed',
         severity: 'warning',
         message:
-          'Waluta rozliczenia nie jest mapowana z pliku — przyjęto walutę instrumentu. ' +
-          'Dla rachunku w innej walucie (np. instrument USD opłacony z PLN) przeliczenia ' +
-          'FX/MWR będą błędne.',
+          'Plik nie podaje waluty rozliczenia — przyjęliśmy walutę notowania papieru. ' +
+          'Jeśli płacisz z rachunku w innej walucie (np. akcje w USD kupowane za złotówki), ' +
+          'wynik portfela i wpływ walut wyjdą błędnie.',
       });
     } else if (pc.kind === 'const') {
       push({
         code: 'payment-currency-const',
         severity: 'info',
-        message: `Waluta rozliczenia zahardkodowana na „${pc.value}" — upewnij się, że pasuje do rachunku.`,
+        message: `Waluta rozliczenia ustawiona na stałe na „${pc.value}” — upewnij się, że pasuje do rachunku.`,
       });
     }
   }
@@ -231,9 +231,9 @@ export function lintProfile(
     push({
       code: 'ticker-via-regex',
       severity: 'warning',
-      message: `Ticker wyłuskiwany regexem z opisu (${regexTickerSections
+      message: `Ticker wycinany z opisu operacji (${regexTickerSections
         .map((k) => SECTION_LABEL_PL[k])
-        .join(', ')}) — bywa pusty lub łapie zły token; zweryfikuj na próbce.`,
+        .join(', ')}) — bywa pusty albo łapie zły fragment; sprawdź na podglądzie.`,
     });
   }
 
@@ -250,7 +250,7 @@ export function lintProfile(
       code: 'non-skip-default',
       severity: 'info',
       message:
-        `Wiersze bez dopasowanej reguły trafiają do „${profile.defaultClass}", nie są pomijane ` +
+        `Wiersze bez dopasowanej reguły trafiają do „${profile.defaultClass}”, nie są pomijane ` +
         '— sprawdź, czy nic tam nie wpada błędnie.',
     });
   }
@@ -270,9 +270,9 @@ export function lintProfile(
         severity: 'warning',
         count: noTime,
         message:
-          `Brak godziny w ${noTime} z ${allDates.length} operacji (czas 00:00) — wpływa na ` +
-          `kolejność intraday${
-            fxByDatetime ? ' i parowanie nóg FX po (data, czas), które może się skleić.' : '.'
+          `Brak godziny w ${noTime} z ${allDates.length} operacji — operacje z jednego dnia ` +
+          `mogą trafić w złej kolejności${
+            fxByDatetime ? ', a obie strony wymiany walut mogą się źle sparować.' : '.'
           }`,
       });
     }
