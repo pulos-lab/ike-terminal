@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Logo } from '@/components/ui/Logo';
+import { authErrorMessage } from '@/lib/auth-errors';
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 60;
@@ -96,7 +97,7 @@ export function ForgotPasswordPage() {
       });
 
       if (err) {
-        setError(err.message || 'Nieprawidłowy kod lub kod wygasł');
+        setError(authErrorMessage(err, 'Nieprawidłowy kod lub kod wygasł.'));
         return;
       }
 
@@ -172,7 +173,7 @@ export function ForgotPasswordPage() {
           <CardTitle className="text-lg font-semibold">Reset hasła</CardTitle>
           <CardDescription>
             {step === 'email' ? (
-              'Podaj adres email powiązany z kontem'
+              'Podaj adres e-mail, na który założono konto'
             ) : (
               <>
                 Wysłaliśmy kod na <span className="text-foreground font-medium">{email}</span>
@@ -185,7 +186,8 @@ export function ForgotPasswordPage() {
             <form onSubmit={handleRequestOTP} className="space-y-4">
               <Input
                 type="email"
-                placeholder="Email"
+                placeholder="Adres e-mail"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -198,13 +200,13 @@ export function ForgotPasswordPage() {
               {error && <p className="text-sm text-destructive">{error}</p>}
 
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? 'Wysyłanie...' : 'Wyślij kod'}
+                {loading ? 'Wysyłam…' : 'Wyślij kod'}
               </Button>
             </form>
           ) : (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
-                <label className="block text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">
+                <label className="block text-sm font-medium text-muted-foreground mb-2 text-center">
                   Kod weryfikacyjny
                 </label>
                 <div className="flex justify-center gap-2" onPaste={handleOtpPaste}>
@@ -217,6 +219,8 @@ export function ForgotPasswordPage() {
                       type="text"
                       inputMode="numeric"
                       maxLength={1}
+                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                      aria-label={`Cyfra ${index + 1} z ${OTP_LENGTH}`}
                       value={digit}
                       onChange={(e) => handleOtpChange(index, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
@@ -230,7 +234,8 @@ export function ForgotPasswordPage() {
               <div className="space-y-3">
                 <Input
                   type="password"
-                  placeholder="Nowe hasło (min. 8 znaków)"
+                  placeholder="Nowe hasło (co najmniej 8 znaków)"
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -242,7 +247,8 @@ export function ForgotPasswordPage() {
                 />
                 <Input
                   type="password"
-                  placeholder="Potwierdź hasło"
+                  placeholder="Powtórz nowe hasło"
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
@@ -258,20 +264,20 @@ export function ForgotPasswordPage() {
 
               {success && (
                 <p className="text-sm text-success text-center">
-                  Hasło zmienione! Przekierowywanie na stronę logowania...
+                  Hasło zmienione. Przenoszę do logowania…
                 </p>
               )}
 
               <Button type="submit" className="w-full" disabled={loading || success}>
-                {loading ? 'Zmiana hasła...' : 'Zmień hasło'}
+                {loading ? 'Zmieniam hasło…' : 'Zmień hasło'}
               </Button>
 
               <div className="text-center">
                 <p className="text-sm text-muted-foreground">
-                  Nie otrzymałeś kodu?{' '}
+                  Kod nie dotarł? Sprawdź też spam.{' '}
                   {resendCooldown > 0 ? (
-                    <span className="text-muted-foreground/70 tabular-nums">
-                      Wyślij ponownie za {resendCooldown}s
+                    <span className="text-muted-foreground/70 tabular-nums whitespace-nowrap">
+                      Wyślij ponownie za {resendCooldown} s
                     </span>
                   ) : (
                     <button
