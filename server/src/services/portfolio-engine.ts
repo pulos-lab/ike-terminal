@@ -1636,6 +1636,11 @@ export function computeXirr(
   // Terminal cashflow: current portfolio value (inflow)
   cashflows.push({ date: new Date(), amount: currentValue });
 
+  // Pusty portfel (same zerowe przepływy): NPV i jej pochodna są tożsamościowo 0,
+  // więc Newton przerywał na pierwszym kroku i oddawał punkt startowy — pasek
+  // metryk nowego portfela pokazywał „XIRR rocznie +10,00%”.
+  if (cashflows.every((cf) => cf.amount === 0)) return 0;
+
   // Newton-Raphson method for XIRR
   return newtonXirr(cashflows);
 }

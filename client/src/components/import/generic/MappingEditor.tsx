@@ -147,7 +147,7 @@ export function MappingEditor({ draft, sampleRows, onChange }: Props) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="skip">pomiń</SelectItem>
-                <SelectItem value="other">importuj jako „inna operacja"</SelectItem>
+                <SelectItem value="other">importuj jako „inna operacja”</SelectItem>
               </SelectContent>
             </Select>
           </div>

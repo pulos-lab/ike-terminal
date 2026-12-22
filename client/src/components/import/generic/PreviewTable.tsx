@@ -87,7 +87,7 @@ export function PreviewTable({ result }: Props) {
                       {formatQuantity(t.quantity)}
                     </TableCell>
                     <TableCell className="text-right text-xs tabular-nums">
-                      {t.price.toLocaleString('pl-PL', { maximumFractionDigits: 4 })}
+                      {t.price.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
                     </TableCell>
                     <TableCell className="text-right text-xs tabular-nums">
                       {t.value.toLocaleString('pl-PL', { minimumFractionDigits: 2 })}
