@@ -388,7 +388,7 @@ export const api = {
   // Deposits CRUD
   getDeposits: () => request<DepositsResponse>('/portfolio/deposits'),
   createDeposit: (
-    body: { date: string; amount: number },
+    body: { date: string; amount: number; currency?: string },
     type: 'deposit' | 'withdrawal' = 'deposit',
   ) =>
     request<{ id: number }>('/portfolio/deposits', {

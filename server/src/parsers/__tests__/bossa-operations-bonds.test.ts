@@ -40,11 +40,12 @@ describe('parseBossaOperations — kupony obligacji', () => {
     const csv = buildCsv(['2024-04-25;Odsetki od środków pieniężnych;;1,23;PLN']);
     const result = parseBossaOperations(csv, 'batch-test');
 
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0].operationType).toBe('other');
-    expect(result.data[0].subkind).toBeUndefined();
-    // nieznany tytuł → warning w skipped
-    expect(result.skipped.some((s) => s.reason === 'unknown_operation_type')).toBe(true);
+    expect(result.data).toHaveLength(0);
+    // nieznany tytuł → skrzynka „Do wyjaśnienia"
+    expect(result.skipped[0]).toMatchObject({
+      reason: 'unknown_operation_type',
+      raw: { rawType: 'odsetki od środków pieniężnych', hint: { amount: 1.23, currency: 'PLN' } },
+    });
   });
 });
 
@@ -71,14 +72,14 @@ describe('parseBossaOperations — wykup obligacji', () => {
     expect(result.redemptions[0].ticker).toBe('FPC0733');
   });
 
-  it('"Wykup obligacji NIEZNANY123" (ticker nie wygląda na obligację) → fallback other + warning', () => {
+  it('"Wykup obligacji NIEZNANY123" (ticker nie wygląda na obligację) → skrzynka', () => {
     const csv = buildCsv(['2030-01-01;Wykup obligacji NIEZNANY123;;1000,00;PLN']);
     const result = parseBossaOperations(csv, 'batch-test');
 
     expect(result.redemptions).toHaveLength(0);
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0].operationType).toBe('other');
-    expect(result.skipped.some((s) => s.reason === 'unknown_operation_type')).toBe(true);
+    expect(result.data).toHaveLength(0);
+    expect(result.skipped[0]).toMatchObject({ reason: 'unknown_operation_type' });
+    expect(result.skipped[0].raw?.hint?.amount).toBe(1000);
   });
 
   it('brak kolizji: "Wykup certyfikatów INTLGLD46805" zostaje certificate', () => {

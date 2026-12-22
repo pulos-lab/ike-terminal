@@ -1,4 +1,4 @@
-import type { LayoutReport } from 'shared';
+import type { LayoutReport, SkipReason, SkippedRow } from 'shared';
 import { isStrictNumber, normalizeForDetect, parseNumber } from './utils.js';
 
 /**
@@ -394,4 +394,65 @@ export function layoutWarning(
     );
   }
   return notes.length > 0 ? `${broker}, plik "${fileName}": ${notes.join(' ')}` : null;
+}
+
+// ── Utrata wierszy ───────────────────────────────────────────────────────────
+
+/**
+ * Powody, przez które wiersz pliku przepada. Celowe pominięcia (duplikat, stopka,
+ * anulowane zlecenie, rozliczenie) i wiersze w skrzynce „Do wyjaśnienia" stratą nie są.
+ */
+const LOSS_LABELS: Partial<Record<SkipReason, string>> = {
+  missing_date: 'brak daty',
+  missing_isin: 'brak ISIN',
+  missing_name: 'brak nazwy papieru',
+  missing_description: 'brak opisu',
+  invalid_date: 'nieznany zapis daty',
+  invalid_quantity: 'nieprawidłowa ilość',
+  invalid_price: 'nieprawidłowa cena',
+  invalid_fx_rate: 'nieprawidłowy kurs wymiany',
+  fx_currency_mismatch: 'waluta niezgodna z kontem',
+  short_row: 'za mało kolumn',
+  column_shift: 'wartości w złych kolumnach',
+};
+
+const MAX_LOSS_SHARE = 0.1;
+/** Nieznany rodzaj trafia do skrzynki, ale gdy to duża część pliku, broker zmienił zapis. */
+const MAX_UNKNOWN_SIDE_SHARE = 0.3;
+const MIN_LOST_ROWS = 3;
+
+/**
+ * Błąd importu, gdy z pliku przepada zbyt wiele wierszy, albo `null`. Import części
+ * historii kończył się dotąd „sukcesem", a brak widać było dopiero w pozycjach.
+ */
+export function dataLossError(
+  broker: string,
+  fileName: string,
+  parsed: { data: unknown[]; skipped: SkippedRow[] },
+): string | null {
+  const lost = new Map<string, number>();
+  let lostRows = 0;
+  let unknownSides = 0;
+  let inInbox = 0;
+  for (const s of parsed.skipped) {
+    const label = LOSS_LABELS[s.reason];
+    if (label) {
+      lost.set(label, (lost.get(label) ?? 0) + 1);
+      lostRows++;
+    } else if (s.reason === 'invalid_side') unknownSides++;
+    else if (s.raw) inInbox++;
+  }
+  const total = parsed.data.length + lostRows + unknownSides + inInbox;
+  const tooMany = (n: number, share: number) => n >= MIN_LOST_ROWS && n / total > share;
+
+  if (tooMany(unknownSides, MAX_UNKNOWN_SIDE_SHARE)) {
+    lost.set('ani kupno, ani sprzedaż', unknownSides);
+    lostRows += unknownSides;
+  } else if (!tooMany(lostRows, MAX_LOSS_SHARE)) return null;
+
+  const reasons = [...lost].sort((a, b) => b[1] - a[1]).map(([label, n]) => `${label}: ${n}`);
+  return (
+    `Plik "${fileName}" (${broker}): nie udało się odczytać ${lostRows} z ${total} wierszy ` +
+    `(${reasons.join(', ')}). Import zatrzymany, nic nie zostało zapisane.`
+  );
 }

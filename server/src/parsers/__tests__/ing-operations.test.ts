@@ -218,11 +218,11 @@ describe('parseIngOperations — polityka kwarantanny', () => {
     expect(skip?.raw).toBeUndefined(); // zaksięgowane → bez ticketu kwarantanny
   });
 
-  it('nieznany opis w kategorii Dywidendy → other + sygnał bez raw', () => {
+  it('nieznany opis w kategorii Dywidendy → skrzynka, bez księgowania', () => {
     const csv = buildCsv([`01-02-2024;Dywidendy;Wyrównanie dywidendy XYZ;12.34;12.34;PLN`]);
     const result = parseIngOperations(csv, 'batch-test');
-    expect(result.data[0]?.operationType).toBe('other');
-    expect(result.skipped[0]?.raw).toBeUndefined();
+    expect(result.data).toHaveLength(0);
+    expect(result.skipped[0]?.raw?.hint?.amount).toBe(12.34);
   });
 
   it('nieznany opis w kategorii transakcyjnej/pustej → NIE księgowany, kwarantanna z raw', () => {

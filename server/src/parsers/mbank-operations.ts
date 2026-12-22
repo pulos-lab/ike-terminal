@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import type { CashOperation, ParseResult, SkippedRow } from 'shared';
+import type { AliasedRow, CashOperation, ParseResult, SkippedRow } from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
@@ -10,6 +10,8 @@ import {
   rawRowForWarning,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { operationTypeKey, routeUnknownOperation } from './alias-ops.js';
 
 const MBANK_OPS_SPEC = {
   broker: 'mBank eMakler',
@@ -91,7 +93,7 @@ const UNBLOCK_RE = /^Odblokowanie\s/;
 /**
  * Korekta dywidendy: "Korekta dywidendy CY1000031710 (ASBIS) z dnia 2022-12-01".
  *
- * Wzorzec z REALNEGO wyciągu produkcyjnego. Do tej pory taki wiersz lądował
+ * Wzorzec z REALNEGO wyciągu produkcyjnego. Dawniej taki wiersz lądował
  * jako `other`, czyli poza panelem Dywidend i poza sumą dywidend — mimo że to
  * dopłata do wcześniejszej wypłaty. eMakler używa tu krótkiego zapisu
  * `<ISIN> (<TICKER>)`, innego niż długa forma obsługiwana przez DIVIDEND_RE.
@@ -109,9 +111,9 @@ const DIVIDEND_CORRECTION_RE = /^Korekta\s+dywidendy\s+(\S+)\s*\(([^)]+)\)/i;
  * w produkcyjnym wierszu „Korekta dywidendy CY1000031710 (ASBIS)".
  *
  * Wzorzec jest wąski (wymaga dokładnie tego kształtu), więc pomyłka nic nie
- * kosztuje: brak dopasowania = wiersz ląduje w `other`, czyli dokładnie tam,
+ * kosztuje: brak dopasowania = wiersz ląduje w skrzynce, czyli dokładnie tam,
  * gdzie trafiłby bez tej gałęzi. Zysk przy trafieniu: dywidenda w panelu
- * Dywidend zamiast w „Inne".
+ * Dywidend bez pytania użytkownika.
  */
 const DIVIDEND_SHORT_RE = /^Dywidenda:\s*DP:\s*(\d{4}-\d{2}-\d{2})\s+(\S+)\s*\(([^)]+)\)/i;
 
@@ -154,9 +156,12 @@ function readAmount(
  */
 const LIMIT_INFO_RE = /^IK(?:E|ZE)\s+WYPE[ŁL]NIONY\s+LIMIT/i;
 
+const ISIN_IN_TEXT_RE = /\b[A-Z]{2}[A-Z0-9]{9}\d\b/;
+
 export function parseMbankOperations(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<CashOperation> {
   const lines = csvContent.split('\n');
 
@@ -176,6 +181,7 @@ export function parseMbankOperations(
   const evidence = new RowEvidence();
   const operations: CashOperation[] = [];
   const skipped: SkippedRow[] = [];
+  const aliased: AliasedRow[] = [];
   const warnings: string[] = [];
   /** Wiersze, w których kwotę trzeba było wziąć z dalszej kolumny niż trzecia. */
   let amountFromLaterColumn = 0;
@@ -345,21 +351,38 @@ export function parseMbankOperations(
       continue;
     }
 
-    // ── Unknown operation type ──
-    // Wzorzec Bossy: wiersz KSIĘGUJEMY jako 'other' (saldo się zgadza), a w
-    // `skipped` zostawiamy sygnał BEZ `raw` — celowo nie robimy ticketu
-    // kwarantanny, bo jej flow (rozwiąż = dodaj wpis ręcznie) zdublowałby
-    // zaksięgowaną operację. Wcześniej: zero sygnału, klasyfikacja po cichu.
-    skipped.push({ row: rowNum, reason: 'unknown_operation_type', paperName: description });
-    operations.push({
-      date: isoDate,
-      operationType: 'other',
-      description,
-      amount,
-      currency: 'PLN',
-      source: 'mbank',
-      importBatch,
-    });
+    // ── Nieznany typ → skrzynka „Do wyjaśnienia" (bez księgowania) ──
+    const isin = ISIN_IN_TEXT_RE.exec(description)?.[0];
+    routeUnknownOperation(
+      {
+        row: {
+          row: rowNum,
+          reason: 'unknown_operation_type',
+          paperName: description,
+          raw: {
+            rawType: operationTypeKey(description),
+            headers: headers.map((h) => h.trim()),
+            cells: row,
+            hint: {
+              date: isoDate.slice(0, 10),
+              amount,
+              currency: 'PLN',
+              symbol: isin,
+              description,
+            },
+          },
+        },
+        date: isoDate,
+        amount,
+        currency: 'PLN',
+        description,
+        ticker: isin, // konwencja mBanku — patrz gałąź DIVIDEND_RE
+        source: 'mbank',
+        importBatch,
+      },
+      ctx,
+      { operations, skipped, aliased },
+    );
   }
 
   if (amountFromLaterColumn > 0) {
@@ -376,6 +399,7 @@ export function parseMbankOperations(
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
     layout,
+    aliased,
   };
 }
 

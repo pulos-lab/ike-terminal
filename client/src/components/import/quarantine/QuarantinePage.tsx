@@ -158,7 +158,7 @@ async function createEntryFromHint(
   }
   if (kind === 'deposit') {
     const res = await api.createDeposit(
-      { date: h.date!, amount: Math.abs(h.amount!) },
+      { date: h.date!, amount: Math.abs(h.amount!), currency: h.currency },
       h.amount! < 0 ? 'withdrawal' : 'deposit',
     );
     return res.id;
@@ -1019,6 +1019,7 @@ export function QuarantineSection() {
           date: hint?.date,
           amount: hint?.amount !== undefined ? Math.abs(hint.amount) : undefined,
           type: hint?.amount !== undefined && hint.amount < 0 ? 'withdrawal' : 'deposit',
+          currency: hint?.currency,
         }}
         onCreated={(id) => handleCreated('cash_operation', id)}
       />

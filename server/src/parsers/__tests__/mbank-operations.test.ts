@@ -113,15 +113,6 @@ describe('parseMbankOperations', () => {
     expect(result.skipped[0].reason).toBe('settlement_record');
   });
 
-  it('classifies unknown operations as other', () => {
-    const csv = buildCsv(['01.01.2026 10:00:00,Jaki\u015b nieznany typ operacji,100']);
-
-    const result = parseMbankOperations(csv, 'batch-test');
-
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0].operationType).toBe('other');
-  });
-
   it('returns empty result for empty CSV', () => {
     const result = parseMbankOperations('', 'batch-test');
     expect(result.data).toHaveLength(0);
@@ -163,10 +154,11 @@ describe('parseMbankOperations', () => {
 
     const result = parseMbankOperations(csv, 'batch-test');
 
-    // Zwrot nadpłaty z redukcji zapisu zostaje nieklasyfikowany — to nie przelew
+    // Zwrot nadpłaty z redukcji zapisu czeka w skrzynce — to nie przelew
     // z banku ani dywidenda. Korekta dywidendy trafia natomiast do Dywidend:
     // ekonomicznie jest dopłatą do wcześniejszej wypłaty, a nie „innym" ruchem.
-    expect(result.data.map((o) => o.operationType)).toEqual(['other', 'dividend']);
+    expect(result.data.map((o) => o.operationType)).toEqual(['dividend']);
+    expect(result.skipped.map((s) => s.reason)).toEqual(['unknown_operation_type']);
   });
 
   it('kwota w DALSZEJ kolumnie (dodatkowe puste pole) nie ginie jako zerowa', () => {
@@ -176,26 +168,23 @@ describe('parseMbankOperations', () => {
 
     const result = parseMbankOperations(csv, 'batch-test');
 
-    // Sygnał „nieznany opis" w skipped jest celowy — wiersz i tak jest
-    // zaksięgowany jako 'other', nic nie ginie.
+    // Opis jest nieznany, więc wiersz idzie do skrzynki — ale z właściwą kwotą.
     expect(result.skipped.map((s) => s.reason)).toEqual(['unknown_operation_type']);
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0].amount).toBe(21);
+    expect(result.skipped[0].raw?.hint?.amount).toBe(21);
     expect(result.warnings?.join(' ')).toContain('dalszej kolumnie');
   });
 
-  it('nieznany opis: zaksięgowany jako other + sygnał w skipped BEZ raw', () => {
-    const csv = buildCsv(['15.12.2021 11:00:00,Zupełnie nowy tytuł operacji,"50,00"']);
+  it('nieznany opis: do skrzynki, bez księgowania; numer z opisu nie wchodzi do klucza typu', () => {
+    const csv = buildCsv(['15.12.2021 11:00:00,Premia lojalnościowa 33333333 za 2021,"50,00"']);
 
     const result = parseMbankOperations(csv, 'batch-test');
 
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0].operationType).toBe('other');
-    const signal = result.skipped.find((s) => s.reason === 'unknown_operation_type');
-    expect(signal?.paperName).toBe('Zupełnie nowy tytuł operacji');
-    // Brak `raw` = brak ticketu kwarantanny — celowo: wiersz JEST zaksięgowany,
-    // a flow resolve (dodaj wpis ręcznie) zdublowałby operację.
-    expect(signal?.raw).toBeUndefined();
+    expect(result.data).toHaveLength(0);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0].raw).toMatchObject({
+      rawType: 'premia lojalnościowa # za #',
+      hint: { date: '2021-12-15', amount: 50, currency: 'PLN' },
+    });
   });
 
   it('nie bierze za kwotę czegoś, co liczbą nie jest', () => {
