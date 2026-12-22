@@ -24,6 +24,7 @@
  * = `op.amount`; transakcje = `sign(K=-1,S=1) × total`, księgowane w `paymentCurrency`
  * po `fxRate` brokera gdy różna od waluty notowania.
  */
+import { settleCfdCash } from './cfd-cash.js';
 import { getAllPortfolios, getPortfolio } from '../db/portfolio-registry.js';
 import { getAllTransactions } from '../db/transactions-repo.js';
 import {
@@ -105,7 +106,7 @@ export function buildCashDeltas(
     deltas.push({ date: op.date, currency: op.currency.toUpperCase(), amount: op.amount });
   }
 
-  for (const tx of transactions) {
+  for (const tx of settleCfdCash(transactions)) {
     const sign = tx.side === 'K' ? -1 : 1;
     const quoteCcy = tx.currency.toUpperCase();
     const payCcy = (tx.paymentCurrency || tx.currency).toUpperCase();

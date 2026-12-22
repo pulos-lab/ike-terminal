@@ -66,8 +66,9 @@ const MAX_MEMO_ENTRIES = 24;
  * v10: syntetyczne wpisy dla papierów bez ticker_map (delisted) — wycena z cen
  *     transakcji zamiast twardego zera (koniec startu wykresu od −50% i skoków
  *     przy sprzedaży) + metadane unpricedInstruments.
+ * v11: gotówka z CFD = wynik netto brokera, nie różnica cen obu nóg (cfd-cash.ts).
  */
-const ENGINE_VERSION = 10;
+const ENGINE_VERSION = 11;
 
 const memo = new Map<string, Promise<HistoryResult>>();
 

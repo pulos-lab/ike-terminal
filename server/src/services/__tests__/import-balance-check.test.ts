@@ -140,16 +140,15 @@ describe('kontrola sald przy imporcie', () => {
       expect(r.text).toContain('różnica -300,00 PLN');
     });
 
-    it('wynik CFD ma własny komunikat i nie udaje zgubionych wierszy', async () => {
+    it('wynik CFD z Closed Positions zgadza się z sumą, brak pozycji → ostrzeżenie', async () => {
       const close: Row = ['Close trade', 'GOLD', 'GOLD', '04/01/2024 11:00:00', 400, 2, 'Profit'];
+      const swap: Row = ['Swap', 'GOLD', 'GOLD', '04/01/2024 11:00:00', -9, 3, 'Swap'];
       const position =
-        'GOLD|CFD|GOLD|BUY|0.1|2000.5|03/01/2024 11:00:00|2010.5|04/01/2024 11:00:00||400|400|||||0||0|0|||Manual|502|'
+        'GOLD|CFD|GOLD|BUY|0.1|2000.5|03/01/2024 11:00:00|2010.5|04/01/2024 11:00:00||391|400|||||0||9|0|||Manual|502|'
           .split('|')
           .map((c) => (/^\d+(\.\d+)?$/.test(c) ? Number(c) : c));
-      const r = await xtb([DEPOSIT, close], 5400, [position]);
-      expect(r.text).not.toMatch(BALANCE);
-      // 0,1 × (2010,5 − 2000,5) = 1 PLN w parze K/S wobec 400 PLN wyniku z pliku
-      expect(r.text).toMatch(/Kontrakty CFD: .*400,00 PLN.*niższe niż w XTB o 399,00 PLN/);
+      expect((await xtb([DEPOSIT, close, swap], 5391, [position])).text).not.toMatch(BALANCE);
+      expect((await xtb([DEPOSIT, close, swap], 5391)).text).toContain('różnica -391,00 PLN');
     });
   });
 
