@@ -17,53 +17,52 @@ const FEATURES = [
     icon: Upload,
     title: 'Import z brokerów',
     description:
-      'Automatyczny import z Bossa, mBank, DEGIRO, XTB i Interactive Brokers. Inny broker? Uniwersalny import CSV/XLSX z pomocą AI.',
+      'Automatyczny import z XTB, mBanku, Bossy, DEGIRO, ING, PKO BP, Trading 212 i Interactive Brokers. Inny broker? Uniwersalny import CSV lub XLSX z pomocą AI.',
   },
   {
     icon: Shield,
-    title: 'IKE / IKZE ready',
+    title: 'IKE i IKZE',
     description:
-      'Konta emerytalne z pilnowaniem rocznych limitów wpłat, historią wpłat i ustawieniami prowizji.',
+      'Roczne limity wpłat pod kontrolą, dywidendy bez podatku Belki, historia wpłat i domyślne prowizje.',
   },
   {
     icon: Coins,
     title: 'Dywidendy i podatek u źródła',
     description:
-      'Automatyczne wykrywanie wypłat dywidend, podatek u źródła policzony po polsku, historia gotówki i wpłat.',
+      'Wypłaty dywidend wykrywane automatycznie, podatek u źródła liczony według polskich zasad, historia gotówki i wpłat.',
   },
   {
     icon: LayoutDashboard,
-    title: 'Dashboard z benchmarkiem',
+    title: 'Wynik na tle indeksów',
     description:
-      'Porównaj zwrot portfela z indeksami (S&P 500, WIG, NASDAQ). MWR, TWR, Sharpe, Max Drawdown i więcej.',
+      "Porównaj zwrot portfela z WIG, S&P 500 i NASDAQ. MWR, TWR, wskaźnik Sharpe'a, maksymalne obsunięcie i więcej.",
   },
   {
     icon: Zap,
     title: 'Ceny na żywo',
-    description:
-      'Bieżące wyceny z GPW, NewConnect, Catalyst, NYSE, NASDAQ i XETRA — zawsze aktualne dane.',
+    description: 'Bieżące notowania z GPW, NewConnect, Catalyst, NYSE, NASDAQ i XETRA.',
   },
   {
     icon: Globe,
-    title: 'Multi-walutowy',
+    title: 'Wiele walut',
     description:
-      'PLN, USD, EUR, GBP, CAD i więcej. Automatyczne przeliczanie kursów walut i historia wymian.',
+      'PLN, USD, EUR, GBP, CAD i więcej. Kursy przeliczane automatycznie, z historią wymian i wpływem walut na wynik.',
   },
 ];
 
-const BROKERS = [
-  { name: 'Bossa', color: '#dc2626' },
-  { name: 'mBank', color: '#2563eb' },
-  { name: 'DEGIRO', color: '#0891b2' },
-  { name: 'XTB', color: '#16a34a' },
-  { name: 'IBKR', color: '#b91c1c' },
-];
+// Zgodne z kafelkami w oknie importu (broker-import-config.ts). Same nazwy, bez
+// kolorowych „logo” z pierwszej litery: barwy nie były barwami marek, a przy
+// ośmiu brokerach robiły z sekcji tęczę.
+const BROKERS = ['XTB', 'mBank', 'Bossa', 'DEGIRO', 'ING', 'PKO BP', 'Trading 212', 'IBKR'];
 
 export function LandingPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#0b0a09] text-foreground">
+    // `dark` na korzeniu: strona startowa ma ciemne tło na sztywno, więc tokeny
+    // (text-foreground w nagłówkach, logo) też muszą być ciemne. Bez tego po wybraniu
+    // jasnego motywu w aplikacji nagłówki znikały — ciemny tekst na ciemnym tle.
+    <div className="dark min-h-screen bg-[#0b0a09] text-foreground">
       {/* ── Header ────────────────────────────────────────────────────── */}
       <header className="border-b border-stone-800/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
@@ -79,7 +78,7 @@ export function LandingPage() {
               onClick={() => navigate('/login?register=1')}
               className="text-sm bg-amber-500 hover:bg-amber-600 text-stone-950 font-semibold px-4 py-2 rounded-lg transition-colors"
             >
-              Rozpocznij
+              Załóż konto
             </button>
           </div>
         </div>
@@ -130,7 +129,7 @@ export function LandingPage() {
       <section id="demo" className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
         <div className="text-center mb-8">
           <h2 className="text-xl sm:text-2xl font-bold mb-2 tracking-tight">
-            Zobacz jak to działa — naprawdę
+            Zobacz, jak to działa — naprawdę
           </h2>
           <p className="text-stone-500 text-sm max-w-xl mx-auto">
             To nie makieta. Jedno kliknięcie otwiera prawdziwą aplikację na przykładowym portfelu
@@ -178,10 +177,8 @@ export function LandingPage() {
       <section className="border-t border-stone-800/60 bg-[#0d0c0a]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
           <div className="text-center mb-12">
-            <h2 className="text-xl sm:text-2xl font-bold mb-2 tracking-tight">Funkcjonalności</h2>
-            <p className="text-stone-500 text-sm">
-              Wszystko czego potrzebujesz do zarządzania portfelem
-            </p>
+            <h2 className="text-xl sm:text-2xl font-bold mb-2 tracking-tight">Co potrafi TIX</h2>
+            <p className="text-stone-500 text-sm">Od importu wyciągu po podatek od dywidend</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {FEATURES.map((f) => {
@@ -208,27 +205,24 @@ export function LandingPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-center">
           <h2 className="text-lg sm:text-xl font-bold mb-2 tracking-tight">Obsługiwani brokerzy</h2>
           <p className="text-stone-500 text-sm mb-8">
-            Importuj dane jednym klikiem — auto-detekcja formatu
+            Wgrywasz plik, a TIX sam rozpoznaje, od którego brokera pochodzi
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10">
-            {BROKERS.map((b) => (
-              <div key={b.name} className="flex items-center gap-2">
-                <div
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold text-white"
-                  style={{ backgroundColor: b.color }}
-                >
-                  {b.name[0]}
-                </div>
-                <span className="text-stone-300 font-medium">{b.name}</span>
-              </div>
+          <ul className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+            {BROKERS.map((name) => (
+              <li
+                key={name}
+                className="border border-stone-800 bg-[#141210] text-stone-300 font-medium text-sm px-3.5 py-1.5 rounded-lg"
+              >
+                {name}
+              </li>
             ))}
-          </div>
+          </ul>
           <p className="text-stone-600 text-xs mt-6">
             …i inni — uniwersalny import CSV/XLSX dopasuje się do formatu Twojego brokera.
           </p>
+          {/* „Nie łączymy się z Twoim kontem” stoi już pod przyciskami w nagłówku strony. */}
           <p className="text-stone-500 text-sm mt-6 max-w-xl mx-auto">
-            Nie łączymy się z Twoim kontem — importujesz wyciąg, który sam pobierasz od brokera.
-            Parsery przetestowane na setkach prawdziwych wyciągów.
+            Parsery sprawdzamy na setkach prawdziwych wyciągów.
           </p>
         </div>
       </section>
@@ -247,7 +241,7 @@ export function LandingPage() {
               onClick={() => navigate('/login?register=1')}
               className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-semibold px-8 py-3 rounded-lg transition-colors inline-flex items-center gap-2"
             >
-              Utwórz konto
+              Załóż darmowe konto
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
@@ -263,7 +257,7 @@ export function LandingPage() {
 
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <footer className="border-t border-stone-800/60 py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between text-xs text-stone-600">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-center text-xs text-stone-600">
           <span>&copy; {new Date().getFullYear()} TIX Terminal</span>
           {/* Atrybucja wymagana licencją lightweight-charts — zastępuje logo na wykresach
               (patrz CHART_ATTRIBUTION_LOGO w lib/chart-options.ts). */}
