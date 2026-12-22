@@ -62,7 +62,7 @@ const IGNORED_TOKENS = new Set([
  *  (żeby „TECH" trafiło w „TECHNOLOGY", ale „REL" już nie w „RELIANCE"). */
 const MIN_PREFIX_LEN = 4;
 
-function tokenize(value: string): string[] {
+export function tokenizeCompanyName(value: string): string[] {
   return value
     .toUpperCase()
     .split(/[^A-Z0-9ĄĆĘŁŃÓŚŹŻ]+/)
@@ -82,7 +82,7 @@ function tokenize(value: string): string[] {
  * różni od wejścia (wołający nie powtarza wtedy tego samego zapytania).
  */
 export function searchableCompanyName(value: string): string | null {
-  const tokens = tokenize(value);
+  const tokens = tokenizeCompanyName(value);
   if (tokens.length === 0) return null;
   const query = tokens.join(' ');
   return query === value.trim().toUpperCase() ? null : query;
@@ -119,9 +119,9 @@ function symbolMatches(query: string, symbol: string): boolean {
  * Prefiksy dopuszczamy dopiero przy zapytaniach wielotokenowych, gdzie pozostałe
  * tokeny niosą wystarczający kontekst („MICRON TECH" → „Micron Technology").
  */
-function nameMatches(query: string, name: string): boolean {
-  const qt = tokenize(query);
-  const nt = tokenize(name);
+export function nameMatches(query: string, name: string): boolean {
+  const qt = tokenizeCompanyName(query);
+  const nt = tokenizeCompanyName(name);
   if (qt.length === 0 || nt.length === 0) return false;
 
   if (qt.length === 1) {

@@ -118,4 +118,66 @@ describe('ticker-map-repo — provisional stub / anchor', () => {
       expect(repo.getTickerByIsin(stubEntry().isin, PID)?.ticker).toBe('NSP.WA');
     });
   });
+
+  describe('findIsinByName', () => {
+    const add = (isin: string, ticker: string, name: string) =>
+      repo.upsertTickerMapEntry(
+        { isin, ticker, name, exchange: 'GPW', currency: 'PLN', priceSource: 'yahoo' },
+        PID,
+      );
+    const find = (paper: string) => repo.findIsinByName(paper, PID)?.isin ?? null;
+
+    it.each([
+      ['prawo poboru jako stub', 'XYZ-PP', 'XYZ-PP'],
+      ['prawo poboru rozpoznane na ticker akcji', 'XYZ.WA', 'Xyz'],
+      ['PDA w nazwie wpisu', 'XYZA.WA', 'XYZ-PDA'],
+    ])('akcje nie trafiają we wpis prawa: %s', (_opis, ticker, name) => {
+      add(name === 'XYZ-PDA' ? 'PLXYZ0000022' : 'XYZ-PP', ticker, name);
+      expect(find('XYZ')).toBeNull();
+    });
+
+    it('prawo trafia we własny wpis, nie w akcje', () => {
+      add('XYZ', 'XYZ.WA', 'XYZ-PP Holding');
+      add('XYZ-PP', 'XYZ.WA', 'Xyz');
+      expect(find('XYZ-PP')).toBe('XYZ-PP');
+    });
+
+    // Skróty i nazwy z publicznej listy spółek GPW — każde trafienie dawał dawny LIKE.
+    it.each([
+      ['KGHM', 'KGH.WA', 'KGHM Polska Miedz S.A.'],
+      ['HANDLOWY', 'BHW.WA', 'Bank Handlowy w Warszawie S.A.'],
+      ['ORLEN', 'PKN.WA', 'Polski Koncern Naftowy ORLEN S.A.'],
+      ['ALLEGRO', 'ALE.WA', 'Allegro.eu SA'],
+      ['STALPROFI', 'STF.WA', 'Stalprofil S.A.'], // skrót ucięty do 9 znaków
+      ['PEPCO', 'PCO.WA', 'Pepco Group N.V.'], // inna forma prawna niż na liście GPW
+      ['ORACLE CORP', 'ORCL', 'Oracle Corporation'], // forma prawna ucięta w pliku
+      ['CDR', 'CDR.WA', 'CD PROJEKT S.A.'], // po kodzie tickera
+    ])('%s trafia w %s (%s)', (paper, ticker, name) => {
+      add('REAL-ISIN', ticker, name);
+      expect(find(paper)).toBe('REAL-ISIN');
+    });
+
+    it.each([
+      ['COMP', 'CPR.WA', 'Comperia.pl S.A.'],
+      ['ENTER', 'FOR.WA', 'Forever Entertainment S.A.'],
+      ['CAPITAL', 'MCI.WA', 'MCI Capital ASI S.A.'],
+      ['ENERGY', 'CLC.WA', 'Columbus Energy S.A.'],
+      ['MENNICA', 'MNS.WA', 'Mennica Skarbowa S.A.'],
+    ])('%s NIE trafia w cudzą spółkę %s (%s)', (paper, ticker, name) => {
+      add('REAL-ISIN', ticker, name);
+      expect(find(paper)).toBeNull();
+    });
+
+    it('wpis bez nazwy (kolumna dopuszcza NULL) nie wywraca wyszukiwania', () => {
+      add('REAL-ISIN', 'QQQ.WA', null as unknown as string);
+      expect(find('XYZ')).toBeNull();
+      expect(find('QQQ')).toBe('REAL-ISIN');
+    });
+
+    it('kilka różnych papierów pasujących do skrótu = brak rozpoznania', () => {
+      add('ISIN-A', 'AAA.WA', 'Nowaspolka Polska');
+      add('ISIN-B', 'BBB.WA', 'Nowaspolka Czechy');
+      expect(find('NOWASPOLKA')).toBeNull();
+    });
+  });
 });
