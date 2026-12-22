@@ -23,7 +23,7 @@ import {
   netDividendAmount,
 } from './utils.js';
 import { routeUnknownOperation } from './alias-ops.js';
-import { CashTally, formatAmount, isAwaitingOrIgnored } from './balance-check.js';
+import { CashTally, isAwaitingOrIgnored } from './balance-check.js';
 import { RowEvidence } from './layout-guard.js';
 import { inspectXtbLayout } from './xtb-layout.js';
 
@@ -844,7 +844,14 @@ export async function parseXtbFile(
   // pozycji CFD (np. OIL na koncie z akcjami), co nie zmienia semantyki Amount
   // sprzedaży akcji. Bez kolumny Ticker sygnałem pozostaje brak jakiegokolwiek
   // wiersza close trade w pliku.
-  const fileHasCloseTrades = closeTradePL.size > 0;
+  // „close trade" instrumentu CFD się nie liczy także bez kolumny Ticker: jest też nowy
+  // szablon z samym „Instrument" i brany był za stary — sprzedaż w EUR zapisywała się
+  // wtedy w PLN po cenie w EUR.
+  const isCfd = (symbol: string) =>
+    (categoryMap.get(symbol) ?? inferCategoryFromSymbol(symbol)) === 'cfd';
+  const fileHasCloseTrades = rawRows.some(
+    (r) => r.type === 'close trade' && r.symbol && !isCfd(r.symbol),
+  );
   const saleAmountIsFullValue = layout.hasTicker || !fileHasCloseTrades;
   const closeTradeCursor = new Map<string, number>();
   /** Zdejmij kolejny niezużyty P/L pod kluczem (FIFO, jak prowizje). */
@@ -1601,35 +1608,11 @@ export async function parseXtbFile(
     );
   }
 
-  // ── Suma kontrolna pliku bez wierszy CFD i czekających w skrzynce ──
-  const isCfd = (symbol: string) =>
-    (categoryMap.get(symbol) ?? inferCategoryFromSymbol(symbol)) === 'cfd';
-  // Wynik i koszty CFD stoją w pliku w walucie konta, a my mamy parę K/S po cenach
-  // instrumentu (bez mnożnika kontraktu). Silnik koryguje tym WYNIK transakcji, salda
-  // gotówki nie — różnicę zgłaszamy osobno, żeby nie udawała zgubionych wierszy.
-  const cfdInFile = rawRows
-    .filter(
-      (r) =>
-        r.symbol &&
-        (r.type === 'close trade' || COST_OPERATION_TYPES.has(r.type)) &&
-        isCfd(r.symbol),
-    )
-    .reduce((sum, r) => sum + r.amount, 0);
-  const cfdBooked = cfdTransactions.reduce(
-    (sum, t) => sum + (t.side === 'K' ? -1 : 1) * t.total,
-    0,
-  );
-  const cfdGap = roundTo2(cfdBooked - cfdInFile);
-  if (Math.abs(cfdGap) > 1) {
-    warnings.push(
-      `Kontrakty CFD: ich wynik i koszty z tego pliku to ${formatAmount(cfdInFile, accountCurrency)}. ` +
-        `W zamkniętych transakcjach są ujęte, ale saldo gotówki w aplikacji będzie przez nie ` +
-        `${cfdGap > 0 ? 'wyższe' : 'niższe'} niż w XTB o ${formatAmount(Math.abs(cfdGap), accountCurrency)}.`,
-    );
-  }
+  // ── Suma kontrolna pliku bez wierszy czekających w skrzynce ──
+  // Wynik CFD z Cash Operations mamy z Closed Positions — do gotówki dolicza go
+  // `settleCfdCash`, więc porównanie obejmuje także kontrakty.
   const cash = new CashTally();
   cash.add(accountCurrency, fileTotal ?? rawRows.reduce((sum, r) => sum + r.amount, 0));
-  cash.add(accountCurrency, cfdGap);
   const amountByRow = new Map(rawRows.map((r) => [r.rowNum, r.amount]));
   for (const s of [...txSkipped, ...opsSkipped]) {
     if (isAwaitingOrIgnored(s)) cash.add(accountCurrency, -(amountByRow.get(s.row) ?? 0));

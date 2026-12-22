@@ -1161,6 +1161,59 @@ describe('parseXtbFile — szablon z kolumną Ticker a wiersze close trade (CFD)
   });
 });
 
+describe('parseXtbFile — nowy szablon z samym „Instrument", bez kolumny Ticker', () => {
+  const build = async (closeTradeInstrument: string) => {
+    const wb = new ExcelJS.Workbook();
+    const closed = wb.addWorksheet('Closed Positions');
+    closed.addRow(
+      'Instrument|Category|Ticker|Type|Volume|Open Price|Open Time (UTC)|Close Price|Close Time (UTC)|Commission|Swap|Rollover|Gross Profit|Position ID'.split(
+        '|',
+      ),
+    );
+    closed.addRow(
+      ['Ubisoft', 'STOCK', 'UBI.FR', 'BUY', 20, 2, '03/01/2024 10:00:00', 2.04].concat([
+        '05/01/2024 10:00:00',
+        0,
+        0,
+        0,
+        3.4,
+        '501',
+      ] as never[]),
+    );
+    closed.addRow(
+      ['Gold', 'CFD', 'GOLD', 'BUY', 0.1, 2000, '03/01/2024 11:00:00', 2010].concat([
+        '04/01/2024 11:00:00',
+        0,
+        0,
+        0,
+        400,
+        '502',
+      ] as never[]),
+    );
+    const cash = wb.addWorksheet('Cash Operations');
+    cash.addRow(['Type', 'Instrument', 'Time', 'Amount', 'ID', 'Comment', 'Product']);
+    for (const r of [
+      ['Stock purchase', 'Ubisoft', '03/01/2024 10:00:00', -170.4, 1, 'OPEN BUY 20 @ 2.000'],
+      ['Close trade', closeTradeInstrument, '04/01/2024 11:00:00', 400, 2, 'Profit of position'],
+      ['Stock sell', 'Ubisoft', '05/01/2024 10:00:00', 173.73, 3, 'CLOSE BUY 20 @ 2.040'],
+    ])
+      cash.addRow([...r, 'My Trades']);
+    const buf = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const result = await parseXtbFile(buf, 'b1', 'PLN_12345_test.xlsx');
+    return result.transactions.data.find((t) => t.side === 'S' && t.category !== 'cfd')!;
+  };
+
+  it('zamknięcie CFD nie zmienia znaczenia kwoty sprzedaży: waluta i kurs z pliku', async () => {
+    const sell = await build('Gold');
+    expect(sell).toMatchObject({ currency: 'EUR', paymentCurrency: 'PLN', price: 2.04 });
+    expect(sell.fxRate).toBeCloseTo(173.73 / 40.8, 5);
+  });
+
+  it('zamknięcie akcji nadal oznacza stary szablon (kwota = nominał otwarcia)', async () => {
+    expect((await build('Inna Spółka')).fxRate).toBeUndefined();
+  });
+});
+
 describe('parseXtbFile — aliasy ISIN (konwersja PDA→akcje REXA→REX)', () => {
   const rexaBuy = (time: string) => ({
     id: 1,

@@ -110,6 +110,27 @@ describe('computePortfolioHistory — cash flow transakcji w paymentCurrency', (
     expect(value).toBeCloseTo(1100, 1);
   });
 
+  it('zamknięty CFD zmienia wartość portfela o wynik netto brokera, nie o różnicę cen nóg', async () => {
+    mockHistory([]);
+    const cfd = usdBuy({
+      paperName: 'GOLD',
+      isin: 'GOLD',
+      currency: 'PLN',
+      category: 'cfd',
+      source: 'xtb',
+      cfdPositionId: '502',
+    });
+    const close = { cfdGrossProfit: 400, swap: 10, total: 101, value: 101, price: 10.1 };
+    const { history } = await computePortfolioHistory(
+      [cfd, { ...cfd, ...close, date: '2024-03-06T10:00:00', side: 'S' }],
+      [plnDeposit],
+      new Map(),
+      'WIG',
+      'none',
+    );
+    expect(history[history.length - 1].portfolioValue).toBeCloseTo(1390, 1);
+  });
+
   it('forward-fill kursu: transakcja w weekend bierze ostatni kurs ≤ data', async () => {
     mockHistory([
       { date: '2024-03-01', close: 4.0 }, // ostatni punkt przed datą tx (05)

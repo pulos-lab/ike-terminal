@@ -46,7 +46,7 @@ export function changeFromRunningBalance(
   return roundTo2(chronological[chronological.length - 1].balance - (first.balance - first.amount));
 }
 
-export const formatAmount = (amount: number, currency: string) =>
+const formatAmount = (amount: number, currency: string) =>
   `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`.trim();
 
 /**

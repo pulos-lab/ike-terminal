@@ -45,6 +45,7 @@ import {
 } from './spin-off-transform.js';
 import { expireOptions, resolveOptionExpirySettlements } from './option-expiry-transform.js';
 import { computePositionDayChange } from './day-change.js';
+import { settleCfdCash } from './cfd-cash.js';
 import { getDb } from '../db/connection.js';
 import {
   BENCHMARKS,
@@ -2430,7 +2431,7 @@ export async function computePortfolioHistory(
     }
     return best !== null ? (map.get(best) ?? null) : null;
   };
-  for (const tx of transactions) {
+  for (const tx of settleCfdCash(transactions)) {
     const date = tx.date.split('T')[0];
     const sign = tx.side === 'K' ? -1 : 1;
     const quoteCcy = normalizeCurrency(tx.currency);
@@ -3108,7 +3109,7 @@ export function computeCashBalances(
   // zostaje waluta notowania — funkcja jest synchroniczna i nie ma dostępu do
   // dziennych kursów historycznych; rozbieżność wobec historii świadoma (follow-up:
   // przekazanie lookupu kursów).
-  for (const tx of transactions) {
+  for (const tx of settleCfdCash(transactions)) {
     const sign = tx.side === 'K' ? -1 : 1;
     const payCcy = (tx.paymentCurrency || tx.currency).toUpperCase();
     if (payCcy !== tx.currency.toUpperCase() && tx.fxRate && tx.fxRate > 0) {
