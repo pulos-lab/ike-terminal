@@ -593,7 +593,12 @@ router.post(
   '/deposits',
   asyncHandler((req, res) => {
     const pid = req.portfolioId;
-    const { date, amount, type } = req.body as DepositInput & { type?: 'deposit' | 'withdrawal' };
+    const {
+      date,
+      amount,
+      type,
+      currency = 'PLN',
+    } = req.body as DepositInput & { type?: 'deposit' | 'withdrawal'; currency?: string };
     if (!date || !amount || amount <= 0) {
       return res.status(400).json({ error: 'Wymagane pola: date, amount (> 0)' });
     }
@@ -603,6 +608,9 @@ router.post(
     if (!isFiniteNumber(amount)) {
       return res.status(400).json({ error: 'Pole amount musi być skończoną liczbą' });
     }
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) {
+      return res.status(400).json({ error: 'Pole currency musi być kodem waluty, np. PLN' });
+    }
     const isWithdrawal = type === 'withdrawal';
     const id = insertOperation(
       {
@@ -610,7 +618,7 @@ router.post(
         operationType: isWithdrawal ? 'withdrawal' : 'deposit',
         description: isWithdrawal ? 'Wypłata' : 'Wpłata',
         amount: isWithdrawal ? -amount : amount,
-        currency: 'PLN',
+        currency,
         source: 'manual',
       },
       pid,

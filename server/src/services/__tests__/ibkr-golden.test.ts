@@ -167,7 +167,7 @@ describe.skipIf(!hasFiles)('IBKR golden — import 6 realnych wyciągów', () =>
       asOf: '2025-12-31',
     });
     const options = positions.filter((p) => p.category === 'option');
-    // Wyciąg U16474045_2025: 8 otwartych pozycji opcyjnych (wszystkie long puty)
+    // Wyciąg U12345678_2025: 8 otwartych pozycji opcyjnych (wszystkie long puty)
     const byLabel = new Map(options.map((p) => [p.paperName, p.shares]));
     expect(byLabel.get('OKLO 17DEC27 15 P')).toBe(7);
     expect(byLabel.get('OKLO 17DEC27 20 P')).toBe(3);

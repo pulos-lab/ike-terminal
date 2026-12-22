@@ -8,9 +8,10 @@ import type { OperationType, SkipReason } from 'shared';
 
 export const SKIP_REASON_LABELS: Record<SkipReason, string> = {
   missing_date: 'brak daty',
+  continuation_row: 'dalszy ciąg opisu z poprzedniego wiersza',
   missing_isin: 'brak ISIN',
   missing_name: 'brak nazwy',
-  invalid_side: 'nieprawidłowa strona (K/S)',
+  invalid_side: 'nieznany rodzaj transakcji (ani kupno, ani sprzedaż)',
   invalid_quantity: 'nieprawidłowa ilość',
   invalid_price: 'nieprawidłowa cena',
   invalid_date: 'nieprawidłowy format daty',

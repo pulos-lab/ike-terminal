@@ -37,6 +37,7 @@ import type {
 } from 'shared';
 import { computePortfolioHistory } from './portfolio-engine.js';
 import { getPortfolioDataVersion } from '../db/data-version.js';
+import { getSplitEventsVersion } from './split-events-store.js';
 
 type ComputeHistoryFn = typeof computePortfolioHistory;
 type HistoryResult = Awaited<ReturnType<ComputeHistoryFn>>;
@@ -125,6 +126,8 @@ export function computePortfolioHistoryMemoized(
     benchmarkSource,
     baseCurrency.toUpperCase(),
     getPortfolioDataVersion(portfolioId),
+    // Nowy split z odświeżenia w tle unieważnia memo (split-events-store.ts).
+    `s${getSplitEventsVersion()}`,
     today,
   ].join('|');
 

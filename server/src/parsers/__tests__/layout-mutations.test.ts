@@ -195,8 +195,8 @@ const CSV: Record<string, { delimiter: string; table: Table }> = {
     delimiter: ';',
     table: split(
       `Data;Opis;Kwota
-       15.03.2023;PRZELEW NA RACHUNEK MAKLERSKI;1000,00
-       16.03.2023;WYPLATA DYWIDENDY KGHM;12,50`,
+       15.03.2023;WYC.BK: 1/1111;1000,00
+       16.03.2023;Korekta dywidendy PLKGHM000017 (KGHM) z dnia 2023-03-15;12,50`,
       ';',
     ),
   },

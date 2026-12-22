@@ -15,6 +15,8 @@ import {
   normalizeQuantity,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { unknownSideRow } from './alias-ops.js';
 
 /** „Waluta" występuje trzy razy — każda musi stać bezpośrednio za swoją kwotą. */
 const MBANK_TX_SPEC = {
@@ -159,6 +161,7 @@ function currencyFromExchange(exchange: string | undefined): string | undefined 
 export function parseMbankTransactions(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<Transaction> & { warnings?: string[] } {
   const lines = csvContent.split('\n');
 
@@ -237,7 +240,26 @@ export function parseMbankTransactions(
     // ISIN nie istnieje w eksporcie (resolwowany po imporcie).
     const check = validateTradeFields({ date: dateStr, paperName, side, quantity, price });
     if (!check.ok) {
-      skipped.push({ row: rowNum, reason: check.reason, paperName: paperName || undefined });
+      skipped.push(
+        check.reason === 'invalid_side' && isoDate
+          ? unknownSideRow(
+              {
+                row: rowNum,
+                side: side,
+                paperName: paperName || undefined,
+                headers: headers.map((h) => h.trim()),
+                cells: row,
+                hint: {
+                  date: isoDate.slice(0, 10),
+                  amount: settleValue || undefined,
+                  currency: settleCurrency || priceCurrency || undefined,
+                  symbol: paperName,
+                },
+              },
+              ctx,
+            )
+          : { row: rowNum, reason: check.reason, paperName: paperName || undefined },
+      );
       continue;
     }
 

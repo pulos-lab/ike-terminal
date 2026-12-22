@@ -11,13 +11,13 @@ import {
  * - Trades: wiersze danych z klasą `row-summary`, subtotale/totale do pominięcia,
  *   nagłówki grupujące asset-class i waluty jako jednokomórkowe wiersze colspan;
  * - Transfers/ContractInfo: wiersze danych BEZ klasy;
- * - ID sekcji z podkreślnikiem (tblTransactions_U6474045Body) i bez (tblContractInfoU6474045Body).
+ * - ID sekcji z podkreślnikiem (tblTransactions_U1234567Body) i bez (tblContractInfoU1234567Body).
  */
 
 const TRADES_HTML = `
 <html><body>
-<div id="secTransactions_U6474045Heading" class="sectionHeadingClosed">Trades</div>
-<div id="tblTransactions_U6474045Body" class="sectionContent">
+<div id="secTransactions_U1234567Heading" class="sectionHeadingClosed">Trades</div>
+<div id="tblTransactions_U1234567Body" class="sectionContent">
 <table>
 <thead><tr>
   <th align="left">Symbol</th><th>Date/Time</th><th>Quantity</th><th>T. Price</th>
@@ -54,7 +54,7 @@ const TRADES_HTML = `
 
 const CONTRACT_INFO_HTML = `
 <html><body>
-<div id="tblContractInfoU6474045Body" class="sectionContent">
+<div id="tblContractInfoU1234567Body" class="sectionContent">
 <table>
 <thead><tr><th>Symbol</th><th>Description</th><th>Conid</th><th>Security ID</th><th>Listing Exch</th><th>Multiplier</th><th>Type</th><th>Code</th></tr></thead>
 <tbody>

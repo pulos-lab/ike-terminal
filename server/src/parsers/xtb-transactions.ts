@@ -1,8 +1,8 @@
 import ExcelJS from 'exceljs';
 import type {
+  AliasedRow,
   Transaction,
   CashOperation,
-  CashOperationAliasTarget,
   OperationType,
   ParseResult,
   SkippedRow,
@@ -22,7 +22,7 @@ import {
   rawRowForWarning,
   netDividendAmount,
 } from './utils.js';
-import { buildAliasedCashOperation } from './alias-ops.js';
+import { routeUnknownOperation } from './alias-ops.js';
 import { RowEvidence } from './layout-guard.js';
 import { inspectXtbLayout } from './xtb-layout.js';
 
@@ -1557,36 +1557,31 @@ export async function parseXtbFile(
   // (reason 'unknown_type', paperName niesie nazwę typu + symbol, żeby user mógł
   // odnaleźć wiersze w pliku) + jeden zagregowany warning z listą typów.
   const unknownTypes = new Map<string, number>();
+  const aliased: AliasedRow[] = [];
   for (const raw of rawRows) {
     if (KNOWN_XTB_TYPES.has(raw.type)) continue;
 
-    // Globalny alias (admin-approved) — konsultowany PRZED oznaczeniem unknown.
     // parser_type obsłużone wcześniej w normalizeType; tu warianty terminalne.
-    const alias = ctx?.typeAliases?.get(raw.type.trim().toLowerCase());
-    if (alias?.kind === 'ignore') {
-      opsSkipped.push({
-        row: raw.rowNum,
-        reason: 'aliased_ignore',
-        paperName: raw.symbol ? `${raw.type} (${raw.symbol})` : raw.type,
-      });
-      continue;
-    }
-    if (alias?.kind === 'cash_operation' && alias.value) {
-      const op = xtbAliasedCashOperation(raw, alias.value, accountCurrency, importBatch);
-      if (op) {
-        operations.push(op);
-        continue;
-      }
-      // Nieparsowalny target/data → wiersz spada do unknown (skrzynka), nie ginie.
-    }
-
-    unknownTypes.set(raw.type, (unknownTypes.get(raw.type) ?? 0) + 1);
-    opsSkipped.push({
-      row: raw.rowNum,
-      reason: 'unknown_type',
-      paperName: raw.symbol ? `${raw.type} (${raw.symbol})` : raw.type,
-      raw: rawRowToSkippedRaw(raw, accountCurrency),
-    });
+    const handled = routeUnknownOperation(
+      {
+        row: {
+          row: raw.rowNum,
+          reason: 'unknown_type',
+          paperName: raw.symbol ? `${raw.type} (${raw.symbol})` : raw.type,
+          raw: rawRowToSkippedRaw(raw, accountCurrency),
+        },
+        date: parseXtbTime(raw.time),
+        amount: raw.amount,
+        currency: accountCurrency,
+        description: raw.comment || raw.type,
+        ticker: raw.symbol || undefined,
+        source: 'xtb',
+        importBatch,
+      },
+      ctx,
+      { operations, skipped: opsSkipped, aliased },
+    );
+    if (!handled) unknownTypes.set(raw.type, (unknownTypes.get(raw.type) ?? 0) + 1);
   }
   if (unknownTypes.size > 0) {
     const list = [...unknownTypes.entries()]
@@ -1602,33 +1597,10 @@ export async function parseXtbFile(
   evidence.applyTo(layoutReport);
   return {
     transactions: { data: transactions, skipped: txSkipped },
-    operations: { data: operations, skipped: opsSkipped },
+    operations: { data: operations, skipped: opsSkipped, aliased },
     warnings: warnings.length > 0 ? warnings : undefined,
     layout: layoutReport,
   };
-}
-
-/** Wiersz XTB → operacja z aliasu cash_operation (wspólny builder w alias-ops). */
-function xtbAliasedCashOperation(
-  raw: RawRow,
-  targetJson: string,
-  accountCurrency: string,
-  importBatch: string,
-): CashOperation | null {
-  const isoTime = parseXtbTime(raw.time);
-  if (!isoTime) return null;
-  return buildAliasedCashOperation(
-    {
-      date: isoTime,
-      amount: raw.amount,
-      currency: accountCurrency,
-      description: raw.comment || raw.type,
-      ticker: raw.symbol || undefined,
-      source: 'xtb',
-      importBatch,
-    },
-    targetJson,
-  );
 }
 
 /** Canonical operation type names that the main dispatch loop handles.

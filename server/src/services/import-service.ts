@@ -27,7 +27,6 @@ import type {
   BondAllocationMarker,
   CapitalReturnMarker,
   ParseResult,
-  LayoutReport,
 } from 'shared';
 import { findBondByTicker, findBondByName, inferBondNominal, ISIN_ALIASES_MAP } from 'shared';
 import { decodeCSVBuffer } from '../parsers/encoding.js';
@@ -40,7 +39,7 @@ import {
   type CombinedParseOutput,
   type OperationsParseResult,
 } from '../parsers/registry.js';
-import { layoutError, layoutWarning } from '../parsers/layout-guard.js';
+import { dataLossError, layoutError, layoutWarning } from '../parsers/layout-guard.js';
 import type { TransactionTax } from '../parsers/degiro-operations.js';
 import { upsertSplits } from '../db/splits-repo.js';
 import { upsertOptionContracts } from '../db/option-contracts-repo.js';
@@ -73,7 +72,12 @@ import { assignKnownIsins } from './paper-name-resolution.js';
 import { reconcilePaymentCurrencies } from './payment-currency-reconciler.js';
 import { reconcileQuoteCurrencies } from './quote-currency-reconciler.js';
 import { getDb } from '../db/connection.js';
-import { insertQuarantineRows, MAX_QUARANTINE_PER_BATCH } from '../db/quarantine-repo.js';
+import {
+  insertQuarantineRows,
+  isQuarantineEligible,
+  settleAliasedRows,
+  MAX_QUARANTINE_PER_BATCH,
+} from '../db/quarantine-repo.js';
 import { getApprovedAliasesForBroker } from '../db/type-aliases-repo.js';
 
 // ─── File classification ─────────────────────────────────────────────────────
@@ -274,8 +278,14 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   const parserWarnings: string[] = [];
   // Zmiany układu eksportu — zbieramy ze WSZYSTKICH plików, żeby użytkownik dostał pełną listę.
   const layoutErrors: string[] = [];
-  const checkLayout = (label: string, fileName: string, layout: LayoutReport | undefined) => {
-    const error = layoutError(label, fileName, layout);
+  const checkLayout = (
+    label: string,
+    fileName: string,
+    parsed: ParseResult<Transaction> | OperationsParseResult,
+  ) => {
+    const { layout } = parsed;
+    // Zmieniony układ jest przyczyną utraty wierszy, więc jego komunikat ma pierwszeństwo.
+    const error = layoutError(label, fileName, layout) ?? dataLossError(label, fileName, parsed);
     if (error) layoutErrors.push(error);
     const warning = layoutWarning(label, fileName, layout);
     if (warning) parserWarnings.push(warning);
@@ -315,9 +325,11 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
           `Pliki transakcji mają różne formaty (pierwszy: ${txParserId}, ${file.originalName}: ${parser.id}).`,
         ]);
       }
-      const parsed = parser.parse(content, importBatch);
+      const parsed = parser.parse(content, importBatch, {
+        typeAliases: getApprovedAliasesForBroker(parser.id),
+      });
       txParserId = parser.id;
-      checkLayout(parser.label, file.originalName, parsed.layout);
+      checkLayout(parser.label, file.originalName, parsed);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
 
       // Name resolution (mBank: paperName → ISIN z ticker_map)
@@ -345,9 +357,11 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
     for (const file of opsFiles) {
       const content = decodeCSVBuffer(file.buffer);
       opsContentsRaw.push(content);
-      const parsed = opsParser.parseOperations(content, importBatch);
+      const parsed = opsParser.parseOperations(content, importBatch, {
+        typeAliases: getApprovedAliasesForBroker(opsParser.id),
+      });
       parsedOpsFiles.push(parsed);
-      checkLayout(opsParser.label, file.originalName, parsed.layout);
+      checkLayout(opsParser.label, file.originalName, parsed);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
     }
     opsParserId = opsParser.id;
@@ -399,6 +413,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   let syntheticSells = 0;
   let quarantined = 0;
   let quarantineOverflow = 0;
+  let quarantineKnown = 0;
   const crossFileWarnings: string[] = [...parserWarnings];
 
   const runAll = db.transaction(() => {
@@ -471,13 +486,15 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
 
     // 2. Operacje — insert PER PLIK (jak transakcje wyżej): licznik w DB rośnie
     // po każdym pliku, więc nakładające się eksporty w jednej paczce są łapane.
-    if (parsedOps && parsedOps.data.length > 0) {
+    if (parsedOps) {
       // Możliwe dublowanie z szacunkami skanera SPRAWDZAMY PRZED wstawieniem —
       // po nim nie odróżnimy wpisu brokera od tego, co już było.
       const overlaps = findAutoDividendOverlaps(pid, parsedOps.data);
       for (const pf of parsedOpsFiles) {
-        if (pf.data.length === 0) continue;
-        const r = insertOperationsWithDedup(pf.data, pid);
+        const settled = settleAliased(pf, opsParserId!, pid);
+        insertedOpsDuplicates.push(...settled.duplicates);
+        if (settled.data.length === 0) continue;
+        const r = insertOperationsWithDedup(settled.data, pid);
         result.operationsImported += r.inserted;
         insertedOpsDuplicates.push(...r.duplicates);
       }
@@ -575,6 +592,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
       );
       quarantined += q.inserted;
       quarantineOverflow += q.overflow;
+      quarantineKnown += q.known;
     }
     if (opsParserId) {
       for (let i = 0; i < parsedOpsFiles.length; i++) {
@@ -590,6 +608,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
         );
         quarantined += q.inserted;
         quarantineOverflow += q.overflow;
+        quarantineKnown += q.known;
       }
     }
   });
@@ -713,7 +732,8 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
     result.operationsImported === 0 &&
     duplicatesSkipped === 0 &&
     syntheticSells === 0 &&
-    quarantined === 0;
+    quarantined === 0 &&
+    quarantineKnown === 0;
   if (nothingHappened) {
     return {
       ...result,
@@ -787,6 +807,19 @@ function mergeOperationsResults(
   return merged;
 }
 
+/** Operacje pliku bez tych, które użytkownik rozstrzygnął już w skrzynce (patrz settleAliasedRows). */
+function settleAliased(
+  parsed: ParseResult<CashOperation>,
+  source: BrokerType,
+  pid: string,
+): { data: CashOperation[]; duplicates: SkippedRow[] } {
+  const drop = settleAliasedRows(parsed.aliased ?? [], source, pid);
+  return {
+    data: parsed.data.filter((op) => !drop.has(op)),
+    duplicates: [...drop].map((op) => ({ row: 0, reason: 'duplicate', paperName: op.description })),
+  };
+}
+
 // ─── Combined path (XTB XLSX single-file, IBKR HTML multi-file) ──────────────
 
 async function importCombinedFiles(
@@ -815,7 +848,10 @@ async function importCombinedFiles(
       ]);
     }
     const output = await parser.parse(file.buffer, importBatch, file.originalName, parserCtx);
-    const error = layoutError(parser.label, file.originalName, output.layout);
+    const error =
+      layoutError(parser.label, file.originalName, output.layout) ??
+      dataLossError(parser.label, file.originalName, output.transactions) ??
+      dataLossError(parser.label, file.originalName, output.operations);
     if (error) layoutErrors.push(error);
     const warning = layoutWarning(parser.label, file.originalName, output.layout);
     if (warning) parserWarnings.push(warning);
@@ -827,7 +863,11 @@ async function importCombinedFiles(
 
   const allTxData = parsedFiles.flatMap((p) => p.output.transactions.data);
   const allOpsData = parsedFiles.flatMap((p) => p.output.operations.data);
-  if (allTxData.length === 0 && allOpsData.length === 0) {
+  // Plik z samymi nieznanymi typami ma trafić do skrzynki, a nie zniknąć z błędem.
+  const hasInboxRows = parsedFiles.some(({ output }) =>
+    [...output.transactions.skipped, ...output.operations.skipped].some(isQuarantineEligible),
+  );
+  if (allTxData.length === 0 && allOpsData.length === 0 && !hasInboxRows) {
     // Zwracamy też pominięte wiersze i ostrzeżenia parsera — sam komunikat
     // nie mówił użytkownikowi DLACZEGO nic nie weszło.
     const skipped = parsedFiles.flatMap((p) => [
@@ -898,8 +938,10 @@ async function importCombinedFiles(
         txInserted += r.inserted;
         insertedTxDuplicates.push(...r.duplicates);
       }
-      if (pf.output.operations.data.length > 0) {
-        const r = insertOperationsWithDedup(pf.output.operations.data, pid);
+      const settled = settleAliased(pf.output.operations, parser.id, pid);
+      insertedOpsDuplicates.push(...settled.duplicates);
+      if (settled.data.length > 0) {
+        const r = insertOperationsWithDedup(settled.data, pid);
         opsInserted += r.inserted;
         insertedOpsDuplicates.push(...r.duplicates);
       }

@@ -14,6 +14,8 @@ import {
   rawRowForWarning,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { unknownSideRow } from './alias-ops.js';
 
 /**
  * Parser PKO BP Biuro Maklerskie (Supermakler) — „Raport transakcji" CSV.
@@ -154,6 +156,7 @@ export function isPkoFormat(csvContent: string): boolean {
 export function parsePkoTransactions(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<Transaction> {
   const parsed = Papa.parse(csvContent.trim(), {
     delimiter: ';',
@@ -248,7 +251,26 @@ export function parsePkoTransactions(
       price,
     });
     if (!check.ok) {
-      skipped.push({ row: rowNum, reason: check.reason, paperName: paper });
+      skipped.push(
+        check.reason === 'invalid_side' && isoDate
+          ? unknownSideRow(
+              {
+                row: rowNum,
+                side: at(colMap.side),
+                paperName: paper,
+                headers: rows[headerIdx],
+                cells: row,
+                hint: {
+                  date: isoDate.slice(0, 10),
+                  amount: parseNumber(valueStr) || undefined,
+                  currency: at(colMap.valueCurrency) || undefined,
+                  symbol: paper,
+                },
+              },
+              ctx,
+            )
+          : { row: rowNum, reason: check.reason, paperName: paper },
+      );
       continue;
     }
 

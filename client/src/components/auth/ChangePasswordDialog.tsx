@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { KeyRound } from 'lucide-react';
+import { authErrorMessage } from '@/lib/auth-errors';
 
 interface ChangePasswordDialogProps {
   open?: boolean;
@@ -49,7 +50,7 @@ export function ChangePasswordDialog({
     setError('');
 
     if (newPassword.length < 8) {
-      setError('Nowe hasło musi mieć min. 8 znaków');
+      setError('Nowe hasło musi mieć co najmniej 8 znaków');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -66,7 +67,7 @@ export function ChangePasswordDialog({
       });
 
       if (authError) {
-        setError(authError.message || 'Nie udało się zmienić hasła');
+        setError(authErrorMessage(authError, 'Nie udało się zmienić hasła.'));
       } else {
         setSuccess(true);
         setTimeout(() => {
@@ -142,7 +143,7 @@ export function ChangePasswordDialog({
                 Anuluj
               </Button>
               <Button type="submit" disabled={loading}>
-                {loading ? 'Zmieniam...' : 'Zmień hasło'}
+                {loading ? 'Zmieniam…' : 'Zmień hasło'}
               </Button>
             </div>
           </form>

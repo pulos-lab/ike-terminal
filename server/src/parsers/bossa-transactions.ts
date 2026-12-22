@@ -14,6 +14,8 @@ import {
   normalizeQuantity,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { unknownSideRow } from './alias-ops.js';
 
 /** Kolumny hisPW.csv — wszystkie obecne w każdym znanym eksporcie. */
 const BOSSA_TX_SPEC = {
@@ -72,6 +74,7 @@ export function isBossaFormat(csvContent: string): boolean {
 export function parseBossaTransactions(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<Transaction> {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
@@ -131,7 +134,26 @@ export function parseBossaTransactions(
     // Wspólna walidacja pól (utils.validateTradeFields) — Bossa wymaga ISIN-u z CSV.
     const check = validateTradeFields({ date: dateStr, isin, side, quantity, price });
     if (!check.ok) {
-      skipped.push({ row: rowNum, reason: check.reason, paperName });
+      skipped.push(
+        check.reason === 'invalid_side' && isoDate
+          ? unknownSideRow(
+              {
+                row: rowNum,
+                side: side,
+                paperName: paperName,
+                headers: header,
+                cells: row,
+                hint: {
+                  date: isoDate.slice(0, 10),
+                  amount: value || undefined,
+                  currency: currency || undefined,
+                  symbol: paperName,
+                },
+              },
+              ctx,
+            )
+          : { row: rowNum, reason: check.reason, paperName },
+      );
       continue;
     }
 

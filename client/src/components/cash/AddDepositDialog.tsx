@@ -39,6 +39,8 @@ export interface DepositDialogValues {
   date: string;
   amount: number;
   type: 'deposit' | 'withdrawal';
+  /** Waluta wiersza ze skrzynki „Do wyjaśnienia"; bez niej PLN. */
+  currency?: string;
 }
 
 interface AddDepositDialogProps {
@@ -57,6 +59,7 @@ export function AddDepositDialog({
 }: AddDepositDialogProps) {
   const qc = useQueryClient();
   const isEdit = defaultValues?.id !== undefined;
+  const currency = defaultValues?.currency ?? 'PLN';
 
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(defaultValues?.date?.split('T')[0] ?? today);
@@ -84,11 +87,11 @@ export function AddDepositDialog({
   }, [open, defaultValues?.id]);
 
   const createMut = useMutation({
-    mutationFn: () => api.createDeposit({ date, amount: parseFloat(amount) }, type),
+    mutationFn: () => api.createDeposit({ date, amount: parseFloat(amount), currency }, type),
     onSuccess: (data) => {
       invalidateCashFlow(qc);
       toast.success(
-        `Dodano ${type === 'deposit' ? 'wpłatę' : 'wypłatę'}: ${formatCurrency(parseFloat(amount), 'PLN')}`,
+        `Dodano ${type === 'deposit' ? 'wpłatę' : 'wypłatę'}: ${formatCurrency(parseFloat(amount), currency)}`,
       );
       onCreated?.(data.id);
       onClose();
@@ -153,7 +156,7 @@ export function AddDepositDialog({
               <FieldError error={fieldError('date')} />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">Kwota (PLN) *</label>
+              <label className="text-xs text-muted-foreground">Kwota ({currency}) *</label>
               <Input
                 type="number"
                 step="0.01"
