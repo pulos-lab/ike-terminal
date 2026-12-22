@@ -528,7 +528,7 @@ async function fetchQuoteChunk(symbols: string[]): Promise<Map<string, YahooQuot
       }
 
       if (attempt === 0) {
-        invalidateYahooAuth();
+        invalidateYahooAuth(auth.crumb);
         continue;
       }
       // Świeża para cookie+crumb i dalej odmowa → to już odcięcie.

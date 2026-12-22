@@ -16,7 +16,16 @@ export function isPlausibleCrumb(value: string): boolean {
   return token.length > 0 && token.length <= 64 && !/[\s<>]/.test(token);
 }
 
-async function refreshYahooCrumb(): Promise<void> {
+/** Trwające odnowienie — równoległe żądania czekają na nie zamiast robić własne. */
+let inFlightRefresh: Promise<void> | null = null;
+
+/**
+ * Odnowienie pary cookie+crumb. Para zapisuje się RAZEM i dopiero po sukcesie:
+ * dawniej ciasteczko trafiało do stanu od razu, a crumb po drugim zapytaniu, więc
+ * przy kilku równoległych odnowieniach (zimny start: ~15 naraz) cookie z jednego
+ * mieszało się z crumbem z drugiego i v7 odpowiadało Unauthorized.
+ */
+async function doRefreshYahooCrumb(): Promise<void> {
   try {
     const resp1 = await fetch('https://fc.yahoo.com/', {
       headers: { 'User-Agent': USER_AGENT },
@@ -24,15 +33,15 @@ async function refreshYahooCrumb(): Promise<void> {
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     });
     const setCookieHeaders = resp1.headers.getSetCookie?.() || [];
-    cachedCookies = setCookieHeaders.map((c) => c.split(';')[0]).join('; ');
+    const cookies = setCookieHeaders.map((c) => c.split(';')[0]).join('; ');
 
-    if (!cachedCookies) {
+    if (!cookies) {
       console.warn('[yahoo-auth] No cookies received from fc.yahoo.com');
       return;
     }
 
     const resp2 = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', {
-      headers: { 'User-Agent': USER_AGENT, Cookie: cachedCookies },
+      headers: { 'User-Agent': USER_AGENT, Cookie: cookies },
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     });
     if (!resp2.ok) {
@@ -49,12 +58,20 @@ async function refreshYahooCrumb(): Promise<void> {
       );
       return;
     }
+    cachedCookies = cookies;
     cachedCrumb = body;
     crumbExpiresAt = Date.now() + CRUMB_TTL;
     console.log('[yahoo-auth] Crumb refreshed successfully');
   } catch (error) {
     console.error('[yahoo-auth] Failed to refresh crumb:', error);
   }
+}
+
+function refreshYahooCrumb(): Promise<void> {
+  inFlightRefresh ??= doRefreshYahooCrumb().finally(() => {
+    inFlightRefresh = null;
+  });
+  return inFlightRefresh;
 }
 
 export async function getYahooAuth(): Promise<{ crumb: string; cookies: string } | null> {
@@ -65,6 +82,21 @@ export async function getYahooAuth(): Promise<{ crumb: string; cookies: string }
   return { crumb: cachedCrumb, cookies: cachedCookies };
 }
 
-export function invalidateYahooAuth(): void {
+/**
+ * Unieważnia crumb po odmowie autoryzacji. Z `failedCrumb` czyści stan tylko,
+ * gdy to wciąż TEN SAM crumb — kilka równoległych żądań z odmową na starym
+ * kluczu nie wyrzuca świeżego, który jedno z nich już zdążyło pobrać (inaczej
+ * każde spóźnione 401 wymuszało kolejne odnowienie).
+ */
+export function invalidateYahooAuth(failedCrumb?: string): void {
+  if (failedCrumb !== undefined && failedCrumb !== cachedCrumb) return;
   cachedCrumb = null;
+}
+
+/** Tylko do testów: czysty stan modułu. */
+export function resetYahooAuthForTests(): void {
+  cachedCrumb = null;
+  cachedCookies = null;
+  crumbExpiresAt = 0;
+  inFlightRefresh = null;
 }
