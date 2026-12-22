@@ -150,6 +150,7 @@ describe('ticker-map-repo — provisional stub / anchor', () => {
       ['ALLEGRO', 'ALE.WA', 'Allegro.eu SA'],
       ['STALPROFI', 'STF.WA', 'Stalprofil S.A.'], // skrót ucięty do 9 znaków
       ['PEPCO', 'PCO.WA', 'Pepco Group N.V.'], // inna forma prawna niż na liście GPW
+      ['VANGUARD FTSE ALL-WORLD', 'VWCE.DE', 'Vanguard FTSE All-World UCITS ETF'], // fundusz bez „ETF” w pliku
       ['ORACLE CORP', 'ORCL', 'Oracle Corporation'], // forma prawna ucięta w pliku
       ['CDR', 'CDR.WA', 'CD PROJEKT S.A.'], // po kodzie tickera
     ])('%s trafia w %s (%s)', (paper, ticker, name) => {
@@ -162,6 +163,8 @@ describe('ticker-map-repo — provisional stub / anchor', () => {
       ['ENTER', 'FOR.WA', 'Forever Entertainment S.A.'],
       ['CAPITAL', 'MCI.WA', 'MCI Capital ASI S.A.'],
       ['ENERGY', 'CLC.WA', 'Columbus Energy S.A.'],
+      ['MSCI', '5MVL.DE', 'iShares Edge MSCI EM Value Factor UCITS ETF USD (Acc)'],
+      ['GOLD', '4GLD.DE', 'Xetra-Gold ETC'],
       ['MENNICA', 'MNS.WA', 'Mennica Skarbowa S.A.'],
     ])('%s NIE trafia w cudzą spółkę %s (%s)', (paper, ticker, name) => {
       add('REAL-ISIN', ticker, name);
