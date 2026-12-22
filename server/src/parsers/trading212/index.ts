@@ -17,7 +17,13 @@ import {
   columnShiftWarning,
   rawRowForWarning,
 } from '../utils.js';
-import { mapT212Columns, parseT212Time, type T212Columns } from './t212-columns.js';
+import {
+  mapT212Columns,
+  parseT212Time,
+  resolveT212Table,
+  type T212Columns,
+} from './t212-columns.js';
+import { RowEvidence } from '../layout-guard.js';
 import { classifyT212Action } from './t212-actions.js';
 
 /**
@@ -70,12 +76,15 @@ export function parseT212File(
   const warnings: string[] = [];
   const splits: IbkrSplitMarker[] = [];
 
-  const cols = rows.length > 0 ? mapT212Columns(rows[0]) : null;
-  if (!cols)
+  const table = rows.length > 0 ? resolveT212Table(rows[0], rows.slice(1)) : null;
+  if (!table)
     return Promise.resolve({
       transactions: { data: [], skipped: [] },
       operations: { data: [], skipped: [] },
     });
+
+  const { cols, layout } = table;
+  const evidence = new RowEvidence();
 
   /** Nogi splitu czekające na parę (klucz: ISIN + dzień). */
   const splitLegs = new Map<
@@ -146,6 +155,7 @@ export function parseT212File(
     }
 
     const isoDate = parseT212Time(at(cols.time));
+    evidence.date(at(cols.time), isoDate);
     if (!isoDate) {
       const bucket =
         action.kind === 'trade' || action.kind === 'share_grant' ? txSkipped : opsSkipped;
@@ -420,7 +430,9 @@ export function parseT212File(
     );
   }
 
+  evidence.applyTo(layout);
   return Promise.resolve({
+    layout,
     transactions: { data: transactions, skipped: txSkipped },
     operations: { data: operations, skipped: opsSkipped },
     warnings: warnings.length > 0 ? warnings : undefined,

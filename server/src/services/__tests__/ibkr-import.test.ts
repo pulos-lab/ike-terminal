@@ -31,6 +31,12 @@ const IBKR_HTML = `
 <tr><td>Account</td><td>U6474045</td></tr>
 <tr><td>Base Currency</td><td>PLN</td></tr>
 </tbody></table></div>
+<div id="tblCashReport_U6474045Body"><table>
+${thead(['', 'Total'])}
+<tbody>
+${header('PLN', 'currency', 2)}
+${row(['Deposits', '3,000.00'], '')}
+</tbody></table></div>
 <div id="tblTransactions_U6474045Body"><table>
 ${thead(['Symbol', 'Date/Time', 'Quantity', 'T. Price', 'C. Price', 'Proceeds', 'Comm/Fee', 'Basis', 'Realized P/L', 'MTM P/L', 'Code'])}
 <tbody>

@@ -47,12 +47,28 @@ function normalizeCell(text: string): string {
   return text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/** Surowy HTML albo już sparsowany dokument (jeden DOM na cały wyciąg zamiast na sekcję). */
+export type StatementSource = string | cheerio.CheerioAPI;
+
+export function loadStatement(source: StatementSource): cheerio.CheerioAPI {
+  return typeof source === 'string' ? cheerio.load(source) : source;
+}
+
+/** Nazwy wszystkich sekcji wyciągu, np. `Transactions`, `CombDiv`. */
+export function listSectionNames(source: StatementSource): string[] {
+  const $ = loadStatement(source);
+  const names = $('div')
+    .map((_, el) => /^tbl(.+?)_?U\d+Body$/.exec($(el).attr('id') ?? '')?.[1])
+    .get();
+  return [...new Set(names)];
+}
+
 /**
  * Zwraca wszystkie tabele sekcji o podanej nazwie (np. 'Transactions', 'ContractInfo').
  * Sekcja może nie istnieć w danym roku (np. CorporateActions) — wtedy [].
  */
-export function extractSectionTables(html: string, sectionName: string): IbkrTable[] {
-  const $ = cheerio.load(html);
+export function extractSectionTables(source: StatementSource, sectionName: string): IbkrTable[] {
+  const $ = loadStatement(source);
   const idRe = new RegExp(`^tbl${sectionName}_?U\\d+Body$`);
   const bodies = $('div').filter((_, el) => idRe.test($(el).attr('id') ?? ''));
   const tables: IbkrTable[] = [];

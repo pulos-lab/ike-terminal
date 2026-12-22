@@ -4,12 +4,42 @@ import {
   normalizeForDetect,
   parseNumber,
   roundTo2,
-  parseDegiroDate,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
   netDividendAmount,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+/** Nagłówek „Zmiana" stoi nad WALUTĄ, a kwota jest w bezimiennej kolumnie za nim (tak samo Saldo). */
+const DEGIRO_OPS_SPEC = {
+  broker: 'DEGIRO',
+  columns: {
+    // Pierwsza „Data" = data operacji; druga (po czasie) = data waluty, nieczytana.
+    date: { label: 'Data', names: ['data'], role: 'critical' },
+    time: { label: 'Czas (za Data)', names: ['czas'], role: 'critical', follows: 'date' },
+    product: { label: 'Produkt', names: ['produkt'], role: 'critical' },
+    isin: { label: 'ISIN', names: ['isin'], role: 'critical' },
+    description: { label: 'Opis', names: ['opis'], role: 'critical' },
+    rate: { label: 'Kurs', names: ['kurs'], role: 'critical' },
+    currency: { label: 'Zmiana', names: ['zmiana'], role: 'critical' },
+    amount: { label: 'kwota (za Zmiana)', names: [''], role: 'critical', follows: 'currency' },
+    balanceCurrency: { label: 'Saldo', names: ['saldo'], role: 'variable' },
+    balance: {
+      label: 'kwota (za Saldo)',
+      names: [''],
+      role: 'variable',
+      follows: 'balanceCurrency',
+    },
+    orderId: {
+      label: 'Identyfikator zlecenia',
+      names: ['identyfikator zlece*'],
+      role: 'critical',
+    },
+  },
+  ignored: ['data'],
+} as const satisfies TableSpec<string>;
 
 /**
  * Parse DEGIRO Account CSV (cash operations).
@@ -79,6 +109,7 @@ interface AccountRow {
   rowNum: number;
   date: string; // DD-MM-YYYY
   time: string; // HH:MM
+  isoDate: string;
   product: string;
   isin: string;
   description: string;
@@ -102,7 +133,9 @@ export function parseDegiroOperations(
   if (rows.length < 2) return { data: [], skipped: [] };
 
   const header = rows[0];
-  if (!isDegiroAccountHeader(header)) return { data: [], skipped: [] };
+  const { col, layout } = resolveTable(DEGIRO_OPS_SPEC, header, rows.slice(1));
+  if (col.date < 0 || col.description < 0) return { data: [], skipped: [], layout };
+  const evidence = new RowEvidence();
 
   // Parse all rows into structured format
   const parsed: AccountRow[] = [];
@@ -120,15 +153,15 @@ export function parseDegiroOperations(
       continue;
     }
 
-    const dateStr = row[0]?.trim();
-    const time = row[1]?.trim() || '00:00';
-    const product = row[3]?.trim() || '';
-    const isin = row[4]?.trim() || '';
-    const description = row[5]?.trim() || '';
-    const rate = parseNumber(row[6]);
-    const currency = row[7]?.trim() || '';
-    const amount = parseNumber(row[8]);
-    const orderId = row[11]?.trim() || '';
+    const dateStr = row[col.date]?.trim();
+    const time = row[col.time]?.trim() || '00:00';
+    const product = row[col.product]?.trim() || '';
+    const isin = row[col.isin]?.trim() || '';
+    const description = row[col.description]?.trim() || '';
+    const rate = parseNumber(row[col.rate]);
+    const currency = row[col.currency]?.trim() || '';
+    const amount = parseNumber(row[col.amount]);
+    const orderId = row[col.orderId]?.trim() || '';
 
     if (!dateStr) {
       skipped.push({ row: rowNum, reason: 'missing_date' });
@@ -139,20 +172,27 @@ export function parseDegiroOperations(
       continue;
     }
 
-    // Ochrona przed cichym przesunięciem kolumn — kolumny czytane pozycyjnie,
-    // dodatkowy przecinek w polu (np. w opisie) przesuwa Zmianę do złych kolumn.
+    // Ochrona przed cichym przesunięciem kolumn — dodatkowy
+    // przecinek w polu (np. w opisie) przesuwa Zmianę do złych kolumn.
     // Sygnały treści, nie liczba kolumn; sprawdzamy WYŁĄCZNIE kolumny, które
-    // parser konsumuje (0-8) — kolumny Saldo po prawej mają warianty layoutu
+    // parser konsumuje — kolumny Saldo po prawej mają warianty layoutu
     // między eksportami i nie wpływają na wynik importu.
     const shiftProblems = detectColumnShift([
       { label: 'Data', value: dateStr, kind: 'date' },
-      { label: 'Kurs', value: row[6], kind: 'number' },
-      { label: 'waluta zmiany', value: row[7], kind: 'currency' },
-      { label: 'Zmiana', value: row[8], kind: 'number' },
+      { label: 'Kurs', value: row[col.rate], kind: 'number' },
+      { label: 'waluta zmiany', value: row[col.currency], kind: 'currency' },
+      { label: 'Zmiana', value: row[col.amount], kind: 'number' },
     ]);
+    const isoDate = parseBrokerDate(dateStr, time);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: description });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ',')));
+      continue;
+    }
+
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: description });
       continue;
     }
 
@@ -162,6 +202,7 @@ export function parseDegiroOperations(
       rowNum,
       date: dateStr,
       time,
+      isoDate,
       product,
       isin,
       description,
@@ -213,7 +254,7 @@ export function parseDegiroOperations(
     if (taxPct > 0) descParts.push(`(podatek ${taxPct}%)`);
 
     operations.push({
-      date: parseDegiroDate(div.date, div.time),
+      date: div.isoDate,
       operationType: 'dividend',
       description: descParts.join(' '),
       amount: netAmount,
@@ -238,7 +279,7 @@ export function parseDegiroOperations(
         `zaimportowano jako samodzielną korektę`,
     );
     operations.push({
-      date: parseDegiroDate(tax.date, tax.time),
+      date: tax.isoDate,
       operationType: 'dividend',
       description: `${tax.product} — korekta podatku od dywidendy`,
       amount: tax.amount, // ujemna kwota wprost z CSV
@@ -258,7 +299,7 @@ export function parseDegiroOperations(
     }
 
     operations.push({
-      date: parseDegiroDate(dep.date, dep.time),
+      date: dep.isoDate,
       operationType: 'deposit',
       description: dep.description,
       // Ujemny „Depozyt" = korekta/zwrot wpłaty — znak z pliku, nie abs().
@@ -280,7 +321,7 @@ export function parseDegiroOperations(
     }
 
     operations.push({
-      date: parseDegiroDate(wd.date, wd.time),
+      date: wd.isoDate,
       operationType: 'withdrawal',
       description: wd.description,
       amount: -Math.abs(wd.amount),
@@ -323,7 +364,7 @@ export function parseDegiroOperations(
 
       // FX Withdrawal side — use raw amount (already has correct sign from CSV)
       operations.push({
-        date: parseDegiroDate(withdrawal.date, withdrawal.time),
+        date: withdrawal.isoDate,
         operationType: 'fx_exchange',
         description: `Wymiana ${currencyFrom}/${currencyTo}`,
         amount: withdrawal.amount,
@@ -336,7 +377,7 @@ export function parseDegiroOperations(
 
       // FX Credit side — use raw amount (already has correct sign from CSV)
       operations.push({
-        date: parseDegiroDate(credit.date, credit.time),
+        date: credit.isoDate,
         operationType: 'fx_exchange',
         description: `Wymiana ${currencyFrom}/${currencyTo}`,
         amount: credit.amount,
@@ -349,7 +390,7 @@ export function parseDegiroOperations(
     } else {
       // Unmatched credit — still import for cash balance correctness
       operations.push({
-        date: parseDegiroDate(credit.date, credit.time),
+        date: credit.isoDate,
         operationType: 'fx_exchange',
         description: `FX Credit ${credit.currency}`,
         amount: credit.amount,
@@ -364,7 +405,7 @@ export function parseDegiroOperations(
   for (const wd of allFxWithdrawals) {
     if (!matchedWithdrawals.has(wd.rowNum)) {
       operations.push({
-        date: parseDegiroDate(wd.date, wd.time),
+        date: wd.isoDate,
         operationType: 'fx_exchange',
         description: `FX Withdrawal ${wd.currency}`,
         amount: wd.amount,
@@ -395,7 +436,7 @@ export function parseDegiroOperations(
     }
 
     operations.push({
-      date: parseDegiroDate(fee.date, fee.time),
+      date: fee.isoDate,
       operationType: 'fee',
       description: fee.description,
       amount: fee.amount, // keep negative sign
@@ -427,7 +468,7 @@ export function parseDegiroOperations(
         headers: header,
         cells: rawCells.get(r.rowNum) ?? [],
         hint: {
-          date: parseDegiroDate(r.date, r.time).slice(0, 10),
+          date: r.isoDate.slice(0, 10),
           amount: r.amount,
           currency: r.currency || undefined,
           symbol: r.product || undefined,
@@ -437,7 +478,13 @@ export function parseDegiroOperations(
     });
   }
 
-  return { data: operations, skipped, warnings: warnings.length > 0 ? warnings : undefined };
+  evidence.applyTo(layout);
+  return {
+    data: operations,
+    skipped,
+    warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
+  };
 }
 
 /**
@@ -463,7 +510,8 @@ export function parseDegiroTransactionTaxes(csvContent: string): TransactionTax[
   if (rows.length < 2) return [];
 
   const header = rows[0];
-  if (!isDegiroAccountHeader(header)) return [];
+  const { col } = resolveTable(DEGIRO_OPS_SPEC, header);
+  if (col.date < 0 || col.description < 0 || col.amount < 0) return [];
 
   const taxDescriptions = TRANSACTION_TAX_DESCRIPTIONS;
 
@@ -473,19 +521,18 @@ export function parseDegiroTransactionTaxes(csvContent: string): TransactionTax[
     const row = rows[i];
     if (!row || row.length < 8) continue;
 
-    const description = row[5]?.trim() || '';
+    const description = row[col.description]?.trim() || '';
     if (!taxDescriptions.includes(description)) continue;
 
-    const dateStr = row[0]?.trim();
-    const time = row[1]?.trim() || '00:00';
-    const isin = row[4]?.trim() || '';
-    const amount = parseNumber(row[8]);
+    const date = parseBrokerDate(row[col.date], row[col.time]?.trim() || '00:00');
+    const isin = row[col.isin]?.trim() || '';
+    const amount = parseNumber(row[col.amount]);
 
-    if (!dateStr || !isin || amount === 0) continue;
+    if (!date || !isin || amount === 0) continue;
 
     taxes.push({
       isin,
-      date: parseDegiroDate(dateStr, time),
+      date,
       amount: Math.abs(amount),
       description,
     });
@@ -507,12 +554,4 @@ export function isDegiroAccountFormat(csvContent: string): boolean {
     lower.includes('opis') &&
     !lower.includes('kurs wymian')
   ); // Transactions CSV has "Kurs wymian", Account does not
-}
-
-function isDegiroAccountHeader(header: string[]): boolean {
-  if (!header || header.length < 8) return false;
-  const h0 = header[0]?.trim().toLowerCase();
-  const h3 = header[3]?.trim().toLowerCase();
-  const h5 = header[5]?.trim().toLowerCase();
-  return h0 === 'data' && h3 === 'produkt' && h5 === 'opis';
 }

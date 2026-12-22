@@ -27,6 +27,7 @@ import type {
   BondAllocationMarker,
   CapitalReturnMarker,
   ParseResult,
+  LayoutReport,
 } from 'shared';
 import { findBondByTicker, findBondByName, inferBondNominal, ISIN_ALIASES_MAP } from 'shared';
 import { decodeCSVBuffer } from '../parsers/encoding.js';
@@ -39,6 +40,7 @@ import {
   type CombinedParseOutput,
   type OperationsParseResult,
 } from '../parsers/registry.js';
+import { layoutError, layoutWarning } from '../parsers/layout-guard.js';
 import type { TransactionTax } from '../parsers/degiro-operations.js';
 import { upsertSplits } from '../db/splits-repo.js';
 import { upsertOptionContracts } from '../db/option-contracts-repo.js';
@@ -270,6 +272,14 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   const parsedTxFiles: ParseResult<Transaction>[] = [];
   // Ostrzeżenia z parserów (PL) — doklejane do crossFileWarnings po jego deklaracji.
   const parserWarnings: string[] = [];
+  // Zmiany układu eksportu — zbieramy ze WSZYSTKICH plików, żeby użytkownik dostał pełną listę.
+  const layoutErrors: string[] = [];
+  const checkLayout = (label: string, fileName: string, layout: LayoutReport | undefined) => {
+    const error = layoutError(label, fileName, layout);
+    if (error) layoutErrors.push(error);
+    const warning = layoutWarning(label, fileName, layout);
+    if (warning) parserWarnings.push(warning);
+  };
 
   // PRE-PASS (Etap 2 #167): self-heal obligacji Catalyst spoza mapy PRZED klasyfikacją.
   // Parsery klasyfikują synchronicznie (isBondInstrument), więc obligacje wykupione/nienotowane
@@ -307,6 +317,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
       }
       const parsed = parser.parse(content, importBatch);
       txParserId = parser.id;
+      checkLayout(parser.label, file.originalName, parsed.layout);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
 
       // Name resolution (mBank: paperName → ISIN z ticker_map)
@@ -339,11 +350,14 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
       opsContentsRaw.push(content);
       const parsed = opsParser.parseOperations(content, importBatch);
       parsedOpsFiles.push(parsed);
+      checkLayout(opsParser.label, file.originalName, parsed.layout);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
     }
     opsParserId = opsParser.id;
     parsedOps = mergeOperationsResults(parsedOpsFiles, parserWarnings);
   }
+
+  if (layoutErrors.length > 0) return emptyResult(importBatch, layoutErrors);
 
   // ING: doszycie realnych ISIN-ów do transakcji — join po numerze zlecenia.
   // Wiersze rozliczeń sprzedaży i blokad kupna/IPO w historii finansowej niosą
@@ -795,6 +809,7 @@ async function importCombinedFiles(
   // Parsowanie wszystkich plików (poza transakcją SQLite — czysty CPU/IO)
   const parsedFiles: Array<{ name: string; output: CombinedParseOutput }> = [];
   const parserWarnings: string[] = [];
+  const layoutErrors: string[] = [];
   for (const file of files) {
     const fileParser = await detectCombinedBroker(file.buffer, file.originalName);
     if (fileParser?.id !== parser.id) {
@@ -803,9 +818,15 @@ async function importCombinedFiles(
       ]);
     }
     const output = await parser.parse(file.buffer, importBatch, file.originalName, parserCtx);
+    const error = layoutError(parser.label, file.originalName, output.layout);
+    if (error) layoutErrors.push(error);
+    const warning = layoutWarning(parser.label, file.originalName, output.layout);
+    if (warning) parserWarnings.push(warning);
     if (output.warnings?.length) parserWarnings.push(...output.warnings);
     parsedFiles.push({ name: file.originalName, output });
   }
+
+  if (layoutErrors.length > 0) return emptyResult(importBatch, layoutErrors);
 
   const allTxData = parsedFiles.flatMap((p) => p.output.transactions.data);
   const allOpsData = parsedFiles.flatMap((p) => p.output.operations.data);

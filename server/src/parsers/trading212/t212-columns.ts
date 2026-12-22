@@ -16,10 +16,9 @@
  * jedyne, co się w tym formacie zmienia.
  */
 
-/** BOM, trim, lowercase, pojedyncze spacje — do porównywania nazw nagłówków. */
-function norm(name: string): string {
-  return name.replace(/^﻿/, '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
+import type { LayoutReport } from 'shared';
+import { normalizeForDetect, parseNumber } from '../utils.js';
+import { markCritical, resolveTable, type ColumnSpec } from '../layout-guard.js';
 
 /** Opłata/podatek transakcyjny: kwota + własna kolumna waluty. */
 export interface T212FeeColumn {
@@ -55,15 +54,6 @@ export interface T212Columns {
   fxToCurrency: number;
 }
 
-/** Indeks pierwszej pasującej nazwy albo −1. */
-function idx(headers: string[], ...names: string[]): number {
-  for (const n of names) {
-    const i = headers.indexOf(n);
-    if (i >= 0) return i;
-  }
-  return -1;
-}
-
 /**
  * Kolumny opłat i podatków transakcyjnych doliczanych do prowizji.
  *
@@ -81,64 +71,116 @@ const FEE_COLUMNS = [
   'charge amount',
 ] as const;
 
+type T212Key = Exclude<keyof T212Columns, 'fees'>;
+
+const core = (label: string, ...names: string[]): ColumnSpec => ({
+  label,
+  names: [label.toLowerCase(), ...names],
+  role: 'critical',
+});
+const optional = (label: string): ColumnSpec => ({
+  label,
+  names: [label.toLowerCase()],
+  role: 'variable',
+});
+
+const COLUMNS: Record<T212Key, ColumnSpec> = {
+  action: core('Action'),
+  // Jeden z wariantów nazywa kolumnę "Time (UTC)" — bez aliasu parser wywala się
+  // na pliku, który poza tym jest identyczny.
+  time: core('Time', 'time (utc)'),
+  isin: core('ISIN'),
+  ticker: core('Ticker'),
+  name: core('Name'),
+  shares: core('No. of shares'),
+  price: core('Price / share'),
+  priceCurrency: core('Currency (Price / share)'),
+  exchangeRate: core('Exchange rate'),
+  total: core('Total'),
+  totalCurrency: core('Currency (Total)'),
+  notes: core('Notes'),
+  id: core('ID'),
+  withholdingTax: optional('Withholding tax'),
+  withholdingTaxCurrency: optional('Currency (Withholding tax)'),
+  fxFromAmount: optional('Currency conversion from amount'),
+  fxFromCurrency: optional('Currency (Currency conversion from amount)'),
+  fxToAmount: optional('Currency conversion to amount'),
+  fxToCurrency: optional('Currency (Currency conversion to amount)'),
+};
+
 /**
- * Buduje mapę kolumn albo zwraca `null`, gdy plik nie wygląda na eksport T212.
- *
- * Wymagamy KOMPLETU kolumn rdzenia — one występują we wszystkich 14 wariantach
- * nagłówka, także w eksportach zawierających wyłącznie operacje gotówkowe
- * (kolumny instrumentu są wtedy puste, ale w nagłówku są).
+ * Kolumny, bez których plik nie jest rozpoznawany jako T212 (trafia do importu
+ * uniwersalnego). Brak pozostałych kolumn rdzenia zgłasza strażnik układu.
  */
-export function mapT212Columns(rawHeaders: string[]): T212Columns | null {
-  const h = rawHeaders.map(norm);
+const DETECTION_KEYS: T212Key[] = [
+  'action',
+  'time',
+  'isin',
+  'ticker',
+  'name',
+  'shares',
+  'price',
+  'priceCurrency',
+  'total',
+  'totalCurrency',
+];
 
-  const cols: T212Columns = {
-    action: idx(h, 'action'),
-    // Jeden z wariantów nazywa kolumnę "Time (UTC)" — bez aliasu profil/parser
-    // wywala się na pliku, który poza tym jest identyczny.
-    time: idx(h, 'time', 'time (utc)'),
-    isin: idx(h, 'isin'),
-    ticker: idx(h, 'ticker'),
-    name: idx(h, 'name'),
-    shares: idx(h, 'no. of shares'),
-    price: idx(h, 'price / share'),
-    priceCurrency: idx(h, 'currency (price / share)'),
-    exchangeRate: idx(h, 'exchange rate'),
-    total: idx(h, 'total'),
-    totalCurrency: idx(h, 'currency (total)'),
-    withholdingTax: idx(h, 'withholding tax'),
-    withholdingTaxCurrency: idx(h, 'currency (withholding tax)'),
-    notes: idx(h, 'notes'),
-    id: idx(h, 'id'),
-    fees: [],
-    fxFromAmount: idx(h, 'currency conversion from amount'),
-    fxFromCurrency: idx(h, 'currency (currency conversion from amount)'),
-    fxToAmount: idx(h, 'currency conversion to amount'),
-    fxToCurrency: idx(h, 'currency (currency conversion to amount)'),
-  };
+/** Kwoty opcjonalne z własną kolumną `Currency (…)`. */
+const PAIRED_COLUMNS = [
+  ...FEE_COLUMNS,
+  'withholding tax',
+  'currency conversion from amount',
+  'currency conversion to amount',
+];
 
-  for (const label of FEE_COLUMNS) {
-    const amount = idx(h, label);
-    if (amount < 0) continue;
-    cols.fees.push({ label, amount, currency: idx(h, `currency (${label})`) });
+/** Kolumny informacyjne, których celowo nie czytamy. */
+const IGNORED = [
+  'result',
+  'currency (result)',
+  'merchant name',
+  'merchant category',
+  ...FEE_COLUMNS.flatMap((label) => [label, `currency (${label})`]),
+];
+
+/**
+ * Buduje mapę kolumn i ocenę układu albo zwraca `null`, gdy plik nie wygląda na
+ * eksport T212. Rdzeń (`core`) występuje we wszystkich 14 wariantach nagłówka, także
+ * w eksportach samych operacji gotówkowych.
+ */
+export function resolveT212Table(
+  rawHeaders: string[],
+  rows: string[][] = [],
+): { cols: T212Columns; layout: LayoutReport } | null {
+  const { col, layout } = resolveTable(
+    { broker: 'Trading 212', columns: COLUMNS, ignored: IGNORED },
+    rawHeaders,
+    rows,
+  );
+  if (DETECTION_KEYS.some((key) => col[key] < 0)) return null;
+
+  const headers = rawHeaders.map((h) => normalizeForDetect(h ?? ''));
+  // Opcjonalne kwoty chodzą w parze z walutą — połowa pary to zmieniona nazwa.
+  for (const label of PAIRED_COLUMNS) {
+    const amount = headers.indexOf(label);
+    const currency = headers.indexOf(`currency (${label})`);
+    if (amount < 0 && currency >= 0) markCritical(layout, `brakuje kolumny kwoty „${label}".`);
+    if (currency < 0 && amount >= 0 && rows.some((r) => parseNumber(r[amount]) !== 0)) {
+      markCritical(layout, `brakuje kolumny waluty dla „${label}".`);
+    }
   }
 
-  // Rdzeń formatu — brak którejkolwiek z tych kolumn = to nie jest T212.
-  // Świadomie NIE wymagamy kolumn opcjonalnych (podatki, opłaty, karta).
-  const required = [
-    cols.action,
-    cols.time,
-    cols.isin,
-    cols.ticker,
-    cols.name,
-    cols.shares,
-    cols.price,
-    cols.priceCurrency,
-    cols.total,
-    cols.totalCurrency,
-  ];
-  if (required.some((i) => i < 0)) return null;
+  const fees: T212FeeColumn[] = [];
+  for (const label of FEE_COLUMNS) {
+    const amount = headers.indexOf(label);
+    if (amount < 0) continue;
+    fees.push({ label, amount, currency: headers.indexOf(`currency (${label})`) });
+  }
+  return { cols: { ...col, fees }, layout };
+}
 
-  return cols;
+/** Sama mapa kolumn — do detekcji formatu. */
+export function mapT212Columns(rawHeaders: string[]): T212Columns | null {
+  return resolveT212Table(rawHeaders)?.cols ?? null;
 }
 
 /**

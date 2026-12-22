@@ -892,11 +892,31 @@ export interface SkippedRow {
   raw?: SkippedRowRaw;
 }
 
+/** Ocena układu pliku względem znanego formatu brokera (`parsers/layout-guard.ts`). */
+export interface LayoutReport {
+  /** `extra` = nowe kolumny albo nowa nazwa potwierdzona rachunkiem (import idzie dalej); `critical` = import stop. */
+  status: 'ok' | 'extra' | 'critical';
+  /** Powody zatrzymania (PL). */
+  problems: string[];
+  /** Brakujące kolumny lub sekcje. */
+  missing: string[];
+  /** Nieznane kolumny lub sekcje. */
+  extra: string[];
+  /** Podzbiór `extra` zawierający niezerowe liczby. */
+  unreadAmounts: string[];
+  /** Kolumny o nowej nazwie przyjęte, bo rachunek w wierszach dowodzi ich znaczenia. */
+  renamed: Array<{ from: string; to: string }>;
+  /** Nagłówek z pliku — bez danych z wierszy. */
+  headers: string[];
+}
+
 export interface ParseResult<T> {
   data: T[];
   skipped: SkippedRow[];
   /** Ostrzeżenia parsera (po polsku) — import-service dokleja je do crossFileWarnings. */
   warnings?: string[];
+  /** Ocena układu pliku; `critical` zatrzymuje import przed zapisem. */
+  layout?: LayoutReport;
 }
 
 /**

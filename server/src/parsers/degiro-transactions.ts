@@ -6,11 +6,12 @@ import {
   parseNumber,
   roundTo2,
   validateTradeFields,
-  parseDegiroDate,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 
 /**
  * Parse DEGIRO Transactions CSV.
@@ -28,7 +29,7 @@ import {
  *   Opłata transakcyjna DEGIRO i/lub opłata stron,Razem EUR,
  *   Identyfikator zlecenia,
  *
- * Common columns (same position in both formats):
+ * Kolumny czytamy po NAZWACH (`DEGIRO_TX_SPEC`); pozycje poniżej tylko dla orientacji:
  *   0  Data                    - date DD-MM-YYYY
  *   1  Czas                    - time HH:MM
  *   2  Produkt                 - product name
@@ -50,10 +51,44 @@ import {
  *   - Liczba < 0 → SELL (S) (includes short sells)
  */
 
-interface ColumnMap {
-  fee: number; // index of fee column
-  fxRate: number; // index of "Kurs wymiany" (NEW format), -1 if not present
-}
+const DEGIRO_TX_SPEC = {
+  broker: 'DEGIRO',
+  columns: {
+    date: { label: 'Data', names: ['data'], role: 'critical' },
+    time: { label: 'Czas', names: ['czas'], role: 'critical' },
+    product: { label: 'Produkt', names: ['produkt'], role: 'critical' },
+    isin: { label: 'ISIN', names: ['isin'], role: 'critical' },
+    quantity: { label: 'Liczba', names: ['liczba'], role: 'critical' },
+    price: { label: 'Kurs', names: ['kurs'], role: 'critical' },
+    priceCurrency: {
+      label: 'waluta (za Kurs)',
+      names: [''],
+      role: 'critical',
+      follows: 'price',
+    },
+    localValue: { label: 'Wartość lokalna', names: ['wartosc lokalna'], role: 'critical' },
+    // Stary format ucina nagłówek do „Kurs wymian".
+    fxRate: {
+      label: 'Kurs wymiany',
+      names: ['kurs wymiany', 'kurs wymian', 'exchange rate'],
+      role: 'critical',
+    },
+    // Opłatę księgujemy z Account.csv — tu służy tylko do wykrycia przesunięcia kolumn.
+    fee: { label: 'Opłata transakcyjna', names: ['oplata transakcyjna*'], role: 'variable' },
+  },
+  // Znak jest częścią dowodu: strona transakcji wynika ze znaku „Liczby".
+  arithmetic: { value: 'localValue', valueSign: -1 },
+  ignored: [
+    'gielda referenc*',
+    'miejsce wykonania',
+    'wartosc', // stary format: „Wartość" + osobna kolumna waluty
+    'wartosc ???', // nowy format: „Wartość EUR"
+    'oplaty autofx',
+    'razem',
+    'razem ???',
+    'identyfikator zlece*',
+  ],
+} as const satisfies TableSpec<string>;
 
 export function parseDegiroTransactions(
   csvContent: string,
@@ -69,49 +104,53 @@ export function parseDegiroTransactions(
   if (rows.length < 2) return { data: [], skipped: [] };
 
   const header = rows[0];
-  if (!isDegiroHeader(header)) return { data: [], skipped: [] };
-
-  // Dynamically find fee column by header name
-  const colMap = mapColumns(header);
+  const { col, layout } = resolveTable(DEGIRO_TX_SPEC, header, rows.slice(1));
+  if (col.date < 0 || col.product < 0 || col.isin < 0) return { data: [], skipped: [], layout };
+  // W starym formacie kurs zostaje nieczytany (jak dotąd) — jego konwencji nie potwierdza
+  // żadna próbka, a dopisanie zmieniłoby już zaimportowaną historię.
+  const readsFxRate = normalizeForDetect(header[col.fxRate] ?? '') !== 'kurs wymian';
 
   const transactions: Transaction[] = [];
   const skipped: SkippedRow[] = [];
   const warnings: string[] = [];
+  const evidence = new RowEvidence();
+  let blankCurrency = 0;
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     const rowNum = i + 1; // 1-based
-    const product = row ? row[2]?.trim() : undefined;
+    const product = row ? row[col.product]?.trim() : undefined;
 
     if (!row || row.length < 14) {
       skipped.push({ row: rowNum, reason: 'short_row', paperName: product });
       continue;
     }
 
-    const dateStr = row[0]?.trim();
-    const timeStr = row[1]?.trim();
-    const isin = row[3]?.trim();
-    const liczba = parseNumber(row[6]);
-    const price = parseNumber(row[7]);
-    const priceCurrency = row[8]?.trim();
-    const localValue = parseNumber(row[9]);
-    const fee = parseNumber(row[colMap.fee]);
-    const fxRateRaw = colMap.fxRate >= 0 ? parseNumber(row[colMap.fxRate]) : 0;
+    const dateStr = row[col.date]?.trim();
+    const timeStr = row[col.time]?.trim();
+    const isin = row[col.isin]?.trim();
+    const liczba = parseNumber(row[col.quantity]);
+    const price = parseNumber(row[col.price]);
+    const priceCurrency = row[col.priceCurrency]?.trim();
+    const localValue = parseNumber(row[col.localValue]);
+    const fxRateRaw = readsFxRate ? parseNumber(row[col.fxRate]) : 0;
 
-    // Ochrona przed cichym przesunięciem kolumn — DEGIRO czyta kolumny pozycyjnie,
-    // więc dodatkowy przecinek w polu przesuwa WSZYSTKIE dalsze wartości. Sygnały
+    // Ochrona przed cichym przesunięciem kolumn — dodatkowy przecinek
+    // w polu przesuwa WSZYSTKIE dalsze wartości. Sygnały
     // treści (liczba w kolumnie waluty, tekst w liczbowej), nie liczba kolumn.
     const shiftProblems = detectColumnShift([
       { label: 'Data', value: dateStr, kind: 'date' },
-      { label: 'Liczba', value: row[6], kind: 'number' },
-      { label: 'Kurs', value: row[7], kind: 'number' },
+      { label: 'Liczba', value: row[col.quantity], kind: 'number' },
+      { label: 'Kurs', value: row[col.price], kind: 'number' },
       { label: 'waluta kursu', value: priceCurrency, kind: 'currency' },
-      { label: 'Wartość lokalna', value: row[9], kind: 'number' },
-      { label: 'Opłata transakcyjna', value: row[colMap.fee], kind: 'number' },
-      ...(colMap.fxRate >= 0
-        ? [{ label: 'Kurs wymiany', value: row[colMap.fxRate], kind: 'number' as const }]
+      { label: 'Wartość lokalna', value: row[col.localValue], kind: 'number' },
+      { label: 'Opłata transakcyjna', value: row[col.fee], kind: 'number' },
+      ...(readsFxRate
+        ? [{ label: 'Kurs wymiany', value: row[col.fxRate], kind: 'number' as const }]
         : []),
     ]);
+    const isoDate = parseBrokerDate(dateStr, timeStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: product || undefined });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ',')));
@@ -132,6 +171,11 @@ export function parseDegiroTransactions(
       continue;
     }
 
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: product || undefined });
+      continue;
+    }
+
     // Skip corporate actions (e.g. SPAC mergers) where price is 0
     if (price === 0 && localValue !== 0) {
       skipped.push({ row: rowNum, reason: 'corporate_action', paperName: product });
@@ -147,6 +191,9 @@ export function parseDegiroTransactions(
       skipped.push({ row: rowNum, reason: 'invalid_price', paperName: product });
       continue;
     }
+
+    evidence.trade({ quantity, price: absPrice, value: Math.abs(localValue) });
+    if (!priceCurrency) blankCurrency++;
 
     // Use the trade currency (from the price column), not the account EUR
     const currency = normalizeCurrency(priceCurrency || 'EUR');
@@ -166,8 +213,6 @@ export function parseDegiroTransactions(
 
     // Total = value only (commission is tracked separately in EUR)
     const total = value;
-
-    const isoDate = parseDegiroDate(dateStr, timeStr);
 
     transactions.push({
       date: isoDate,
@@ -195,7 +240,18 @@ export function parseDegiroTransactions(
     });
   }
 
-  return { data: transactions, skipped, warnings: warnings.length > 0 ? warnings : undefined };
+  if (blankCurrency > 0) {
+    warnings.push(
+      `DEGIRO: ${blankCurrency} transakcji bez podanej waluty — przyjęto EUR. Sprawdź je w historii.`,
+    );
+  }
+  evidence.applyTo(layout);
+  return {
+    data: transactions,
+    skipped,
+    warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
+  };
 }
 
 /**
@@ -209,42 +265,6 @@ export function isDegiroFormat(csvContent: string): boolean {
   if (!lower.includes('produkt') || !lower.includes('isin')) return false;
   // Old format: "kurs wymian" (abbreviated), new format: "kurs wymiany" or "opłaty autofx"
   return lower.includes('kurs wymian') || lower.includes('oplaty autofx');
-}
-
-/**
- * Validate the header row contains expected DEGIRO column names.
- */
-function isDegiroHeader(header: string[]): boolean {
-  if (!header || header.length < 14) return false;
-  const h0 = header[0]?.trim().toLowerCase();
-  const h2 = header[2]?.trim().toLowerCase();
-  const h3 = header[3]?.trim().toLowerCase();
-  return h0 === 'data' && h2 === 'produkt' && h3 === 'isin';
-}
-
-/**
- * Dynamically map column indices by searching header names.
- * Falls back to fixed index 14 (old format) if no match found.
- */
-function mapColumns(header: string[]): ColumnMap {
-  let feeIdx = 14; // default for old format
-  let fxRateIdx = -1;
-
-  for (let i = 0; i < header.length; i++) {
-    const name = header[i]?.trim().toLowerCase() || '';
-    if (
-      (name.includes('opłata transakcyjna') || name.includes('oplata transakcyjna')) &&
-      feeIdx === 14
-    ) {
-      feeIdx = i;
-    }
-    // NEW format: "Kurs wymiany" / "Exchange Rate"
-    if (fxRateIdx === -1 && (name.includes('kurs wymiany') || name.includes('exchange rate'))) {
-      fxRateIdx = i;
-    }
-  }
-
-  return { fee: feeIdx, fxRate: fxRateIdx };
 }
 
 /**

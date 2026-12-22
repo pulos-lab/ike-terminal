@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import type { Transaction, SkippedRow, ParseResult } from 'shared';
-import { applyIsinAlias } from 'shared';
+import { applyIsinAlias, isBondInstrument } from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
@@ -8,11 +8,12 @@ import {
   roundTo2,
   roundFxRate,
   validateTradeFields,
-  parseDashedDateTime,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 
 /**
  * Parser PKO BP Biuro Maklerskie (Supermakler) — „Raport transakcji" CSV.
@@ -58,26 +59,57 @@ import {
  */
 
 /** Nazwy kolumn obu pokoleń eksportu — po `normalizeForDetect`. */
-const COLUMN_ALIASES = {
-  date: ['czas zawarcia'],
-  paper: ['walor', 'walor(portfel)'],
-  exchange: ['gielda'],
-  side: ['oferta'],
-  quantity: ['ilosc'],
-  price: ['kurs'],
-  quoteCurrency: ['waluta notowania'],
-  priceCurrency: ['waluta kurs', 'kurs - waluta'],
-  value: ['wartosc'],
-  valueCurrency: ['waluta wartosc', 'wartosc - waluta'],
-  commission: ['prowizja'],
-  commissionCurrency: ['waluta prowizja', 'prowizja - waluta'],
-  transactionId: ['numer transakcji', 'nr.transakcji'],
-  status: ['status zlecenia'],
-  fxRate: ['kurs przewalutowania'],
-} as const;
-
-type ColumnKey = keyof typeof COLUMN_ALIASES;
-type ColumnMap = Record<ColumnKey, number>;
+const PKO_TX_SPEC = {
+  broker: 'PKO BP',
+  columns: {
+    date: { label: 'Czas zawarcia', names: ['czas zawarcia'], role: 'critical' },
+    paper: { label: 'Walor', names: ['walor', 'walor(portfel)'], role: 'critical' },
+    exchange: { label: 'Giełda', names: ['gielda'], role: 'critical' },
+    side: { label: 'Oferta', names: ['oferta'], role: 'critical' },
+    quantity: { label: 'Ilość', names: ['ilosc'], role: 'critical' },
+    price: { label: 'Kurs', names: ['kurs'], role: 'critical' },
+    // Kolumny nie ma w archiwalnych plikach (2021).
+    quoteCurrency: { label: 'Waluta notowania', names: ['waluta notowania'], role: 'expected' },
+    priceCurrency: {
+      label: 'Waluta Kurs',
+      names: ['waluta kurs', 'kurs - waluta'],
+      role: 'critical',
+    },
+    value: { label: 'Wartość', names: ['wartosc'], role: 'critical' },
+    valueCurrency: {
+      label: 'Waluta Wartość',
+      names: ['waluta wartosc', 'wartosc - waluta'],
+      role: 'critical',
+    },
+    commission: { label: 'Prowizja', names: ['prowizja'], role: 'critical' },
+    commissionCurrency: {
+      label: 'Waluta Prowizja',
+      names: ['waluta prowizja', 'prowizja - waluta'],
+      role: 'critical',
+    },
+    transactionId: {
+      label: 'Numer transakcji',
+      names: ['numer transakcji', 'nr.transakcji'],
+      role: 'critical',
+    },
+    status: { label: 'Status zlecenia', names: ['status zlecenia'], role: 'critical' },
+    fxRate: { label: 'Kurs przewalutowania', names: ['kurs przewalutowania'], role: 'critical' },
+  },
+  arithmetic: {
+    value: 'value',
+    exact: (cell) =>
+      cell('valueCurrency') !== '' &&
+      cell('valueCurrency') === (cell('quoteCurrency') || cell('priceCurrency')) &&
+      !isBondInstrument(cell('paper')),
+  },
+  ignored: [
+    'data rozliczenia',
+    'id zlecenia',
+    'kwota nieoplacona',
+    'waluta kwota nieoplacona',
+    'kwota nieoplacona - waluta',
+  ],
+} as const satisfies TableSpec<string>;
 
 /** Statusy zlecenia oznaczające transakcję DOSZŁĄ DO SKUTKU (oba pokolenia). */
 const EXECUTED_STATUSES = new Set(['zrealizowane', 'wykonane']);
@@ -94,29 +126,18 @@ const EXCHANGE_CURRENCY: Record<string, string> = {
   'pol-gpw': 'PLN',
 };
 
-/** Indeks kolumny po dowolnym z aliasów; −1 = kolumny nie ma w nagłówku. */
-function findColumn(cols: string[], aliases: readonly string[]): number {
-  return cols.findIndex((c) => aliases.includes(c));
+/** Trójka kolumn, po której rozpoznajemy nagłówek PKO. */
+function isPkoHeader(cells: string[]): boolean {
+  const cols = cells.map((c) => normalizeForDetect(c ?? ''));
+  const { date, side, transactionId } = PKO_TX_SPEC.columns;
+  return [date, side, transactionId].every((c) =>
+    cols.some((h) => (c.names as readonly string[]).includes(h)),
+  );
 }
 
-function buildColumnMap(headerCols: string[]): ColumnMap {
-  const map = {} as ColumnMap;
-  for (const key of Object.keys(COLUMN_ALIASES) as ColumnKey[]) {
-    map[key] = findColumn(headerCols, COLUMN_ALIASES[key]);
-  }
-  return map;
-}
-
-/** Wiersz nagłówka + jego mapa kolumn; headerIdx = −1 gdy nagłówka nie ma. */
-function findHeaderRow(rows: string[][]): { headerIdx: number; colMap: ColumnMap | null } {
-  for (let i = 0; i < rows.length; i++) {
-    const cols = (rows[i] ?? []).map((c) => normalizeForDetect(c ?? ''));
-    const colMap = buildColumnMap(cols);
-    if (colMap.date >= 0 && colMap.side >= 0 && colMap.transactionId >= 0) {
-      return { headerIdx: i, colMap };
-    }
-  }
-  return { headerIdx: -1, colMap: null };
+/** Indeks wiersza nagłówka; −1 gdy go nie ma. */
+function findHeaderRow(rows: string[][]): number {
+  return rows.findIndex((r) => isPkoHeader(r ?? []));
 }
 
 /**
@@ -127,18 +148,7 @@ function findHeaderRow(rows: string[][]): { headerIdx: number; colMap: ColumnMap
  */
 export function isPkoFormat(csvContent: string): boolean {
   const lines = csvContent.split('\n').filter((l) => l.trim() !== '');
-  return lines.slice(0, 10).some((line) => {
-    const cols = line.split(';').map((c) => normalizeForDetect(c));
-    const colMap = buildColumnMap(cols);
-    return colMap.date >= 0 && colMap.side >= 0 && colMap.transactionId >= 0;
-  });
-}
-
-/** „06-10-2021 16:26:34" (bieżące) albo „2021-10-06 16:26:34" (archiwalne) → ISO. */
-function parsePkoDateTime(dateStr: string): string {
-  const iso = dateStr.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?/);
-  if (iso) return `${iso[1]}T${iso[2] ?? '00:00:00'}`;
-  return parseDashedDateTime(dateStr);
+  return lines.slice(0, 10).some((line) => isPkoHeader(line.split(';')));
 }
 
 export function parsePkoTransactions(
@@ -156,8 +166,14 @@ export function parsePkoTransactions(
   const skipped: SkippedRow[] = [];
   const warnings: string[] = [];
 
-  const { headerIdx, colMap } = findHeaderRow(rows);
-  if (headerIdx < 0 || !colMap) return { data: [], skipped: [] };
+  const headerIdx = findHeaderRow(rows);
+  if (headerIdx < 0) return { data: [], skipped: [] };
+  const { col: colMap, layout } = resolveTable(
+    PKO_TX_SPEC,
+    rows[headerIdx],
+    rows.slice(headerIdx + 1),
+  );
+  const evidence = new RowEvidence();
 
   /** Statusy odrzuconych wierszy → licznik, do zbiorczego ostrzeżenia. */
   const cancelledByStatus = new Map<string, number>();
@@ -206,6 +222,8 @@ export function parsePkoTransactions(
       { label: 'Waluta Kurs', value: at(colMap.priceCurrency), kind: 'currency' },
       { label: 'Waluta Wartość', value: at(colMap.valueCurrency), kind: 'currency' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: paper });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ';')));
@@ -234,7 +252,10 @@ export function parsePkoTransactions(
       continue;
     }
 
-    const isoDate = parsePkoDateTime(dateStr);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName: paper });
+      continue;
+    }
     const commission = parseNumber(commissionStr);
     const expectedValue = roundTo2(quantity * price);
     const value = valueStr ? parseNumber(valueStr) : expectedValue;
@@ -255,6 +276,12 @@ export function parsePkoTransactions(
     ) {
       valueMismatches++;
     }
+
+    evidence.trade({
+      quantity,
+      price,
+      value: paymentCurrency === currency && !isBondInstrument(paper) ? value : undefined,
+    });
 
     // Kurs bierzemy Z KWOT (payment-per-quote), a nie z kolumny pliku — jej
     // konwencji nie potwierdza żaden realny plik. Kolumna służy do kontroli.
@@ -323,9 +350,11 @@ export function parsePkoTransactions(
     );
   }
 
+  evidence.applyTo(layout);
   return {
     data: transactions,
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
   };
 }

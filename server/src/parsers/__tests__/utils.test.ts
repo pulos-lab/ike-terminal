@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseNumber, computeTotal, validateTradeFields, parseDashedDateTime } from '../utils.js';
+import { parseNumber, computeTotal, validateTradeFields, parseBrokerDate } from '../utils.js';
 
 describe('parseNumber', () => {
   it('parsuje format europejski ze spacją tysięcy: "1 234,56"', () => {
@@ -37,21 +37,28 @@ describe('parseNumber', () => {
   });
 });
 
-describe('parseDashedDateTime (ING)', () => {
-  it('parsuje datę z czasem dwukropkowym: "29-08-2023 14:25:33"', () => {
-    expect(parseDashedDateTime('29-08-2023 14:25:33')).toBe('2023-08-29T14:25:33');
+describe('parseBrokerDate', () => {
+  it('każdy zapis tego samego momentu daje jedną postać (klucz dedup)', () => {
+    for (const raw of [
+      '29-08-2023 14:25:33',
+      '29.08.2023 14:25:33',
+      '2023-08-29 14:25:33',
+      '2023-08-29T14:25:33.120',
+      '29-08-2023 14-25-33', // archiwalne ING
+    ]) {
+      expect(parseBrokerDate(raw)).toBe('2023-08-29T14:25:33');
+    }
   });
 
-  it('parsuje archiwalny czas z myślnikami: "28-12-2020 09-00-00"', () => {
-    expect(parseDashedDateTime('28-12-2020 09-00-00')).toBe('2020-12-28T09:00:00');
+  it('czas z osobnej kolumny i sama data', () => {
+    expect(parseBrokerDate('29-08-2023', '14:25')).toBe('2023-08-29T14:25:00');
+    expect(parseBrokerDate('30-07-2025')).toBe('2025-07-30T00:00:00');
   });
 
-  it('sama data → T00:00:00', () => {
-    expect(parseDashedDateTime('30-07-2025')).toBe('2025-07-30T00:00:00');
-  });
-
-  it('nierozpoznany format zwraca wejście (konwencja parseDottedDate)', () => {
-    expect(parseDashedDateTime('2025/07/30')).toBe('2025/07/30');
+  it('nierozpoznany, niejednoznaczny i nieistniejący zapis → null', () => {
+    for (const raw of ['2025/07/30', '07/30/2025', '30-02-2025', '2025-25-07', 'wczoraj', '']) {
+      expect(parseBrokerDate(raw)).toBeNull();
+    }
   });
 });
 

@@ -8,6 +8,7 @@ import type {
   BondAllocationMarker,
   CapitalReturnMarker,
   TypeAliasTarget,
+  LayoutReport,
 } from 'shared';
 import type { TransactionTax } from './degiro-operations.js';
 import { parseBossaTransactions, isBossaFormat } from './bossa-transactions.js';
@@ -195,6 +196,8 @@ export interface CombinedParseOutput {
   transactionTaxes?: TransactionTax[];
   /** Numer konta (IBKR) — do komunikatów w wynikach importu. */
   account?: string;
+  /** Ocena układu pliku (layout-guard); `critical` zatrzymuje import przed zapisem. */
+  layout?: LayoutReport;
 }
 
 /**
@@ -251,6 +254,7 @@ const COMBINED_PARSER_REGISTRY: CombinedBrokerParser[] = [
         optionContracts: out.optionContracts,
         transactionTaxes: out.transactionTaxes,
         account: out.account,
+        layout: out.layout,
       });
     },
     needsNameResolution: false,

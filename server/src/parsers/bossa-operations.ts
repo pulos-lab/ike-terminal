@@ -21,7 +21,21 @@ import {
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
+  parseBrokerDate,
 } from './utils.js';
+import type { LayoutReport } from 'shared';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+const BOSSA_OPS_SPEC = {
+  broker: 'Bossa',
+  columns: {
+    date: { label: 'data', names: ['data'], role: 'critical' },
+    title: { label: 'tytuł operacji', names: ['tytul operacji'], role: 'critical' },
+    details: { label: 'szczegóły', names: ['szczegoly'], role: 'critical' },
+    amount: { label: 'kwota', names: ['kwota'], role: 'critical' },
+    currency: { label: 'waluta', names: ['waluta'], role: 'critical' },
+  },
+} as const satisfies TableSpec<string>;
 
 /**
  * Parse Bossa cash operations CSV
@@ -29,8 +43,6 @@ import {
  * Columns: data;tytuł operacji;szczegóły;kwota;waluta
  * Date format: YYYY-MM-DD
  */
-/** Valid date format: YYYY-MM-DD */
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Detect Bossa cash operations CSV (operacje_bez_transakcji.csv).
@@ -85,6 +97,8 @@ export interface BossaOperationsParseResult {
    * `ipo-subscriptions-map`. Import-service dokleja je do crossFileWarnings.
    */
   warnings?: string[];
+  /** Ocena układu pliku (layout-guard). */
+  layout?: LayoutReport;
 }
 
 export function parseBossaOperations(
@@ -93,15 +107,14 @@ export function parseBossaOperations(
 ): BossaOperationsParseResult {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
-    header: true,
+    header: false,
     skipEmptyLines: true,
   });
 
   // Validate that the CSV has expected headers — return empty array (not throw)
-  const headers = result.meta?.fields || [];
-  const hasDataCol = headers.some((h) => h.toLowerCase() === 'data');
-  const hasKwotaCol = headers.some((h) => h.toLowerCase() === 'kwota');
-  if (!hasDataCol || !hasKwotaCol) {
+  const [header = [], ...rows] = result.data as string[][];
+  const { col, layout } = resolveTable(BOSSA_OPS_SPEC, header, rows);
+  if (col.date < 0 || col.amount < 0) {
     return {
       data: [],
       skipped: [],
@@ -128,29 +141,33 @@ export function parseBossaOperations(
   };
   const parsedRows: ParsedRow[] = [];
 
-  const rows = result.data as any[];
+  const evidence = new RowEvidence();
+  let blankCurrency = 0;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const rowNum = i + 2;
-    const dateStr = row['data']?.trim();
-    const title = row['tytuł operacji']?.trim() || row['tytu\u0142 operacji']?.trim() || '';
-    const details = row['szczegóły']?.trim() || row['szczeg\u00f3\u0142y']?.trim() || '';
-    const amount = parseNumber(row['kwota']);
-    const currency = row['waluta']?.trim() || 'PLN';
+    const rawDate = row[col.date]?.trim();
+    // Operacje Bossy trzymamy w bazie jako samą datę — dopisanie czasu zmieniłoby klucz dedup.
+    const dateStr = parseBrokerDate(rawDate)?.slice(0, 10);
+    const title = row[col.title]?.trim() || '';
+    const details = row[col.details]?.trim() || '';
+    const amount = parseNumber(row[col.amount]);
+    const currency = row[col.currency]?.trim() || 'PLN';
+    evidence.date(rawDate, dateStr ?? null);
 
-    if (!dateStr) {
+    if (!rawDate) {
       skipped.push({ row: rowNum, reason: 'missing_date', paperName: title });
       continue;
     }
-    if (!DATE_RE.test(dateStr)) {
+    if (!dateStr) {
       skipped.push({ row: rowNum, reason: 'invalid_date', paperName: title });
       continue;
     }
     // Ochrona przed cichym przesunięciem kolumn (np. średnik w tytule operacji
     // przesuwa kwotę do kolumny waluty): sygnały treści, nie liczba kolumn.
     const shiftProblems = detectColumnShift([
-      { label: 'kwota', value: row['kwota'], kind: 'number' },
-      { label: 'waluta', value: row['waluta'], kind: 'currency' },
+      { label: 'kwota', value: row[col.amount], kind: 'number' },
+      { label: 'waluta', value: row[col.currency], kind: 'currency' },
     ]);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName: title });
@@ -162,6 +179,7 @@ export function parseBossaOperations(
       continue;
     }
 
+    if (!row[col.currency]?.trim()) blankCurrency++;
     parsedRows.push({ rowNum, dateStr, title, details, amount, currency });
   }
 
@@ -600,6 +618,12 @@ export function parseBossaOperations(
     });
   }
 
+  if (blankCurrency > 0) {
+    warnings.push(
+      `Bossa: ${blankCurrency} operacji bez podanej waluty — przyjęto PLN. Sprawdź je w historii.`,
+    );
+  }
+  evidence.applyTo(layout);
   return {
     data: operations,
     skipped,
@@ -608,6 +632,7 @@ export function parseBossaOperations(
     bondAllocations,
     capitalReturns,
     warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
   };
 }
 

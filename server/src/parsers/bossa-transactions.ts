@@ -5,7 +5,7 @@ import {
   normalizeForDetect,
   parseNumber,
   validateTradeFields,
-  parseDottedDate,
+  parseBrokerDate,
   detectColumnShift,
   columnShiftWarning,
   rawRowForWarning,
@@ -13,6 +13,28 @@ import {
   computeTotal,
   normalizeQuantity,
 } from './utils.js';
+import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+
+/** Kolumny hisPW.csv — wszystkie obecne w każdym znanym eksporcie. */
+const BOSSA_TX_SPEC = {
+  broker: 'Bossa',
+  columns: {
+    date: { label: 'data', names: ['data'], role: 'critical' },
+    paper: { label: 'papier', names: ['papier'], role: 'critical' },
+    isin: { label: 'isin', names: ['isin'], role: 'critical' },
+    quantity: { label: 'ilość', names: ['ilosc'], role: 'critical' },
+    side: { label: '-', names: ['-'], role: 'critical' },
+    price: { label: 'cena', names: ['cena'], role: 'critical' },
+    value: { label: 'wartość', names: ['wartosc'], role: 'critical' },
+    commission: { label: 'prowizja', names: ['prowizja'], role: 'critical' },
+    total: { label: 'po prowizji', names: ['po prowizji'], role: 'critical' },
+    currency: { label: 'waluta', names: ['waluta'], role: 'critical' },
+  },
+  arithmetic: {
+    value: 'value',
+    exact: (cell) => !isBondInstrument(cell('paper'), cell('isin')),
+  },
+} as const satisfies TableSpec<string>;
 
 /**
  * Bossa sufiksuje tickery instrumentów nietypowych:
@@ -53,53 +75,53 @@ export function parseBossaTransactions(
 ): ParseResult<Transaction> {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
-    header: true,
+    header: false,
     skipEmptyLines: true,
   });
 
   // Validate that the CSV has expected headers — return empty array (not throw)
-  const headers = result.meta?.fields || [];
-  const hasDataCol = headers.some((h) => h.toLowerCase() === 'data');
-  const hasIsinCol = headers.some((h) => h.toLowerCase() === 'isin');
-  if (!hasDataCol || !hasIsinCol) {
-    return { data: [], skipped: [] };
-  }
+  const [header = [], ...rows] = result.data as string[][];
+  const { col, layout } = resolveTable(BOSSA_TX_SPEC, header, rows);
+  if (col.date < 0 || col.isin < 0) return { data: [], skipped: [] };
 
   const transactions: Transaction[] = [];
   const skipped: SkippedRow[] = [];
   const warnings: string[] = [];
+  const evidence = new RowEvidence();
   let filledAmounts = 0;
+  let blankCurrency = 0;
 
-  const rows = result.data as any[];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const rowNum = i + 2; // 1-based, +1 for header
-    const dateStr = row['data']?.trim();
-    const paperName = row['papier']?.trim();
-    const isin = row['isin']?.trim();
-    const quantity = parseNumber(row['ilość']);
-    const side = row['-']?.trim();
-    const price = parseNumber(row['cena']);
-    let value = parseNumber(row['wartość']);
-    const commission = parseNumber(row['prowizja']);
+    const dateStr = row[col.date]?.trim();
+    const paperName = row[col.paper]?.trim();
+    const isin = row[col.isin]?.trim();
+    const quantity = parseNumber(row[col.quantity]);
+    const side = row[col.side]?.trim();
+    const price = parseNumber(row[col.price]);
+    let value = parseNumber(row[col.value]);
+    const commission = parseNumber(row[col.commission]);
     // Bossa podaje total wprost w kolumnie 'po prowizji' — ufamy CSV zamiast
     // przeliczać computeTotal() (broker jest źródłem prawdy dla rozliczenia).
-    let total = parseNumber(row['po prowizji']);
-    const valueMissing = !row['wartość']?.trim();
-    const totalMissing = !row['po prowizji']?.trim();
-    const currency = row['waluta']?.trim();
+    let total = parseNumber(row[col.total]);
+    const valueMissing = !row[col.value]?.trim();
+    const totalMissing = !row[col.total]?.trim();
+    const currency = row[col.currency]?.trim();
 
     // Ochrona przed cichym przesunięciem kolumn (dodatkowy średnik w którymś polu):
     // sygnały treści, nie liczba kolumn — patrz utils.detectColumnShift.
     const shiftProblems = detectColumnShift([
       { label: 'data', value: dateStr, kind: 'date' },
-      { label: 'ilość', value: row['ilość'], kind: 'number' },
-      { label: 'cena', value: row['cena'], kind: 'number' },
-      { label: 'wartość', value: row['wartość'], kind: 'number' },
-      { label: 'prowizja', value: row['prowizja'], kind: 'number' },
-      { label: 'po prowizji', value: row['po prowizji'], kind: 'number' },
+      { label: 'ilość', value: row[col.quantity], kind: 'number' },
+      { label: 'cena', value: row[col.price], kind: 'number' },
+      { label: 'wartość', value: row[col.value], kind: 'number' },
+      { label: 'prowizja', value: row[col.commission], kind: 'number' },
+      { label: 'po prowizji', value: row[col.total], kind: 'number' },
       { label: 'waluta', value: currency, kind: 'currency' },
     ]);
+    const isoDate = parseBrokerDate(dateStr);
+    evidence.date(dateStr, isoDate);
     if (shiftProblems.length > 0) {
       skipped.push({ row: rowNum, reason: 'column_shift', paperName });
       warnings.push(columnShiftWarning(rowNum, shiftProblems, rawRowForWarning(row, ';')));
@@ -113,7 +135,10 @@ export function parseBossaTransactions(
       continue;
     }
 
-    const isoDate = parseDottedDate(dateStr);
+    if (!isoDate) {
+      skipped.push({ row: rowNum, reason: 'invalid_date', paperName });
+      continue;
+    }
 
     // Zastosuj mapę aliasów ISIN jeśli (isin, paperName) to stary identyfikator papieru,
     // który zmienił ISIN/ticker w wyniku zdarzenia korporacyjnego (np. HUUUGE PL→US
@@ -152,6 +177,18 @@ export function parseBossaTransactions(
       filledAmounts++;
     }
 
+    if (!isBond) {
+      evidence.trade({
+        quantity,
+        price,
+        value,
+        commission,
+        total,
+        side: side as 'K' | 'S',
+      });
+    }
+    if (!currency) blankCurrency++;
+
     if (isBond) {
       const nominal =
         findBondByTicker(canonicalPaperName)?.nominal ?? inferBondNominal(quantity, price, value);
@@ -173,7 +210,7 @@ export function parseBossaTransactions(
       paperName: canonicalPaperName,
       isin: canonicalIsin,
       quantity: normalizeQuantity(quantity), // szum zmiennoprzecinkowy CSV, bez ucinania ułamków
-      side,
+      side: side as 'K' | 'S',
       price,
       value,
       commission,
@@ -195,5 +232,16 @@ export function parseBossaTransactions(
         `kursu i prowizji. Sprawdź saldo gotówki.`,
     );
   }
-  return { data: transactions, skipped, warnings: warnings.length > 0 ? warnings : undefined };
+  if (blankCurrency > 0) {
+    warnings.push(
+      `Bossa: ${blankCurrency} transakcji bez podanej waluty — przyjęto PLN. Sprawdź je w historii.`,
+    );
+  }
+  evidence.applyTo(layout);
+  return {
+    data: transactions,
+    skipped,
+    warnings: warnings.length > 0 ? warnings : undefined,
+    layout,
+  };
 }
