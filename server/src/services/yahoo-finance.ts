@@ -11,6 +11,12 @@ import { detectYahooBlock, getYahooGuard, withYahooLimit } from './yahoo-guard.j
 import { normalizeMarketState, quoteTtlSeconds, type CachedLiveQuote } from './yahoo-quotes.js';
 import { getLiveQuoteStore } from './live-quote-store.js';
 import { getHistoryTailStatus, noteHistoryTailChecked } from './history-tail-freshness.js';
+import {
+  createSplitEventsService,
+  createSplitEventsStore,
+  type SplitEventsService,
+  type SplitHistoryFetchResult,
+} from './split-events-store.js';
 
 const YAHOO_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
 const YAHOO_V10_BASE = 'https://query2.finance.yahoo.com/v10/finance/quoteSummary';
@@ -231,6 +237,18 @@ export async function fetchAssetProfile(ticker: string): Promise<AssetProfile | 
 
 // ============ v8 Chart API ============
 
+/**
+ * Nie-2xx z v8 chart. Komunikat jak dawniej (`Yahoo HTTP 404`), a `status`
+ * pozwala odróżnić „symbolu nie ma" (404) od błędu przejściowego bez
+ * parsowania tekstu.
+ */
+export class YahooHttpError extends Error {
+  constructor(public readonly status: number) {
+    super(`Yahoo HTTP ${status}`);
+    this.name = 'YahooHttpError';
+  }
+}
+
 async function yahooChart(ticker: string, params: Record<string, string>): Promise<any> {
   const guard = getYahooGuard();
   // Bezpiecznik otwarty → nie dobijamy Yahoo. `null` jest tu poprawnym wynikiem:
@@ -248,7 +266,7 @@ async function yahooChart(ticker: string, params: Record<string, string>): Promi
     // odcięcie (429/999) od zwykłego 404 nieznanego tickera.
     const body = await resp.text().catch(() => '');
     if (detectYahooBlock(resp.status, body)) guard.registerBlock();
-    throw new Error(`Yahoo HTTP ${resp.status}`);
+    throw new YahooHttpError(resp.status);
   }
   const json = await resp.json();
   const result = json?.chart?.result?.[0] ?? null;
@@ -509,65 +527,63 @@ export async function fetchYahooDividendEvents(
  * NIE obejmuje zdarzeń z dnia bieżącego (Yahoo datuje split na otwarcie sesji ex).
  * Kto potrzebuje dzisiejszego zdarzenia, podaje jutrzejszą datę — i musi mieć pewność,
  * że historia providera jest już skorygowana (patrz `resolveSplitEventDates`).
+ *
+ * Źródłem jest trwały magazyn per ticker (`split-events-store.ts`): okno jest
+ * przycinane w pamięci, a sieć idzie tylko przy braku wpisu, przy wpisie
+ * nieaktualnym (w tle) albo przy oknie sięgającym poza dziś (dzień ex).
  */
 export async function fetchYahooSplitEvents(
   ticker: string,
   startDate: string,
   endDate?: string,
 ): Promise<Array<{ date: string; ratio: number }>> {
-  const end = endDate || new Date().toISOString().split('T')[0];
-  const cacheKey = `yahoo_splitevents_${ticker}_${startDate}_${end}`;
-  const cached = getCached<Array<{ date: string; ratio: number }>>(cacheKey);
-  if (cached) return cached;
+  return getSplitEventsService().getEvents(ticker, startDate, endDate);
+}
 
+/**
+ * CAŁA historia splitów tickera jednym zapytaniem (`range=max`, interwał
+ * kwartalny — zdarzenia przychodzą niezależnie od interwału, a odpowiedź ma
+ * ~30–40 KB). `null` = błąd przejściowy (sieć, otwarty bezpiecznik, 5xx/429) —
+ * magazyn wtedy nic nie zapisuje. 404 oraz 200 bez wyniku = Yahoo symbolu nie zna.
+ */
+async function fetchYahooSplitHistory(ticker: string): Promise<SplitHistoryFetchResult> {
+  // Stan bezpiecznika PRZED wywołaniem: `yahooChart` oddaje null zarówno przy
+  // otwartym bezpieczniku, jak i przy 200 bez wyniku — tylko to drugie jest
+  // odpowiedzią źródła (wzorzec z fetchYahooHistory).
+  if (getYahooGuard().isBlocked()) return null;
+  let result: any;
   try {
-    const period1 = String(Math.floor(new Date(startDate).getTime() / 1000));
-    const period2 = String(Math.floor(new Date(end).getTime() / 1000));
-
-    const result = await yahooChart(ticker, {
-      interval: '1d',
-      period1,
-      period2,
-      events: 'split',
-    });
-
-    if (!result?.events?.splits) {
-      setCached(cacheKey, [], 12 * 3600);
-      return [];
-    }
-
-    const splits: Record<string, { date: number; numerator: number; denominator: number }> =
-      result.events.splits;
-    const raw = Object.values(splits)
-      .filter((s) => s.numerator > 0 && s.denominator > 0)
-      .map((s) => ({
-        date: new Date(s.date * 1000).toISOString().split('T')[0],
-        ratio: s.numerator / s.denominator,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    // Yahoo bywa niespójne i raportuje ten sam split w dwóch sąsiednich dniach
-    // (np. EDU 1:10 na 2022-04-07 i 2022-04-08). Zliczenie obu podwoiłoby korektę
-    // (×0.01 zamiast ×0.1). Sklejamy zdarzenia o identycznym ratio w oknie ≤4 dni.
-    const events: Array<{ date: string; ratio: number }> = [];
-    for (const e of raw) {
-      const prev = events[events.length - 1];
-      if (
-        prev &&
-        Math.abs(prev.ratio - e.ratio) < 1e-9 &&
-        Math.abs(Date.parse(e.date) - Date.parse(prev.date)) <= 4 * 86_400_000
-      ) {
-        continue;
-      }
-      events.push(e);
-    }
-
-    setCached(cacheKey, events, 12 * 3600);
-    return events;
+    result = await yahooChart(ticker, { range: 'max', interval: '3mo', events: 'split' });
   } catch (error) {
+    if (error instanceof YahooHttpError && error.status === 404) {
+      return { status: 'not_found', events: [] };
+    }
     console.error(`Yahoo split events fetch failed for ${ticker}:`, error);
-    return [];
+    return null;
   }
+  if (!result) return { status: 'not_found', events: [] };
+
+  const splits: Record<string, { date: number; numerator: number; denominator: number }> =
+    result.events?.splits ?? {};
+  const events = Object.values(splits)
+    .filter((s) => s.numerator > 0 && s.denominator > 0)
+    .map((s) => ({
+      date: new Date(s.date * 1000).toISOString().split('T')[0],
+      ratio: s.numerator / s.denominator,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { status: 'ok', events };
+}
+
+let splitEventsService: SplitEventsService | null = null;
+
+/** Leniwy singleton — baza otwiera się dopiero przy pierwszym użyciu. */
+function getSplitEventsService(): SplitEventsService {
+  splitEventsService ??= createSplitEventsService({
+    store: createSplitEventsStore(),
+    fetchHistory: fetchYahooSplitHistory,
+  });
+  return splitEventsService;
 }
 
 /**

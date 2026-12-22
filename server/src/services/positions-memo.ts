@@ -21,6 +21,7 @@
 import type { PortfolioPositionsResponse } from 'shared';
 import { buildPositionsView } from './portfolio-views.js';
 import { getPortfolioDataVersion } from '../db/data-version.js';
+import { getSplitEventsVersion } from './split-events-store.js';
 import { config } from '../config.js';
 
 type BuildFn = typeof buildPositionsView;
@@ -65,7 +66,8 @@ export function buildPositionsViewMemoized(
   buildFn: BuildFn = buildPositionsView,
 ): Promise<PortfolioPositionsResponse> {
   const nowMs = Date.now();
-  const key = `v1|${pid}|${getPortfolioDataVersion(pid)}`;
+  // Wersja splitów: nowy split z odświeżenia w tle unieważnia memo (split-events-store.ts).
+  const key = `v1|${pid}|${getPortfolioDataVersion(pid)}|s${getSplitEventsVersion()}`;
 
   const cached = memo.get(key);
   if (cached && cached.expiresAt > nowMs) {
