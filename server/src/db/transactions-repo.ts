@@ -1,5 +1,6 @@
 import { getDb } from './connection.js';
 import { bumpPortfolioDataVersion } from './data-version.js';
+import { isIsinShape } from 'shared';
 import type { Transaction, SkippedRow, OrphanedSell } from 'shared';
 
 // Każda funkcja zapisu bumpuje wersję danych portfela (data-version.ts) —
@@ -62,6 +63,67 @@ export interface InsertWithDedupResult {
  *  (edycja zaimportowanej transakcji zmienia jej source na 'manual') i wiersze
  *  sprzed kolumny source. Pasują do każdego źródła — jak przed zmianą klucza. */
 const SOURCE_WILDCARDS = ['generic', 'manual'];
+
+/**
+ * `isin`, pod którym portfel JUŻ trzyma transakcje papieru o danej nazwie.
+ *
+ * Dla plików bez ISIN-ów `isin` powstaje z nazwy i z bieżącej zawartości
+ * `ticker_map`, a ta zmienia się między importami (nowy wpis, dograna nazwa).
+ * Klucz dedup zawiera `isin`, więc każda taka zmiana dublowała całą historię
+ * papieru — dlatego raz zapisany `isin` wygrywa z ponownym rozpoznaniem.
+ *
+ * Kolejność: `isin` identycznej transakcji → `isin` z pliku, jeśli papier jest pod
+ * nim zapisany → `isin` z największą liczbą transakcji. Źródła zgodne jak w dedupie
+ * (SOURCE_WILDCARDS). `excludeBatches` = partie, które ten import zaraz skasuje.
+ */
+export function createStoredIsinLookup(
+  portfolioId: string = 'default',
+  excludeBatches: readonly string[] = [],
+): (tx: Transaction) => string | null {
+  type Row = Pick<Transaction, 'date' | 'side' | 'quantity' | 'price' | 'isin'> & {
+    paper_name: string;
+    source: string | null;
+    import_batch: string | null;
+  };
+  const byName = new Map<string, Row[]>();
+  const rows = getDb(portfolioId)
+    .prepare(
+      'SELECT paper_name, isin, date, side, quantity, price, source, import_batch FROM transactions',
+    )
+    .all() as Row[];
+  for (const row of rows) {
+    if (row.import_batch && excludeBatches.includes(row.import_batch)) continue;
+    const list = byName.get(row.paper_name);
+    if (list) list.push(row);
+    else byName.set(row.paper_name, [row]);
+  }
+
+  const isWildcard = (source: string | null | undefined) =>
+    !source || SOURCE_WILDCARDS.includes(source);
+
+  return (tx) => {
+    const stored = (byName.get(tx.paperName) ?? []).filter(
+      (r) => isWildcard(tx.source) || isWildcard(r.source) || r.source === tx.source,
+    );
+    if (stored.length === 0) return null;
+
+    const identical = stored.filter(
+      (r) =>
+        r.date === tx.date &&
+        r.side === tx.side &&
+        r.quantity === tx.quantity &&
+        r.price === tx.price,
+    );
+    // Prawdziwy ISIN z pliku jest pewniejszy niż nazwa (dwa ETF-y miewają tę samą).
+    if (identical.length === 0 && isIsinShape(tx.isin)) return null;
+
+    const pool = identical.length > 0 ? identical : stored;
+    if (pool.some((r) => r.isin === tx.isin)) return tx.isin;
+    const counts = new Map<string, number>();
+    for (const r of pool) counts.set(r.isin, (counts.get(r.isin) ?? 0) + 1);
+    return [...counts].sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))[0][0];
+  };
+}
 
 /** Insert transactions with duplicate detection (count-based).
  *

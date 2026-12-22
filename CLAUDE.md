@@ -95,6 +95,7 @@ Strony publiczne (bez logowania): Landing (`/`), Login, VerifyOTP, ForgotPasswor
   - `RowEvidence` łapie to, czego nagłówek nie pokaże: nieznany zapis dat (>20% wierszy) i sprzeczność ilość × kurs / wartość ± prowizja (>50%). ING bez nagłówka: liczba kolumn + ciągłość salda. IBKR: niezerowa pozycja w Cash Report wymaga swojej sekcji (wyjątek: odsetki w 2021 stoją w BrokerFees)
   - Daty wyłącznie przez `parseBrokerDate` (jedna postać, bo data wchodzi do klucza dedup; nieznana = `null` → `invalid_date`)
   - Nowy wariant pliku od brokera = dopisać nazwę do `names`/`ignored` + fixturę do `layout-mutations.test.ts` (zmienia, usuwa, przestawia i dokłada każdą kolumnę; wymóg: zero cichych błędów)
+- **Plik bez ISIN-ów: raz zapisany `isin` jest trwały** (`services/paper-name-resolution.ts` → `assignKnownIsins`, wspólne dla CSV, combined i importu uniwersalnego). `isin` wchodzi do klucza dedup, a `ticker_map` zmienia się między importami, więc papier zapisany już w portfelu bierze `isin` ze swoich transakcji, a dopiero nowy idzie przez `findIsinByName`. Tam fragment nazwy nie wystarcza (`paper-name-match.ts`): prawo poboru (`-PP`) i PDA nie odpowiadają akcjom, skrót znany z GPW jest porównywany pełną nazwą, a kilka pasujących papierów = brak rozpoznania
 - **Jak każdy parser identyfikuje papier** (co trafia do `isin`/`paperName`, pseudo-ISIN-y, waluty, którą gałęzią idzie resolver): `docs/parsery-identyfikacja-papieru.md`
 
 ### Import uniwersalny (inni brokerzy, CSV i XLSX)

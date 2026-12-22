@@ -69,12 +69,8 @@ import {
   insertQuarantineRows,
   MAX_QUARANTINE_PER_BATCH,
 } from '../db/quarantine-repo.js';
-import {
-  findIsinByName,
-  seedTickerMap,
-  upsertTickerMapEntry,
-  getTickerByIsin,
-} from '../db/ticker-map-repo.js';
+import { seedTickerMap, upsertTickerMapEntry, getTickerByIsin } from '../db/ticker-map-repo.js';
+import { assignKnownIsins } from './paper-name-resolution.js';
 import { getDb } from '../db/connection.js';
 
 const SUGGESTION_THRESHOLD = 0.75;
@@ -684,6 +680,8 @@ async function runImportDocuments(args: {
   seedTickerMap(pid);
 
   // 1. Parse wszystkich tabel (czyste, bez DB) + rezolucja nazwa→ISIN per tabela.
+  // Partie do skasowania nie mogą narzucać `isin` — poprawiony profil ma go ustalić od nowa.
+  const replacedBatches = args.deletePreviousBatch ? tables.map((t) => t.importBatch) : [];
   const parsed: Array<{ table: RunTable; output: GenericParseOutput }> = [];
   for (const table of tables) {
     let output: GenericParseOutput;
@@ -694,10 +692,7 @@ async function runImportDocuments(args: {
       throw err;
     }
     if (table.profileRow.profile.needsNameResolution) {
-      for (const tx of output.transactions.data) {
-        const existing = findIsinByName(tx.paperName, pid);
-        if (existing) tx.isin = existing.isin;
-      }
+      assignKnownIsins(output.transactions.data, pid, replacedBatches);
     }
     parsed.push({ table, output });
   }

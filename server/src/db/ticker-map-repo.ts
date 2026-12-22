@@ -2,6 +2,7 @@ import { getDb } from './connection.js';
 import { bumpPortfolioDataVersion } from './data-version.js';
 import { TICKER_MAP, NAME_ALIASES } from 'shared';
 import type { TickerMapEntry } from 'shared';
+import { pickByPaperName, rightsKind } from '../services/paper-name-match.js';
 
 // Zapisy w ticker_map bumpują wersję danych portfela (data-version.ts) —
 // zmiana resolvera (ticker/giełda/waluta/sektor) wpływa na wynik
@@ -95,37 +96,47 @@ export function getTickerBySymbol(
 }
 
 /**
- * Reverse lookup: find ISIN by ticker name (e.g., "PKOBP" for mBank imports).
- * Searches name column with LIKE for partial matches.
+ * Wpis `ticker_map` dla nazwy papieru z pliku bez ISIN-ów (np. „PKOBP" z mBanku).
+ *
+ * Kolejność od najpewniejszego: alias rebrandingu → pseudo-ISIN równy nazwie →
+ * dokładna nazwa → kod tickera (`CDR` → `CDR.WA`) → fragment nazwy. Ostatni krok
+ * łączy skrót brokera z pełną nazwą z resolvera („KGHM" → „KGHM Polska Miedz S.A."),
+ * ale nie zgaduje: patrz `pickByPaperName`. Prawo poboru i PDA nie odpowiadają
+ * akcjom w ŻADNYM kroku — resolver potrafi dać im nazwę i ticker akcji.
+ *
+ * To rozpoznanie dla papieru, którego portfel jeszcze nie ma. Papier już zapisany
+ * trzyma swój `isin` niezależnie od `ticker_map` — patrz `assignKnownIsins`.
  */
 export function findIsinByName(
   tickerName: string,
   portfolioId: string = 'default',
 ): TickerMapEntry | null {
-  const db = getDb(portfolioId);
-  const upper = tickerName
-    .toUpperCase()
-    .replace(/-NC(?:-FIX)?$/i, '')
-    .replace(/-C$/i, '')
+  const raw = tickerName.toUpperCase().trim();
+  const upper = raw
+    .replace(/-NC(?:-FIX)?$/, '')
+    .replace(/-C$/, '')
     .trim();
-  // Check name aliases first (company renames: LIVECHAT → Text, ONCOARENDI → Molecure)
+  if (!upper) return null;
+  // Rebranding (LIVECHAT → Text, ONCOARENDI → Molecure): ISIN zostaje ten sam.
   const aliasIsin = NAME_ALIASES[upper];
   if (aliasIsin) {
     const entry = getTickerByIsin(aliasIsin, portfolioId);
     if (entry) return entry;
   }
-  // Exact name match first
-  let row = db.prepare('SELECT * FROM ticker_map WHERE UPPER(name) = ?').get(upper) as any;
-  if (row) return mapTickerRow(row);
-  // Try matching ticker column (e.g., "CDR.WA" starts with "CDR.")
-  row = db.prepare("SELECT * FROM ticker_map WHERE UPPER(ticker) LIKE ? || '.%'").get(upper) as any;
-  if (row) return mapTickerRow(row);
-  // Try name LIKE match
-  row = db
-    .prepare("SELECT * FROM ticker_map WHERE UPPER(name) LIKE '%' || ? || '%'")
-    .get(upper) as any;
-  if (row) return mapTickerRow(row);
-  return null;
+
+  const kind = rightsKind(raw);
+  const rows = getDb(portfolioId).prepare('SELECT * FROM ticker_map').all() as any[];
+  const entries = rows
+    .map(mapTickerRow)
+    .filter((e) => (rightsKind(e.isin) ?? rightsKind(e.name) ?? rightsKind(e.ticker)) === kind);
+
+  return (
+    entries.find((e) => e.isin.toUpperCase() === raw) ??
+    entries.find((e) => e.isin.toUpperCase() === upper) ??
+    entries.find((e) => e.name?.toUpperCase() === upper) ??
+    entries.find((e) => e.ticker.toUpperCase().startsWith(`${upper}.`)) ??
+    pickByPaperName(upper, entries)
+  );
 }
 
 function mapTickerRow(row: any): TickerMapEntry {

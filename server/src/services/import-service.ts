@@ -62,7 +62,6 @@ import {
 } from '../db/operations-repo.js';
 import {
   seedTickerMap,
-  findIsinByName,
   upsertTickerMapEntry,
   getTickerByIsin,
   deleteTickerMapEntry,
@@ -70,6 +69,7 @@ import {
 } from '../db/ticker-map-repo.js';
 import { buildProvisionalStub, resolveUnknownIsins } from './isin-resolver.js';
 import { normalizeBossaPaperName } from './stooq-utils.js';
+import { assignKnownIsins } from './paper-name-resolution.js';
 import { reconcilePaymentCurrencies } from './payment-currency-reconciler.js';
 import { reconcileQuoteCurrencies } from './quote-currency-reconciler.js';
 import { getDb } from '../db/connection.js';
@@ -322,10 +322,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
 
       // Name resolution (mBank: paperName → ISIN z ticker_map)
       if (parser.needsNameResolution) {
-        for (const tx of parsed.data) {
-          const existing = findIsinByName(tx.paperName, pid);
-          if (existing) tx.isin = existing.isin;
-        }
+        assignKnownIsins(parsed.data, pid);
       }
 
       parsedTxFiles.push(parsed);
@@ -847,10 +844,7 @@ async function importCombinedFiles(
   seedTickerMap(pid);
 
   if (parser.needsNameResolution) {
-    for (const tx of allTxData) {
-      const existing = findIsinByName(tx.paperName, pid);
-      if (existing) tx.isin = existing.isin;
-    }
+    assignKnownIsins(allTxData, pid);
   }
 
   // Markery reconciliation zebrane ze wszystkich plików (dedup po naturalnych kluczach —
