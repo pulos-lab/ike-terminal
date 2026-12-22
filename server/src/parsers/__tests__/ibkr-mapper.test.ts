@@ -33,11 +33,11 @@ const TRADES_COLS = [
 const FIXTURE = `
 <html><body>
 <div>Activity Statement</div><div>Interactive Brokers Central Europe Zrt.</div>
-<div id="tblAccountInformation_U6474045Body"><table><tbody>
-<tr><td>Account</td><td>U6474045</td></tr>
+<div id="tblAccountInformation_U1234567Body"><table><tbody>
+<tr><td>Account</td><td>U1234567</td></tr>
 <tr><td>Base Currency</td><td>PLN</td></tr>
 </tbody></table></div>
-<div id="tblTransactions_U6474045Body"><table>
+<div id="tblTransactions_U1234567Body"><table>
 ${thead(TRADES_COLS)}
 <tbody>
 ${header('Stocks', 'asset')}
@@ -62,7 +62,7 @@ ${header('Warrants', 'asset')}
 ${header('USD', 'currency')}
 ${row(['ABC WS', '2022-06-01, 11:00:00', '10', '1.50', '1.50', '-15.00', '-1.00', '16.00', '0.00', '0.00', 'O'])}
 </tbody></table></div>
-<div id="tblCombDivU6474045Body"><table>
+<div id="tblCombDivU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount'])}
 <tbody>
 ${header('USD', 'currency', 3)}
@@ -70,14 +70,14 @@ ${row(['2021-11-09', 'MA(US57636Q1040) Cash Dividend USD 0.44 per Share (Ordinar
 ${row(['2021-12-01', 'GHI(US1111111117) Cash Dividend USD 1.00 per Share (Ordinary Dividend)', '5.00'], '')}
 ${row(['2021-12-01', 'GHI(US1111111117) Cash Dividend USD 1.00 per Share (Ordinary Dividend)', '-5.00'], '')}
 </tbody></table></div>
-<div id="tblWithholdingTax_U6474045Body"><table>
+<div id="tblWithholdingTax_U1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount', 'Code'])}
 <tbody>
 ${header('USD', 'currency', 4)}
 ${row(['2021-11-09', 'MA(US57636Q1040) Cash Dividend USD 0.44 per Share - US Tax', '-0.20', '&nbsp;'], '')}
 ${row(['2021-12-15', 'OLD(US2222222225) Cash Dividend USD 2.00 per Share - US Tax', '0.31', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblCombIntU6474045Body"><table>
+<div id="tblCombIntU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount'])}
 <tbody>
 ${header('USD', 'currency', 3)}
@@ -85,28 +85,28 @@ ${row(['2022-10-13', 'Purchase Accrued Interest T 2 7/8 05/15/32', '-23.75'], ''
 ${row(['2022-11-15', 'Bond Coupon Payment (T 2 7/8 05/15/32 - United States Treasury T 2 7/8 05/15/32)', '28.75'], '')}
 ${row(['2022-12-05', 'USD Investment Loan Interest for Nov-2022', '-2.34'], '')}
 </tbody></table></div>
-<div id="tblBrokerFeesU6474045Body"><table>
+<div id="tblBrokerFeesU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount', 'Code'])}
 <tbody>
 ${header('USD', 'currency', 4)}
 ${row(['2021-09-03', 'USD IBKR Managed Securities (SYEP) Fees for Aug-2021', '4.17', '&nbsp;'], '')}
 ${row(['2021-08-04', 'USD Stock Borrow Fees for Jul-2021', '-0.04', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblCombFeesU6474045Body"><table>
+<div id="tblCombFeesU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount'])}
 <tbody>
 ${header('Other Fees', 'asset', 3)}
 ${header('PLN', 'currency', 3)}
 ${row(['2021-07-20', 'l******32:NYSE Level I for Jul 2021', '-5.82'], '')}
 </tbody></table></div>
-<div id="tblCombDepWithU6474045Body"><table>
+<div id="tblCombDepWithU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount'])}
 <tbody>
 ${header('PLN', 'currency', 3)}
 ${row(['2021-07-16', 'Electronic Fund Transfer', '3,000.00'], '')}
 ${row(['2024-02-01', 'Electronic Fund Transfer', '-500.00'], '')}
 </tbody></table></div>
-<div id="tblCorporateActions_U6474045Body"><table>
+<div id="tblCorporateActions_U1234567Body"><table>
 ${thead(['Report Date', 'Date/Time', 'Description', 'Quantity', 'Proceeds', 'Value', 'Realized P/L', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 8)}
@@ -117,24 +117,24 @@ ${row(['2024-06-17', '2024-06-14, 20:25:00', 'SPCE(US92766K1060) Split 1 for 20 
 ${row(['2021-07-26', '2021-07-23, 20:25:00', 'CCIV(US1714391026) CUSIP/ISIN Change to (US5494981039) (CCIV, CHURCHILL CAPITAL CORP IV-A, US1714391026)', '-85', '0.00', '0.00', '0.00', '&nbsp;'], '')}
 ${row(['2021-07-26', '2021-07-23, 20:25:00', 'CCIV(US1714391026) CUSIP/ISIN Change to (US5494981039) (LCID, LUCID GROUP INC, US5494981039)', '85', '0.00', '0.00', '0.00', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblAccountTransfers_U6474045Body"><table>
+<div id="tblAccountTransfers_U1234567Body"><table>
 ${thead(['Symbol', 'Date', 'Type', 'Direction', 'Xfer Company', 'Xfer Account', 'Qty', 'Xfer Price', 'Market Value', 'Realized P/L', 'Cash Amount', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 12)}
 ${header('EUR', 'currency', 12)}
-${row(['UBI', '2024-08-30', 'Inter-Company', 'Out', '--', 'U16474045', '-47', '--', '-807.93', '0.00', '0.00', '&nbsp;'], '')}
+${row(['UBI', '2024-08-30', 'Inter-Company', 'Out', '--', 'U12345678', '-47', '--', '-807.93', '0.00', '0.00', '&nbsp;'], '')}
 ${header('Equity and Index Options', 'asset', 12)}
 ${header('USD', 'currency', 12)}
-${row(['INTC 06SEP24 18 P', '2024-08-30', 'Inter-Company', 'Out', '--', 'U16474045', '1', '--', '-3.07', '0.00', '0.00', '&nbsp;'], '')}
+${row(['INTC 06SEP24 18 P', '2024-08-30', 'Inter-Company', 'Out', '--', 'U12345678', '1', '--', '-3.07', '0.00', '0.00', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblTransactionsTax_U6474045Body"><table>
+<div id="tblTransactionsTax_U1234567Body"><table>
 ${thead(['Date/Time', 'Symbol', 'Description', 'Quantity', 'Trade Price', 'Amount', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 7)}
 ${header('EUR', 'currency', 7)}
 ${row(['2021-10-07', 'UBI', 'French Transaction Tax', '0', '0.0000', '-2.36', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblContractInfoU6474045Body">
+<div id="tblContractInfoU1234567Body">
 <table>
 ${thead(['Symbol', 'Description', 'Conid', 'Security ID', 'Listing Exch', 'Multiplier', 'Type', 'Code'])}
 <tbody>

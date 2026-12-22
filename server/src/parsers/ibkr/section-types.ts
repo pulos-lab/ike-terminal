@@ -114,7 +114,7 @@ export interface IbkrTransactionTaxRow {
 
 /** Sparsowany wyciąg — jedna struktura na jeden plik HTML. */
 export interface IbkrStatement {
-  /** Numer konta (U6474045 / U16474045). */
+  /** Numer konta (U1234567 / U12345678). */
   account?: string;
   /** Waluta bazowa konta (PLN). */
   baseCurrency?: string;

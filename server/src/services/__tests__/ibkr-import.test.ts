@@ -27,17 +27,17 @@ const thead = (cols: string[]) =>
 const IBKR_HTML = `
 <html><body>
 <div>Activity Statement</div><div>Interactive Brokers Central Europe Zrt.</div>
-<div id="tblAccountInformation_U6474045Body"><table><tbody>
-<tr><td>Account</td><td>U6474045</td></tr>
+<div id="tblAccountInformation_U1234567Body"><table><tbody>
+<tr><td>Account</td><td>U1234567</td></tr>
 <tr><td>Base Currency</td><td>PLN</td></tr>
 </tbody></table></div>
-<div id="tblCashReport_U6474045Body"><table>
+<div id="tblCashReport_U1234567Body"><table>
 ${thead(['', 'Total'])}
 <tbody>
 ${header('PLN', 'currency', 2)}
 ${row(['Deposits', '3,000.00'], '')}
 </tbody></table></div>
-<div id="tblTransactions_U6474045Body"><table>
+<div id="tblTransactions_U1234567Body"><table>
 ${thead(['Symbol', 'Date/Time', 'Quantity', 'T. Price', 'C. Price', 'Proceeds', 'Comm/Fee', 'Basis', 'Realized P/L', 'MTM P/L', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 11)}
@@ -49,13 +49,13 @@ ${header('Equity and Index Options', 'asset', 11)}
 ${header('USD', 'currency', 11)}
 ${row(['DKNG 20MAY22 60.0 P', '2021-11-04, 10:05:18', '-1', '16.3200', '17.9483', '1,632.00', '-0.68', '-1,631.32', '0.00', '-162.83', 'O'])}
 </tbody></table></div>
-<div id="tblCombDepWithU6474045Body"><table>
+<div id="tblCombDepWithU1234567Body"><table>
 ${thead(['Date', 'Description', 'Amount'])}
 <tbody>
 ${header('PLN', 'currency', 3)}
 ${row(['2021-07-16', 'Electronic Fund Transfer', '3,000.00'], '')}
 </tbody></table></div>
-<div id="tblCorporateActions_U6474045Body"><table>
+<div id="tblCorporateActions_U1234567Body"><table>
 ${thead(['Report Date', 'Date/Time', 'Description', 'Quantity', 'Proceeds', 'Value', 'Realized P/L', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 8)}
@@ -64,14 +64,14 @@ ${row(['2022-06-06', '2022-06-03, 20:25:00', 'AMZN(US0231351067) Split 20 for 1 
 ${row(['2021-07-26', '2021-07-23, 20:25:00', 'CCIV(US1714391026) CUSIP/ISIN Change to (US5494981039) (CCIV, CHURCHILL CAPITAL CORP IV-A, US1714391026)', '-85', '0.00', '0.00', '0.00', '&nbsp;'], '')}
 ${row(['2021-07-26', '2021-07-23, 20:25:00', 'CCIV(US1714391026) CUSIP/ISIN Change to (US5494981039) (LCID, LUCID GROUP INC, US5494981039)', '85', '0.00', '0.00', '0.00', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblTransactionsTax_U6474045Body"><table>
+<div id="tblTransactionsTax_U1234567Body"><table>
 ${thead(['Date/Time', 'Symbol', 'Description', 'Quantity', 'Trade Price', 'Amount', 'Code'])}
 <tbody>
 ${header('Stocks', 'asset', 7)}
 ${header('EUR', 'currency', 7)}
 ${row(['2021-10-07', 'UBI', 'French Transaction Tax', '0', '0.0000', '-2.36', '&nbsp;'], '')}
 </tbody></table></div>
-<div id="tblContractInfoU6474045Body">
+<div id="tblContractInfoU1234567Body">
 <table>
 ${thead(['Symbol', 'Description', 'Conid', 'Security ID', 'Listing Exch', 'Multiplier', 'Type', 'Code'])}
 <tbody>
@@ -117,7 +117,7 @@ describe('bulkImport — pliki IBKR HTML (ścieżka combined)', () => {
 
   const file = () => ({
     buffer: Buffer.from(IBKR_HTML, 'utf-8'),
-    originalname: 'U6474045_2021.htm',
+    originalname: 'U1234567_2021.htm',
   });
 
   it('classifyFile rozpoznaje HTML IBKR jako combined transactions', async () => {

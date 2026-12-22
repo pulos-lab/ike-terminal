@@ -3,7 +3,7 @@
  *
  * Struktura pliku (zweryfikowana na wyciągach 2021-2025, konta IB Central Europe i IB Ireland):
  * - każda sekcja to `<div id="tbl{Name}_U{acct}Body">` z jedną lub kilkoma `<table>`;
- *   UWAGA: część sekcji nie ma podkreślnika przed numerem konta (np. `tblContractInfoU6474045Body`),
+ *   UWAGA: część sekcji nie ma podkreślnika przed numerem konta (np. `tblContractInfoU1234567Body`),
  *   dlatego selektor musi tolerować oba warianty;
  * - wiersze danych w Trades mają klasę `row-summary`, ale w Transfers/ContractInfo są BEZ klasy —
  *   jedyna niezawodna reguła to wykluczanie wierszy `subtotal`/`total` i wierszy-nagłówków;
