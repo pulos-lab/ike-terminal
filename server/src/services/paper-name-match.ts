@@ -30,6 +30,21 @@ const REGISTER_SUFFIX = /\s+(?:BV|ASI|AD|ADSIC|W LIKWIDACJI|W UPADLOSCI|W RESTRU
 
 const tokens = (value: string): string[] => tokenizeCompanyName(fold(value));
 
+const FUND_TOKENS = new Set(['ETF', 'ETC', 'ETN', 'UCITS']);
+
+/**
+ * Fundusz ma w nazwie dostawcę indeksu albo surowiec („MSCI", „GOLD"), a to także
+ * osobne papiery. Nazwa wielowyrazowa („Vanguard FTSE All-World") wskazuje fundusz
+ * dostatecznie, nawet gdy broker pominął „ETF".
+ */
+function isOtherFund(paper: string, own: string[], candidate: string[]): boolean {
+  return (
+    own.length === 1 &&
+    candidate.some((t) => FUND_TOKENS.has(t)) &&
+    ![...FUND_TOKENS].some((t) => paper.includes(t))
+  );
+}
+
 let gpwNames: Array<{ code: string; tokens: string[] }> | null = null;
 
 /** Czy nazwa należy do INNEJ znanej spółki, której nazwa rozwija szukaną („ENERGY" → „Columbus Energy"). */
@@ -52,7 +67,7 @@ function belongsToLongerName(paper: string, own: string[], candidate: string[]):
  *
  * Sam fragment nie wystarcza: skrót znany z GPW porównujemy jego pełną nazwą
  * („STALPROFI" → „Stalprofil", „CAPITAL" → „Capital Partners", nie „MCI Capital"),
- * nieznany — całymi słowami. Kilka różnych papierów naraz = `null`: osobna pozycja
+ * nieznany — całymi słowami. Jedno słowo nie wskazuje funduszu (`isOtherFund`). Kilka różnych papierów naraz = `null`: osobna pozycja
  * pod skrótem brokera jest lepsza niż transakcje dopisane do cudzego papieru.
  */
 export function pickByPaperName<T extends { name: string | null; ticker: string }>(
@@ -64,9 +79,11 @@ export function pickByPaperName<T extends { name: string | null; ticker: string 
   const hits = entries.filter((e) => {
     if (!e.name?.toUpperCase().includes(paper)) return false;
     const name = fold(e.name);
+    const nameTokens = tokens(name);
     return (
       (nameMatches(own, name) || nameMatches(name, own)) &&
-      !belongsToLongerName(paper, ownTokens, tokens(name))
+      !isOtherFund(paper, ownTokens, nameTokens) &&
+      !belongsToLongerName(paper, ownTokens, nameTokens)
     );
   });
   return new Set(hits.map((e) => e.ticker)).size === 1 ? hits[0] : null;
