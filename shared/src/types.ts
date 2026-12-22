@@ -909,6 +909,8 @@ export interface LayoutReport {
   unreadAmounts: string[];
   /** Kolumny o nowej nazwie przyjęte, bo rachunek w wierszach dowodzi ich znaczenia. */
   renamed: Array<{ from: string; to: string }>;
+  /** Wiersze, w których ilość × cena ± prowizja nie daje kwoty z pliku (`gap` = plik − rachunek). */
+  amountGaps: Array<{ row: number; gap: number; currency: string }>;
   /** Nagłówek z pliku — bez danych z wierszy. */
   headers: string[];
 }
@@ -922,6 +924,12 @@ export interface ParseResult<T> {
   layout?: LayoutReport;
   /** Wiersze nieznanych typów rozstrzygnięte zatwierdzonym aliasem. */
   aliased?: AliasedRow[];
+  /**
+   * Zmiana gotówki, jaką według SALD z pliku powinny dać zaimportowane wiersze (waluta →
+   * kwota): zmiana salda bez wierszy świadomie niezaksięgowanych i czekających w skrzynce.
+   * Brak = plik nie podaje sald. Porównuje ją `balance-check.ts`.
+   */
+  cashFromBalances?: Map<string, number>;
 }
 
 /**

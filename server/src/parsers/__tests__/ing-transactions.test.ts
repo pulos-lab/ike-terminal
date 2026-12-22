@@ -93,12 +93,12 @@ describe('parseIngTransactions — mapowanie kolumn i liczby', () => {
     });
   });
 
-  it('rozjazd „Wartość z prowizją" vs wyliczenie → jeden zbiorczy warning', () => {
+  it('rozjazd „Wartość z prowizją" vs wyliczenie → wiersz z kwotą różnicy', () => {
     const broken = ROW_BUY.replace(`6${NBSP}681,63`, `9${NBSP}999,99`);
     const result = parseIngTransactions(broken, 'batch-test');
     expect(result.data).toHaveLength(1); // wiersz zostaje, total przeliczony
     expect(result.data[0].total).toBe(6681.63);
-    expect(result.warnings?.some((w) => w.includes('Wartość z prowizją'))).toBe(true);
+    expect(result.layout?.amountGaps).toEqual([{ row: 1, gap: 3318.36, currency: 'PLN' }]);
   });
 });
 

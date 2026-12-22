@@ -122,7 +122,6 @@ export function parseIngTransactions(
   const { col, layout } = hasHeader
     ? resolveTable(ING_TX_SPEC, rows[0], rows.slice(1))
     : { col: ING_POSITIONS, layout: emptyLayout() };
-  let totalMismatches = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -213,10 +212,6 @@ export function parseIngTransactions(
     // sumę kontrolną — rozjazd sygnalizujemy zbiorczo, ale nie odrzucamy wiersza.
     const total = computeTotal(side as 'K' | 'S', value, commission);
     const fileTotal = parseNumber(totalStr);
-    if (fileTotal !== 0 && Math.abs(roundTo2(fileTotal) - total) > 0.01) {
-      totalMismatches++;
-    }
-
     evidence.trade({
       quantity,
       price,
@@ -225,6 +220,8 @@ export function parseIngTransactions(
       total: fileTotal,
       side: side as 'K' | 'S',
       decimalQuantity: /[.,]\d{1,2}$/.test(qtyStr),
+      row: rowNum,
+      currency: 'PLN',
     });
 
     // Pseudo-ISIN = ticker (konwencja mBank); alias PDA→akcje (ZKA1→ZABKA) przed
@@ -252,13 +249,6 @@ export function parseIngTransactions(
   if (filledValues > 0) {
     warnings.push(`ING: ${filledValues} transakcji bez „Wartości" — przeliczono z ilości × kursu.`);
   }
-  if (totalMismatches > 0) {
-    warnings.push(
-      `ING: w ${totalMismatches} wierszach „Wartość z prowizją" z pliku różni się od wyliczonej ` +
-        `(wartość ± prowizja) o więcej niż 0,01 — zweryfikuj te transakcje w historii.`,
-    );
-  }
-
   evidence.applyTo(layout);
   return {
     data: transactions,

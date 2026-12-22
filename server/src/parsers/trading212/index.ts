@@ -23,7 +23,7 @@ import {
   resolveT212Table,
   type T212Columns,
 } from './t212-columns.js';
-import { RowEvidence } from '../layout-guard.js';
+import { AMOUNT_GAP_SHARE, RowEvidence } from '../layout-guard.js';
 import { classifyT212Action } from './t212-actions.js';
 
 /**
@@ -226,6 +226,16 @@ export function parseT212File(
         if (unconvertible) unconvertibleFees++;
         const value = roundTo2(quantity * price);
 
+        const total = computeTotal(side, value, commission);
+        // `Total` = kwota, która faktycznie zeszła z rachunku lub na niego wpłynęła.
+        const booked = quoteCurrency === paymentCurrency ? total : fxRate && total * fxRate;
+        if (action.kind === 'trade' && totalAmount && booked) {
+          const gap = Math.abs(totalAmount) - booked;
+          if (Math.abs(gap) > Math.max(0.05, booked * AMOUNT_GAP_SHARE)) {
+            evidence.amountGap(rowNum, gap, paymentCurrency);
+          }
+        }
+
         transactions.push({
           date: isoDate,
           paperName: name || ticker || isin!,
@@ -235,7 +245,7 @@ export function parseT212File(
           price,
           value,
           commission,
-          total: computeTotal(side, value, commission),
+          total,
           currency: quoteCurrency,
           paymentCurrency,
           fxRate,

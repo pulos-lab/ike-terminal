@@ -183,7 +183,6 @@ export function parsePkoTransactions(
   /** Kody giełd, dla których nie znamy waluty i nie było kolumny walutowej. */
   const unknownExchanges = new Set<string>();
   /** Wiersze, w których „Wartość" ≠ ilość × kurs (± tolerancja). */
-  let valueMismatches = 0;
   /** Wiersze, w których kolumna „Kurs przewalutowania" ≠ kurs z kwot. */
   let fxRateMismatches = 0;
 
@@ -290,19 +289,13 @@ export function parsePkoTransactions(
 
     // Kontrola spójności kwot — TYLKO w jednej walucie: przy rozliczeniu w innej
     // walucie niż notowanie „Wartość" z definicji nie równa się ilość × kurs
-    // (o to chodzi w kursie niżej). Papier notowany w % nominału (obligacje
-    // Catalyst) rozjedzie się tu z natury — ostrzegamy, ale wiersza nie odrzucamy.
-    if (
-      paymentCurrency === currency &&
-      Math.abs(value - expectedValue) > Math.max(0.02, expectedValue * 0.005)
-    ) {
-      valueMismatches++;
-    }
-
+    // (o to chodzi w kursie niżej). Obligacje są notowane w % nominału.
     evidence.trade({
       quantity,
       price,
       value: paymentCurrency === currency && !isBondInstrument(paper) ? value : undefined,
+      row: rowNum,
+      currency,
     });
 
     // Kurs bierzemy Z KWOT (payment-per-quote), a nie z kolumny pliku — jej
@@ -356,12 +349,6 @@ export function parsePkoTransactions(
     warnings.push(
       `PKO: nieznane kody giełd (${[...unknownExchanges].join(', ').toUpperCase()}) w pliku bez ` +
         `kolumny waluty notowania — przyjęto PLN. Zgłoś ten plik, jeśli dotyczy rynku zagranicznego.`,
-    );
-  }
-  if (valueMismatches > 0) {
-    warnings.push(
-      `PKO: w ${valueMismatches} wierszach „Wartość" różni się od ilość × kurs — sprawdź te ` +
-        `transakcje. Typowa przyczyna to papier notowany w % nominału (obligacje Catalyst).`,
     );
   }
   if (fxRateMismatches > 0) {

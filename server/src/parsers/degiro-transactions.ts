@@ -192,7 +192,13 @@ export function parseDegiroTransactions(
       continue;
     }
 
-    evidence.trade({ quantity, price: absPrice, value: Math.abs(localValue) });
+    evidence.trade({
+      quantity,
+      price: absPrice,
+      value: Math.abs(localValue),
+      row: rowNum,
+      currency: priceCurrency || 'EUR',
+    });
     if (!priceCurrency) blankCurrency++;
 
     // Use the trade currency (from the price column), not the account EUR
