@@ -1,6 +1,7 @@
 import { ISIN_PATTERN } from 'shared';
 import Papa from 'papaparse';
 import type {
+  AliasedRow,
   CashOperation,
   LayoutReport,
   SkippedRow,
@@ -18,6 +19,8 @@ import {
   netDividendAmount,
 } from './utils.js';
 import { emptyLayout, markCritical, RowEvidence } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { routeUnknownOperation } from './alias-ops.js';
 
 /**
  * Parse ING Biuro Maklerskie financial history CSV (historiaFinansowa_*.csv).
@@ -183,6 +186,7 @@ interface DividendRow {
 export function parseIngOperations(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): IngOperationsParseResult {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
@@ -193,6 +197,7 @@ export function parseIngOperations(
   const rows = result.data as string[][];
   const operations: CashOperation[] = [];
   const skipped: SkippedRow[] = [];
+  const aliased: AliasedRow[] = [];
   const warnings: string[] = [];
   const redemptions: RedemptionMarker[] = [];
   const orderIsinMap = new Map<string, string>();
@@ -215,6 +220,33 @@ export function parseIngOperations(
     }
     orderIsinMap.set(orderId, isin);
   };
+
+  const routeUnknown = (
+    rowNum: number,
+    row: string[],
+    date: string,
+    amount: number,
+    currency: string,
+    description: string,
+  ) =>
+    routeUnknownOperation(
+      {
+        row: {
+          row: rowNum,
+          reason: 'unknown_operation_type',
+          paperName: description,
+          raw: rawFor(row, date, amount, currency, description),
+        },
+        date,
+        amount,
+        currency,
+        description,
+        source: 'ing',
+        importBatch,
+      },
+      ctx,
+      { operations, skipped, aliased },
+    );
 
   // Dywidendy zbieramy do kubełków i parujemy PO pętli — plik jest od
   // najnowszych, a storno/podatek mogą stać po dowolnej stronie wiersza brutto.
@@ -351,12 +383,7 @@ export function parseIngOperations(
         skipped.push({ row: rowNum, reason: 'redemption_reconciled', paperName: description });
       } else {
         // Nieparsowalne liczby w opisie wykupu — nie zgadujemy, do kwarantanny.
-        skipped.push({
-          row: rowNum,
-          reason: 'unknown_operation_type',
-          paperName: description,
-          raw: rawFor(row, isoDate, amount, currency, description),
-        });
+        routeUnknown(rowNum, row, isoDate, amount, currency, description);
       }
       continue;
     }
@@ -400,30 +427,9 @@ export function parseIngOperations(
       continue;
     }
 
-    // Nieznany opis w kategorii Dywidendy — księgujemy jako 'other' (saldo się
-    // zgadza, user może przeklasyfikować ręcznie) + sygnał bez `raw`.
-    if (categoryNorm === 'dywidendy') {
-      skipped.push({ row: rowNum, reason: 'unknown_operation_type', paperName: description });
-      operations.push({
-        date: isoDate,
-        operationType: 'other',
-        description,
-        amount,
-        currency,
-        source: 'ing',
-        importBatch,
-      });
-      continue;
-    }
-
-    // Kategorie transakcyjne / blokadowe / pusta: NIE księgujemy (ryzyko
-    // podwójnego liczenia z plikiem transakcji) → kwarantanna z surową treścią.
-    skipped.push({
-      row: rowNum,
-      reason: 'unknown_operation_type',
-      paperName: description,
-      raw: rawFor(row, isoDate, amount, currency, description),
-    });
+    // Pozostałe nieznane → skrzynka „Do wyjaśnienia", bez księgowania (kategorie
+    // transakcyjne i blokadowe dublowałyby plik transakcji).
+    routeUnknown(rowNum, row, isoDate, amount, currency, description);
   }
 
   // ── Parowanie dywidend ──
@@ -502,6 +508,7 @@ export function parseIngOperations(
   return {
     data: operations,
     layout,
+    aliased,
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
     redemptions,

@@ -14,6 +14,8 @@ import {
   normalizeQuantity,
 } from './utils.js';
 import { emptyLayout, resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { unknownSideRow } from './alias-ops.js';
 
 /** Kolejność kluczy = kolejność kolumn w wariancie bez nagłówka. */
 const ING_TX_SPEC = {
@@ -100,6 +102,7 @@ export function isIngFormat(csvContent: string): boolean {
 export function parseIngTransactions(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<Transaction> {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
@@ -174,7 +177,26 @@ export function parseIngTransactions(
       price,
     });
     if (!check.ok) {
-      skipped.push({ row: rowNum, reason: check.reason, paperName: ticker });
+      skipped.push(
+        check.reason === 'invalid_side' && isoDate
+          ? unknownSideRow(
+              {
+                row: rowNum,
+                side: sideStr,
+                paperName: ticker,
+                headers: hasHeader ? rows[0] : undefined,
+                cells: row,
+                hint: {
+                  date: isoDate.slice(0, 10),
+                  amount: parseNumber(valueStr) || undefined,
+                  currency: 'PLN',
+                  symbol: ticker,
+                },
+              },
+              ctx,
+            )
+          : { row: rowNum, reason: check.reason, paperName: ticker },
+      );
       continue;
     }
 

@@ -1,8 +1,8 @@
 import { sameCurrency, penceFactor } from 'shared';
 import Papa from 'papaparse';
-import type { Transaction, CashOperation, SkippedRow } from 'shared';
+import type { AliasedRow, Transaction, CashOperation, SkippedRow } from 'shared';
 import type { CombinedParseOutput, ParserContext } from '../registry.js';
-import { buildAliasedCashOperation } from '../alias-ops.js';
+import { routeUnknownOperation } from '../alias-ops.js';
 // Marker splitu jest wspólny dla wszystkich parserów combined (nazwa historyczna
 // po IBKR) — `CombinedParseOutput.splits` przyjmuje dokładnie ten typ.
 import type { IbkrSplitMarker } from '../ibkr/index.js';
@@ -73,6 +73,7 @@ export function parseT212File(
   const operations: CashOperation[] = [];
   const txSkipped: SkippedRow[] = [];
   const opsSkipped: SkippedRow[] = [];
+  const aliased: AliasedRow[] = [];
   const warnings: string[] = [];
   const splits: IbkrSplitMarker[] = [];
 
@@ -108,49 +109,40 @@ export function parseT212File(
       const hintDate = parseT212Time(at(cols.time));
       const hintAmount = parseNumber(at(cols.total) ?? '');
 
-      // Zatwierdzony przez admina alias typu (globalny, per broker) — wcześniej
-      // T212 go nie konsultował, więc approve w panelu nie miał żadnego skutku.
-      const alias = rawAction ? ctx?.typeAliases?.get(rawAction.trim().toLowerCase()) : undefined;
-      if (alias?.kind === 'ignore') {
-        opsSkipped.push({ row: rowNum, reason: 'aliased_ignore', paperName: rawAction });
-        continue;
-      }
-      if (alias?.kind === 'cash_operation' && alias.value && hintDate) {
-        const op = buildAliasedCashOperation(
-          {
-            date: hintDate,
-            amount: hintAmount,
-            currency: at(cols.totalCurrency)?.trim() || 'EUR',
-            description: [rawAction, at(cols.notes)?.trim()].filter(Boolean).join(': '),
-            ticker: at(cols.ticker)?.trim() || undefined,
-            source: SOURCE,
-            importBatch,
-          },
-          alias.value,
-        );
-        if (op) {
-          operations.push(op);
-          continue;
-        }
-      }
+      const description = [rawAction || name, at(cols.notes)?.trim()].filter(Boolean).join(': ');
+      const ticker = at(cols.ticker)?.trim() || undefined;
+      const currency = at(cols.totalCurrency)?.trim();
 
-      opsSkipped.push({
-        row: rowNum,
-        reason: 'unknown_operation_type',
-        paperName: rawAction || name,
-        raw: {
-          rawType: rawAction ? rawAction.toLowerCase() : undefined,
-          headers: rows[0],
-          cells: row,
-          hint: {
-            date: hintDate ? hintDate.slice(0, 10) : undefined,
-            amount: hintAmount !== 0 ? hintAmount : undefined,
-            currency: at(cols.totalCurrency)?.trim() || undefined,
-            symbol: at(cols.ticker)?.trim() || undefined,
-            description: rawAction || name,
+      routeUnknownOperation(
+        {
+          row: {
+            row: rowNum,
+            reason: 'unknown_operation_type',
+            paperName: rawAction || name,
+            raw: {
+              rawType: rawAction ? rawAction.toLowerCase() : undefined,
+              headers: rows[0],
+              cells: row,
+              hint: {
+                date: hintDate ? hintDate.slice(0, 10) : undefined,
+                amount: hintAmount !== 0 ? hintAmount : undefined,
+                currency: currency || undefined,
+                symbol: ticker,
+                description: description || undefined,
+              },
+            },
           },
+          date: hintDate,
+          amount: hintAmount,
+          currency: currency || 'EUR',
+          description,
+          ticker,
+          source: SOURCE,
+          importBatch,
         },
-      });
+        ctx,
+        { operations, skipped: opsSkipped, aliased },
+      );
       continue;
     }
 
@@ -434,7 +426,7 @@ export function parseT212File(
   return Promise.resolve({
     layout,
     transactions: { data: transactions, skipped: txSkipped },
-    operations: { data: operations, skipped: opsSkipped },
+    operations: { data: operations, skipped: opsSkipped, aliased },
     warnings: warnings.length > 0 ? warnings : undefined,
     splits: splits.length > 0 ? splits : undefined,
   });

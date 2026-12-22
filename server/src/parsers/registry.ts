@@ -27,6 +27,7 @@ import {
 import { parseXtbFile, isXtbFormat } from './xtb-transactions.js';
 import { parseIbkrFile, isIbkrFormat } from './ibkr/index.js';
 import { parseT212File, isT212Format } from './trading212/index.js';
+import { ignoreIfAliased } from './alias-ops.js';
 import type { IbkrSplitMarker, IbkrIsinChangeMarker } from './ibkr/index.js';
 import type { OptionContract } from 'shared';
 
@@ -71,13 +72,17 @@ export interface BrokerParser {
   id: BrokerType;
   label: string;
   detect: (content: string) => boolean;
-  parse: (content: string, importBatch: string) => TransactionsParseResult;
+  parse: (content: string, importBatch: string, ctx?: ParserContext) => TransactionsParseResult;
   /** Whether this broker supports cash operations import */
   supportsOperations: boolean;
   /** Detect if CSV is an operations file (not transactions) for this broker */
   detectOperations?: (content: string) => boolean;
   /** Parse cash operations CSV (z opcjonalnymi markerami reconciliation) */
-  parseOperations?: (content: string, importBatch: string) => OperationsParseResult;
+  parseOperations?: (
+    content: string,
+    importBatch: string,
+    ctx?: ParserContext,
+  ) => OperationsParseResult;
   /** Extract transaction-specific taxes to add to transaction commissions */
   parseTransactionTaxes?: (content: string) => TransactionTax[];
   /** Whether the parser needs post-import ISIN resolution by name (mBank) */
@@ -243,10 +248,13 @@ const COMBINED_PARSER_REGISTRY: CombinedBrokerParser[] = [
     label: 'Interactive Brokers',
     extensions: ['.htm', '.html'],
     detect: isIbkrFormat,
-    parse: (buffer, importBatch) => {
+    parse: (buffer, importBatch, _fileName, ctx) => {
       const out = parseIbkrFile(buffer, importBatch);
       return Promise.resolve({
-        transactions: { data: out.transactions, skipped: out.skipped },
+        transactions: {
+          data: out.transactions,
+          skipped: out.skipped.map((row) => ignoreIfAliased(row, ctx)),
+        },
         operations: { data: out.operations, skipped: [] },
         warnings: out.warnings,
         splits: out.splits,

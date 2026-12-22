@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import type { CashOperation, ParseResult, SkippedRow } from 'shared';
+import type { AliasedRow, CashOperation, ParseResult, SkippedRow } from 'shared';
 import {
   normalizeForDetect,
   parseNumber,
@@ -11,6 +11,8 @@ import {
   netDividendAmount,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import type { ParserContext } from './registry.js';
+import { routeUnknownOperation } from './alias-ops.js';
 
 /** Nagłówek „Zmiana" stoi nad WALUTĄ, a kwota jest w bezimiennej kolumnie za nim (tak samo Saldo). */
 const DEGIRO_OPS_SPEC = {
@@ -122,6 +124,7 @@ interface AccountRow {
 export function parseDegiroOperations(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): ParseResult<CashOperation> {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ',',
@@ -140,6 +143,7 @@ export function parseDegiroOperations(
   // Parse all rows into structured format
   const parsed: AccountRow[] = [];
   const skipped: SkippedRow[] = [];
+  const aliased: AliasedRow[] = [];
   const warnings: string[] = [];
   // Surowe komórki per wiersz — potrzebne dla skrzynki "Do wyjaśnienia".
   const rawCells = new Map<number, string[]>();
@@ -164,7 +168,9 @@ export function parseDegiroOperations(
     const orderId = row[col.orderId]?.trim() || '';
 
     if (!dateStr) {
-      skipped.push({ row: rowNum, reason: 'missing_date' });
+      // DEGIRO łamie długi opis na dwa wiersze — drugi ma tylko resztę tekstu.
+      const reason = row[col.amount]?.trim() ? 'missing_date' : 'continuation_row';
+      skipped.push({ row: rowNum, reason });
       continue;
     }
     if (!description) {
@@ -459,23 +465,36 @@ export function parseDegiroOperations(
     if (consumed.has(r.rowNum)) continue;
     if (r.amount === 0) continue; // informacyjne (np. rezerwacje 0,00)
     if (INTERNAL_ROW_PATTERNS.some((re) => re.test(r.description))) continue;
-    skipped.push({
-      row: r.rowNum,
-      reason: 'unknown_operation_type',
-      paperName: r.description,
-      raw: {
-        rawType: r.description.toLowerCase(),
-        headers: header,
-        cells: rawCells.get(r.rowNum) ?? [],
-        hint: {
-          date: r.isoDate.slice(0, 10),
-          amount: r.amount,
-          currency: r.currency || undefined,
-          symbol: r.product || undefined,
-          description: r.description,
+    routeUnknownOperation(
+      {
+        row: {
+          row: r.rowNum,
+          reason: 'unknown_operation_type',
+          paperName: r.description,
+          raw: {
+            rawType: r.description.toLowerCase(),
+            headers: header,
+            cells: rawCells.get(r.rowNum) ?? [],
+            hint: {
+              date: r.isoDate.slice(0, 10),
+              amount: r.amount,
+              currency: r.currency || undefined,
+              symbol: r.product || undefined,
+              description: r.description,
+            },
+          },
         },
+        date: r.isoDate,
+        amount: r.amount,
+        currency: r.currency || 'EUR',
+        description: r.description,
+        ticker: r.product || undefined,
+        source: 'degiro',
+        importBatch,
       },
-    });
+      ctx,
+      { operations, skipped, aliased },
+    );
   }
 
   evidence.applyTo(layout);
@@ -484,6 +503,7 @@ export function parseDegiroOperations(
     skipped,
     warnings: warnings.length > 0 ? warnings : undefined,
     layout,
+    aliased,
   };
 }
 

@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { QuarantineCounts, QuarantineRow, SkipReason, SkippedRow } from 'shared';
+import type {
+  AliasedRow,
+  CashOperation,
+  QuarantineCounts,
+  QuarantineRow,
+  SkipReason,
+  SkippedRow,
+} from 'shared';
 import { QUARANTINE_REASONS } from 'shared';
 import { getDb } from './connection.js';
 
@@ -32,6 +39,8 @@ export interface InsertQuarantineResult {
   inserted: number;
   /** Wiersze kwalifikujące się, ale odcięte limitem MAX_QUARANTINE_PER_BATCH. */
   overflow: number;
+  /** Wiersze znane z wcześniejszego importu: mają już zgłoszenie albo są zaksięgowane. */
+  known: number;
 }
 
 /** Hash po TREŚCI wiersza (nie po batch/row_num): re-import tego samego pliku
@@ -41,6 +50,104 @@ function rowHash(source: string, rawType: string | undefined, cellsJson: string)
   return createHash('sha1')
     .update(`${source}|${rawType ?? ''}|${cellsJson}`)
     .digest('hex');
+}
+
+/**
+ * Hashe wierszy jednego pliku. Dwa IDENTYCZNE wiersze (np. dwie takie same opłaty tego
+ * samego dnia) to dwie operacje, więc kolejne wystąpienie dostaje własny hash — bez tego
+ * druga znikała. Pierwsze ma hash jak dawniej, żeby stare wpisy nadal się rozpoznawały.
+ */
+function contentHashes(source: string, rows: SkippedRow[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((s) => {
+    const base = rowHash(source, s.raw!.rawType, JSON.stringify(clampCells(s.raw!.cells)));
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : createHash('sha1').update(`${base}|${n}`).digest('hex');
+  });
+}
+
+/**
+ * Ile operacji z importu tego brokera ma treść wiersza (dzień, kwota, waluta, opis).
+ * Potrzebne, bo Bossa, mBank i ING księgowały dawniej nieznane typy jako `other`:
+ * zgłoszenie do takiego wiersza kusiłoby, żeby dodać tę samą kwotę drugi raz.
+ */
+function countBooked(
+  source: string,
+  row: SkippedRow,
+  portfolioId: string,
+  exceptType?: CashOperation['operationType'],
+): number {
+  const { date, amount, currency, description } = row.raw?.hint ?? {};
+  if (!date || amount === undefined || !currency || !description) return 0;
+  const { n } = getDb(portfolioId)
+    .prepare(
+      `SELECT COUNT(*) AS n FROM cash_operations
+       WHERE source = ? AND substr(date, 1, 10) = ? AND amount = ? AND currency = ?
+         AND description = ? AND operation_type IS NOT ?`,
+    )
+    .get(source, date, amount, currency, description, exceptType ?? null) as { n: number };
+  return n;
+}
+
+/** Wiersze, których nie ma jeszcze w portfelu — zaksięgowane odpadają co do sztuki. */
+function notBookedYet<T>(
+  items: T[],
+  source: string,
+  portfolioId: string,
+  describe: (item: T) => { row: SkippedRow; exceptType?: CashOperation['operationType'] },
+): T[] {
+  const left = new Map<string, number>();
+  return items.filter((item) => {
+    const { row, exceptType } = describe(item);
+    const { date, amount, currency, description } = row.raw?.hint ?? {};
+    const key = JSON.stringify([date, amount, currency, description, exceptType]);
+    if (!left.has(key)) left.set(key, countBooked(source, row, portfolioId, exceptType));
+    const remaining = left.get(key)!;
+    if (remaining === 0) return true;
+    left.set(key, remaining - 1);
+    return false;
+  });
+}
+
+/**
+ * Uzgadnia ze skrzynką wiersze rozstrzygnięte zatwierdzonym aliasem — wołać w transakcji
+ * importu, PRZED zapisem operacji. Zwraca operacje, których NIE wolno zaksięgować:
+ * użytkownik dodał je już ręcznie albo zignorował, albo są w portfelu pod innym typem.
+ * Otwarte zgłoszenia do pozostałych zamyka.
+ */
+export function settleAliasedRows(
+  aliased: AliasedRow[],
+  source: string,
+  portfolioId: string = 'default',
+): Set<CashOperation> {
+  const drop = new Set<CashOperation>();
+  if (aliased.length === 0) return drop;
+
+  const db = getDb(portfolioId);
+  const findTicket = db.prepare('SELECT id, status FROM import_quarantine WHERE row_hash = ?');
+  const hashes = contentHashes(
+    source,
+    aliased.map((a) => a.row),
+  );
+  const fresh = new Set(
+    notBookedYet(aliased, source, portfolioId, (a) => ({
+      row: a.row,
+      exceptType: a.operation?.operationType,
+    })),
+  );
+
+  aliased.forEach((a, i) => {
+    const ticket = findTicket.get(hashes[i]) as { id: number; status: string } | undefined;
+    const open = ticket?.status === 'pending' || ticket?.status === 'reported';
+    if (!a.operation) {
+      if (open) ignoreQuarantineRow(ticket!.id, undefined, portfolioId);
+      return;
+    }
+    if ((ticket && !open) || !fresh.has(a)) drop.add(a.operation);
+    if (open) resolveQuarantineRow(ticket!.id, { kind: 'cash_operation' }, portfolioId);
+  });
+  return drop;
 }
 
 function clampCells(cells: string[]): string[] {
@@ -60,13 +167,15 @@ export function insertQuarantineRows(
   portfolioId: string = 'default',
 ): InsertQuarantineResult {
   const eligible = input.skipped.filter(isQuarantineEligible);
+  const fresh = notBookedYet(eligible, input.source, portfolioId, (row) => ({ row }));
   const budget = Math.max(
     0,
     Math.min(MAX_QUARANTINE_PER_BATCH, input.maxRows ?? MAX_QUARANTINE_PER_BATCH),
   );
-  const capped = eligible.slice(0, budget);
-  const overflow = eligible.length - capped.length;
-  if (capped.length === 0) return { inserted: 0, overflow };
+  const capped = fresh.slice(0, budget);
+  const overflow = fresh.length - capped.length;
+  const booked = eligible.length - fresh.length;
+  if (capped.length === 0) return { inserted: 0, overflow, known: booked };
 
   const db = getDb(portfolioId);
   const stmt = db.prepare(`
@@ -75,8 +184,9 @@ export function insertQuarantineRows(
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const hashes = contentHashes(input.source, capped);
   let inserted = 0;
-  for (const s of capped) {
+  for (const [i, s] of capped.entries()) {
     const raw = s.raw!;
     const cellsJson = JSON.stringify(clampCells(raw.cells));
     const info = stmt.run(
@@ -89,11 +199,11 @@ export function insertQuarantineRows(
       raw.headers ? JSON.stringify(raw.headers) : null,
       cellsJson,
       raw.hint ? JSON.stringify(raw.hint) : null,
-      rowHash(input.source, raw.rawType, cellsJson),
+      hashes[i],
     );
     inserted += info.changes;
   }
-  return { inserted, overflow };
+  return { inserted, overflow, known: booked + capped.length - inserted };
 }
 
 interface QuarantineDbRow {

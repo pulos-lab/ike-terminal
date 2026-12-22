@@ -814,6 +814,7 @@ export interface TransactionInput {
 
 export type SkipReason =
   | 'missing_date'
+  | 'continuation_row' // DEGIRO — dalszy ciąg opisu z poprzedniego wiersza (bez daty i kwoty)
   | 'missing_isin'
   | 'missing_name'
   | 'invalid_side'
@@ -832,7 +833,7 @@ export type SkipReason =
   | 'duplicate'
   | 'redemption_reconciled' // Wykup certyfikatów / Rozliczenie oferty — obsłużone przez reconciliation jako synthetic sell
   | 'capital_return_reconciled' // Obniżenie nominału / wyrównanie — obsłużone przez reconciliation jako CashOperation(capital_return)
-  | 'unknown_operation_type' // Nierozpoznany tytuł operacji — wrzucone jako 'other', ale raportowane w warnings
+  | 'unknown_operation_type' // Nierozpoznany typ operacji — z `raw` trafia do skrzynki i NIE jest księgowany
   | 'unknown_type' // XTB — typ operacji spoza znanych typów parsera, wiersz pominięty (paperName zawiera nazwę typu)
   | 'unparseable_fx_comment' // XTB Transfer — brak pary walutowej + kursu w Comment
   | 'invalid_fx_rate' // XTB Transfer — Exchange rate ≤ 0 w Comment
@@ -848,7 +849,8 @@ export type SkipReason =
  * `SkippedRow.raw` — dzięki temu celowe skipy z tym samym reasonem (np. wiersze,
  * dla których parser świadomie nie zbiera surowej treści) nie trafiają do skrzynki.
  * Wykluczone celowo: wady danych (invalid_*, missing_*, short_row, zero_amount —
- * klasyfikacja użytkownika nic nie da), celowe pominięcia (duplicate, summary_row,
+ * klasyfikacja użytkownika nic nie da; wyjątek: `invalid_side` z niepustą, nieznaną
+ * wartością to nowy rodzaj transakcji), celowe pominięcia (duplicate, summary_row,
  * close_trade_entry, settlement_record, *_reconciled, corporate_action) oraz
  * problemy walidacyjne wymagające poprawy pliku (value_mismatch, column_shift,
  * fx_currency_mismatch, invalid_fx_rate, unmatched_fx_credit).
@@ -856,6 +858,7 @@ export type SkipReason =
 export const QUARANTINE_REASONS: ReadonlySet<SkipReason> = new Set<SkipReason>([
   'unknown_type',
   'unknown_operation_type',
+  'invalid_side',
   'unparseable_comment',
   'unparseable_fx_comment',
 ]);
@@ -917,6 +920,19 @@ export interface ParseResult<T> {
   warnings?: string[];
   /** Ocena układu pliku; `critical` zatrzymuje import przed zapisem. */
   layout?: LayoutReport;
+  /** Wiersze nieznanych typów rozstrzygnięte zatwierdzonym aliasem. */
+  aliased?: AliasedRow[];
+}
+
+/**
+ * Wiersz nieznanego typu obsłużony zatwierdzonym aliasem. Surowa treść jest potrzebna,
+ * żeby import porównał go ze skrzynką: ręcznie dodanego wpisu nie wolno zaksięgować
+ * drugi raz, a otwarte zgłoszenie trzeba zamknąć.
+ */
+export interface AliasedRow {
+  row: SkippedRow;
+  /** Ten sam obiekt co w `data`; brak = alias `ignore`. */
+  operation?: CashOperation;
 }
 
 /**

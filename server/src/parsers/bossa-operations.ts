@@ -23,7 +23,9 @@ import {
   rawRowForWarning,
   parseBrokerDate,
 } from './utils.js';
-import type { LayoutReport } from 'shared';
+import type { AliasedRow, LayoutReport } from 'shared';
+import type { ParserContext } from './registry.js';
+import { operationTypeKey, routeUnknownOperation } from './alias-ops.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 
 const BOSSA_OPS_SPEC = {
@@ -99,11 +101,14 @@ export interface BossaOperationsParseResult {
   warnings?: string[];
   /** Ocena układu pliku (layout-guard). */
   layout?: LayoutReport;
+  /** Wiersze rozstrzygnięte zatwierdzonym aliasem typu. */
+  aliased?: AliasedRow[];
 }
 
 export function parseBossaOperations(
   csvContent: string,
   importBatch: string,
+  ctx?: ParserContext,
 ): BossaOperationsParseResult {
   const result = Papa.parse(csvContent.trim(), {
     delimiter: ';',
@@ -127,6 +132,7 @@ export function parseBossaOperations(
 
   const operations: CashOperation[] = [];
   const skipped: SkippedRow[] = [];
+  const aliased: AliasedRow[] = [];
   const warnings: string[] = [];
 
   // Dwa etapy: najpierw zbieramy wszystkie wiersze (potrzebujemy parować prowizje wezwań skupu),
@@ -138,6 +144,7 @@ export function parseBossaOperations(
     details: string;
     amount: number;
     currency: string;
+    cells: string[];
   };
   const parsedRows: ParsedRow[] = [];
 
@@ -180,7 +187,7 @@ export function parseBossaOperations(
     }
 
     if (!row[col.currency]?.trim()) blankCurrency++;
-    parsedRows.push({ rowNum, dateStr, title, details, amount, currency });
+    parsedRows.push({ rowNum, dateStr, title, details, amount, currency, cells: row });
   }
 
   // Pre-scan: zbierz prowizje wezwań skupu parowane po (ticker, date) — żeby kolejność wierszy
@@ -512,7 +519,7 @@ export function parseBossaOperations(
     // Wzorce defensywne (realne tytuły Bossy dla obligacji niezweryfikowane — brak danych):
     // "Wykup obligacji DS1030" / "Wykup papierów wartościowych DS1030" / "Wykup PW DS1030".
     // Warunek isBondInstrument chroni przed przechwyceniem nie-obligacji — taki tytuł
-    // spada do classifyOperation → 'unknown' → 'other' + warning (nic nie ginie).
+    // spada do classifyOperation → 'unknown' → skrzynka „Do wyjaśnienia" (nic nie ginie).
     // Kolejność ważna: "Wykup certyfikatów" (krok 1) i "Wykup PW - wyrównanie" (krok 5)
     // są przechwytywane wyżej.
     const bondRedemptionMatch = title.match(
@@ -538,7 +545,7 @@ export function parseBossaOperations(
     // 7. Kupon/odsetki od obligacji — przychód z pozycji, księgowany jak dywidenda
     // z subkind='coupon' (wchodzi do totalDividends i panelu Dywidendy z badge "Kupon").
     // Warunek isBondInstrument odróżnia od odsetek od salda gotówki ("Odsetki od środków...")
-    // — te spadają niżej do classifyOperation → unknown/other jak dotychczas.
+    // — te spadają niżej do classifyOperation → unknown → skrzynka.
     const couponMatch =
       title.match(
         /^(?:Wypłata\s+)?[Oo]dset(?:ek|ki)(?:\s+(?:od\s+obligacji|z\s+tytułu\s+obligacji))?\s+(\S+)/,
@@ -567,11 +574,34 @@ export function parseBossaOperations(
       continue;
     }
 
-    // Nieznany typ operacji → zapisujemy jako `other` (żeby zachować cashflow),
-    // ale dodatkowo oznaczamy w `skipped` z `unknown_operation_type` — UI pokaże w warnings
-    // żeby user mógł ręcznie zweryfikować klasyfikację (P3+P7).
+    // Nieznany typ operacji → skrzynka „Do wyjaśnienia". NIE księgujemy go jako `other`:
+    // wpis dodany ze skrzynki policzyłby tę samą kwotę drugi raz.
     if (operationType === 'unknown') {
-      skipped.push({ row: rowNum, reason: 'unknown_operation_type', paperName: title });
+      const description = humanizeDescription(title);
+      routeUnknownOperation(
+        {
+          row: {
+            row: rowNum,
+            reason: 'unknown_operation_type',
+            paperName: title,
+            raw: {
+              rawType: operationTypeKey(title),
+              headers: header,
+              cells: pr.cells,
+              hint: { date: dateStr, amount, currency, description },
+            },
+          },
+          date: `${dateStr}T00:00:00`,
+          amount,
+          currency,
+          description,
+          source: 'bossa',
+          importBatch,
+        },
+        ctx,
+        { operations, skipped, aliased },
+      );
+      continue;
     }
 
     // Nieznane wezwanie skupu — Bossa parser wpuszcza "Rozliczenie oferty TICKER" tu
@@ -579,7 +609,7 @@ export function parseBossaOperations(
     // Wcześniej wpadało jako `deposit` → inflowowało XIRR/MWR. Teraz → `corporate_action_pending`
     // z subkind='unknown_tender' — neutralne dla MWR, widoczne w Zdarzeniach korporacyjnych z CTA
     // "Domknij" (user dodaje synthetic SELL przez endpoint resolve).
-    let effectiveType: OperationType = operationType === 'unknown' ? 'other' : operationType;
+    let effectiveType: OperationType = operationType;
     let subkind: CashOperation['subkind'] = undefined;
     const tenderFallbackMatch = title.match(/^Rozliczenie oferty\s+(\S+)/);
     if (tenderFallbackMatch && operationType === 'deposit') {
@@ -633,6 +663,7 @@ export function parseBossaOperations(
     capitalReturns,
     warnings: warnings.length > 0 ? warnings : undefined,
     layout,
+    aliased,
   };
 }
 
@@ -716,7 +747,7 @@ function humanizeDescription(title: string): string {
  * Klasyfikacja operacji. Zwraca:
  * - konkretny OperationType dla rozpoznanych typów
  * - 'skip' dla settlement records (Rozliczenie transakcji)
- * - 'unknown' dla nierozpoznanego tytułu (traktowane jako 'other' + dodane do warnings przez caller)
+ * - 'unknown' dla nierozpoznanego tytułu (caller kieruje wiersz do skrzynki „Do wyjaśnienia")
  *
  * UWAGA: Wykup certyfikatów i Rozliczenie oferty NIE przechodzą już przez tę funkcję —
  * są przechwytywane wcześniej jako RedemptionMarker (source-of-truth = synthetic sell
