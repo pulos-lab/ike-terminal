@@ -22,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CcyChip } from '@/components/ui/ccy-chip';
 import { LoadingSpinner, EmptyState } from '@/components/ui/loading-spinner';
 import {
   Dialog,
@@ -39,7 +38,7 @@ import {
 } from '@/components/ui/tooltip';
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
 import { AddCostDialog } from './AddCostDialog';
-import { formatDate, formatCurrency, formatNumber } from '@/lib/formatters';
+import { formatDate, formatCurrency } from '@/lib/formatters';
 import {
   Check,
   AlertTriangle,
@@ -116,8 +115,8 @@ const SUBKIND_META: Record<
     label: 'Wyrównanie wykupu',
     variant: 'info',
     tooltip:
-      'Korekta/dopłata po wcześniejszym wykupie papieru wartościowego (Wykup PW - wyrównanie). ' +
-      'Cash wpływa na konto, pozycja bez zmian.',
+      'Korekta lub dopłata po wcześniejszym wykupie papieru wartościowego (Wykup PW – wyrównanie). ' +
+      'Gotówka wpływa na konto, pozycja bez zmian.',
   },
   unknown_tender: {
     label: 'Nieznane wezwanie',
@@ -138,13 +137,14 @@ const SUBKIND_META: Record<
 function SubkindBadge({ subkind }: { subkind?: Subkind }) {
   if (!subkind) return <Badge variant="outline">—</Badge>;
   const meta = SUBKIND_META[subkind];
-  // Semantic colors projektu: gain/loss z tailwind (P&L), amber-500/blue-500 jak w TradesFeed.
+  // Kolory motywu (--gain/--info/--warning), nie surowa paleta Tailwinda — te
+  // nie przechodziły kontrastu w jasnym motywie i odstawały od reszty aplikacji.
   const colorClass =
     meta.variant === 'success'
       ? 'bg-gain/10 text-gain border-gain/30'
       : meta.variant === 'info'
-        ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
-        : 'bg-amber-500/10 text-amber-500 border-amber-500/30';
+        ? 'bg-info/10 text-info border-info/30'
+        : 'bg-warning/10 text-warning border-warning/30';
   return (
     <UITooltip delayDuration={150}>
       <UITooltipTrigger asChild>
@@ -237,12 +237,12 @@ const COST_CATEGORY_META: Record<
       'Zwrot prowizji — broker oddaje prowizję z anulowanego/niespełnionego zlecenia. Dodatnia kwota oznacza wpływ na konto.',
   },
   trade_fee: {
-    label: 'Podatek tx / swap',
-    dot: 'bg-amber-500',
+    label: 'Podatek transakcyjny / swap',
+    dot: 'bg-warning',
     tooltip:
-      'Tax IFTT (włoski podatek od transakcji na akcjach/ETF) oraz rzadkie swap/rollover poza CFD. ' +
-      'Swap i rollover dla CFD są wliczone bezpośrednio w prowizję transakcji (pola Transaction.swap/rollover) ' +
-      'i widoczne w zakładce Transakcje oraz w szczegółach Closed trades — NIE tutaj.',
+      'Tax IFTT (włoski podatek od transakcji na akcjach i ETF-ach), stamp duty oraz rzadkie swapy ' +
+      'i rollovery poza CFD. Swap i rollover pozycji CFD są wliczone w prowizję transakcji, więc widać ' +
+      'je w zakładce Transakcje i w szczegółach zamkniętych pozycji, nie tutaj.',
   },
   interest: {
     label: 'Odsetki',
@@ -272,20 +272,20 @@ const COST_CATEGORY_META: Record<
   },
   market_data: {
     label: 'Dane rynkowe',
-    dot: 'bg-amber-500',
+    dot: 'bg-warning',
     tooltip:
       'Subskrypcje danych giełdowych live (NYSE Level I, NASDAQ, OPRA, snapshoty). Opłaty miesięczne brokera.',
   },
   fx_commission: {
     label: 'Prowizje FX',
-    dot: 'bg-amber-500',
+    dot: 'bg-warning',
     tooltip:
       'Prowizje za przewalutowania (np. IdealFX w IBKR). Same przewalutowania są w zakładce Waluty — ' +
       'tutaj tylko ich koszt.',
   },
   sales_tax: {
     label: 'VAT od opłat',
-    dot: 'bg-amber-500',
+    dot: 'bg-warning',
     tooltip:
       'Podatek VAT naliczany od prowizji i opłat brokera. W wyciągu IBKR dostępny wyłącznie jako ' +
       'suma roczna (Cash Report), stąd jedna operacja na rok per waluta.',
@@ -329,6 +329,40 @@ function groupCosts(costs: AdditionalCost[]): CostGroup[] {
  * Cicha etykieta kategorii: kropka koloru + tekst zamiast pełnokolorowej pigułki —
  * kolor niesie znaczenie (koszt/wpływ/podatek), ale nie krzyczy z każdego wiersza.
  */
+// ─── ŹRÓDŁO OPERACJI ─────────────────────────────────────────────────────────
+
+/** Krótkie nazwy brokerów do wąskiej kolumny „Źródło" (pełne są w BROKER_LABELS). */
+const SOURCE_SHORT_LABELS: Record<string, string> = {
+  bossa: 'Bossa',
+  mbank: 'mBank',
+  ing: 'ING',
+  pko: 'PKO BP',
+  degiro: 'DEGIRO',
+  xtb: 'XTB',
+  ibkr: 'IBKR',
+  trading212: 'Trading 212',
+  generic: 'Import',
+};
+
+/**
+ * Skąd pochodzi operacja. Wpis ręczny wyróżniony jak w Depozytach (tylko on da się
+ * usunąć z tej strony); import z pliku = cicha nazwa brokera zamiast surowego `source`.
+ */
+function SourceBadge({ source }: { source: string }) {
+  if (source === 'manual') {
+    return (
+      <Badge variant="secondary" className="text-xs bg-info/10 text-info">
+        ręczna
+      </Badge>
+    );
+  }
+  return (
+    <span className="text-xs text-muted-foreground whitespace-nowrap">
+      {SOURCE_SHORT_LABELS[source] ?? source}
+    </span>
+  );
+}
+
 function CostCategoryBadge({ category }: { category: CostVirtualCategory }) {
   const meta = COST_CATEGORY_META[category];
   return (
@@ -679,10 +713,7 @@ export function CorrectionsAndCostsPage() {
               <Landmark className="h-4 w-4 text-primary" />
               Zdarzenia korporacyjne
               {pending.length > 0 && (
-                <Badge
-                  variant="outline"
-                  className="bg-amber-500/10 text-amber-500 border-amber-500/30"
-                >
+                <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   {pending.length} do domknięcia
                 </Badge>
@@ -692,7 +723,7 @@ export function CorrectionsAndCostsPage() {
                   <Info className="h-3 w-3 text-muted-foreground cursor-help" />
                 </UITooltipTrigger>
                 <UITooltipContent className="max-w-sm">
-                  Zwroty kapitału (np. obniżenie nominału), korekty wykupu, wezwania skupu. Cash
+                  Zwroty kapitału (np. obniżenie nominału), korekty wykupu, wezwania skupu. Gotówka
                   wpływa na konto, pozycja akcyjna bez zmian. MWR/TWR liczy te wartości jako
                   zrealizowany zwrot z trzymania pozycji.
                 </UITooltipContent>
@@ -703,9 +734,9 @@ export function CorrectionsAndCostsPage() {
             {/* Pending (conditional — tylko gdy są) */}
             {pending.length > 0 && (
               <div>
-                <div className="flex items-center gap-2 mb-2 text-sm font-medium text-amber-500">
+                <div className="flex items-center gap-2 mb-2 text-sm font-medium text-warning">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Wymagają domknięcia ({pending.length})
+                  Wymagają domknięcia · {pending.length}
                 </div>
                 <div className="md:hidden flex flex-col gap-2 mb-3">
                   {pending.map((a) => {
@@ -733,9 +764,7 @@ export function CorrectionsAndCostsPage() {
                             <span className="text-muted-foreground tabular-nums">
                               {formatDate(a.date)}
                             </span>
-                            <Badge variant="outline" className="text-[10px]">
-                              {a.source}
-                            </Badge>
+                            <SourceBadge source={a.source} />
                           </ExpandableCardSubRow>
                         }
                       >
@@ -787,14 +816,14 @@ export function CorrectionsAndCostsPage() {
                             <SubkindBadge subkind={a.subkind} />
                           </TableCell>
                           <TableCell className="font-mono text-xs">{a.ticker ?? '—'}</TableCell>
-                          <TableCell className="text-sm">{a.description}</TableCell>
+                          <TableCell className="text-sm whitespace-normal min-w-40">
+                            {a.description}
+                          </TableCell>
                           <TableCell className="text-right font-mono tabular-nums">
                             {formatCurrency(a.amount, a.currency)}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="text-xs">
-                              {a.source}
-                            </Badge>
+                            <SourceBadge source={a.source} />
                           </TableCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="default" onClick={() => setResolving(a)}>
@@ -822,7 +851,7 @@ export function CorrectionsAndCostsPage() {
             <div>
               <div className="flex items-center gap-2 mb-2 text-sm font-medium text-gain">
                 <Check className="h-3.5 w-3.5" />
-                Zwroty kapitałowe ({resolved.length})
+                Zwroty kapitału · {resolved.length}
               </div>
               {resolved.length === 0 ? (
                 <EmptyState
@@ -865,9 +894,7 @@ export function CorrectionsAndCostsPage() {
                               <span className="text-muted-foreground tabular-nums">
                                 {formatDate(a.date)}
                               </span>
-                              <Badge variant="outline" className="text-[10px]">
-                                {a.source}
-                              </Badge>
+                              <SourceBadge source={a.source} />
                             </ExpandableCardSubRow>
                           }
                         >
@@ -912,7 +939,9 @@ export function CorrectionsAndCostsPage() {
                               <SubkindBadge subkind={a.subkind} />
                             </TableCell>
                             <TableCell className="font-mono text-xs">{a.ticker ?? '—'}</TableCell>
-                            <TableCell className="text-sm">{a.description}</TableCell>
+                            <TableCell className="text-sm whitespace-normal min-w-40">
+                              {a.description}
+                            </TableCell>
                             <TableCell
                               className={`text-right font-mono tabular-nums ${
                                 a.amount < 0 ? 'text-loss' : a.amount > 0 ? 'text-gain' : ''
@@ -921,11 +950,10 @@ export function CorrectionsAndCostsPage() {
                               {formatCurrency(a.amount, a.currency)}
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className="text-xs">
-                                {a.source}
-                              </Badge>
+                              <SourceBadge source={a.source} />
                             </TableCell>
-                            <TableCell>
+                            {/* Wąsko (px-1): przy pełnym paddingu tabela wychodziła poza kartę. */}
+                            <TableCell className="px-1">
                               {a.source === 'manual' && (
                                 <Button
                                   size="icon"
@@ -964,18 +992,20 @@ export function CorrectionsAndCostsPage() {
                 <UITooltipContent className="max-w-sm">
                   Opłaty brokerskie i giełdowe, zwroty prowizji, podatek transakcyjny (Tax IFTT),
                   odsetki od wolnych środków, niestandardowe operacje (rights issue). Wchodzą do
-                  salda gotówki ale NIE są liczone jako wpłaty w MWR/XIRR.
+                  salda gotówki, ale nie są liczone jako wpłaty w MWR/XIRR.
                   <br />
                   <br />
-                  <strong>Uwaga:</strong> swap i rollover dla pozycji CFD są zapisane bezpośrednio
-                  na transakcji (pola Transaction.swap/rollover) i widoczne w zakładce Transakcje
-                  oraz w szczegółach Closed trades, nie tutaj.
+                  <strong>Uwaga:</strong> swap i rollover pozycji CFD są zapisane bezpośrednio na
+                  transakcji, więc widać je w zakładce Transakcje i w szczegółach zamkniętych
+                  pozycji, nie tutaj.
                 </UITooltipContent>
               </UITooltip>
             </span>
             <Button size="sm" onClick={() => setAddOpen(true)}>
               <Plus className="h-4 w-4" />
-              Dodaj operację
+              {/* Na telefonie krótko: pełna etykieta łamała tytuł karty na dwie linie. */}
+              <span className="sm:hidden">Dodaj</span>
+              <span className="hidden sm:inline">Dodaj operację</span>
             </Button>
           </CardTitle>
         </CardHeader>
@@ -1059,10 +1089,9 @@ export function CorrectionsAndCostsPage() {
                       }
                       headerRight={
                         <span
-                          className={`flex items-center gap-1 font-mono font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
+                          className={`font-mono font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
                         >
-                          {formatNumber(c.amount)}
-                          <CcyChip ccy={c.currency} />
+                          {formatCurrency(c.amount, c.currency)}
                         </span>
                       }
                       subHeader={
@@ -1070,9 +1099,7 @@ export function CorrectionsAndCostsPage() {
                           <span className="text-muted-foreground tabular-nums">
                             {formatDate(c.date)}
                           </span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {c.source}
-                          </Badge>
+                          <SourceBadge source={c.source} />
                         </ExpandableCardSubRow>
                       }
                     >
@@ -1103,7 +1130,6 @@ export function CorrectionsAndCostsPage() {
                       <TableHead className="w-32">Kategoria</TableHead>
                       <TableHead>Opis</TableHead>
                       <TableHead className="text-right w-32">Kwota</TableHead>
-                      <TableHead className="w-16">Waluta</TableHead>
                       <TableHead className="w-16">Źródło</TableHead>
                       <TableHead className="w-10"></TableHead>
                     </TableRow>
@@ -1117,7 +1143,7 @@ export function CorrectionsAndCostsPage() {
                         <TableCell>
                           <CostCategoryBadge category={virtualCategory(c)} />
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell className="text-sm text-muted-foreground whitespace-normal min-w-40">
                           {c.description}
                         </TableCell>
                         <TableCell
@@ -1125,15 +1151,10 @@ export function CorrectionsAndCostsPage() {
                             c.amount < 0 ? 'text-loss' : c.amount > 0 ? 'text-gain' : ''
                           }`}
                         >
-                          {formatNumber(c.amount)}
+                          {formatCurrency(c.amount, c.currency)}
                         </TableCell>
                         <TableCell>
-                          <CcyChip ccy={c.currency} />
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs">
-                            {c.source}
-                          </Badge>
+                          <SourceBadge source={c.source} />
                         </TableCell>
                         <TableCell>
                           {c.source === 'manual' && (
@@ -1189,7 +1210,7 @@ export function CorrectionsAndCostsPage() {
         description={
           deletingCA
             ? deletingCA.status === 'pending'
-              ? `Usunąć pending ${deletingCA.ticker ?? ''} (${formatCurrency(deletingCA.amount, deletingCA.currency)}) z ${formatDate(deletingCA.date)}? Cash z tego zdarzenia zniknie z historii.`
+              ? `Usunąć zdarzenie do domknięcia ${deletingCA.ticker ?? ''} (${formatCurrency(deletingCA.amount, deletingCA.currency)}) z ${formatDate(deletingCA.date)}? Gotówka z tego zdarzenia zniknie z historii.`
               : `Usunąć zdarzenie zwrotu kapitału ${deletingCA.ticker ?? ''} (${formatCurrency(deletingCA.amount, deletingCA.currency)}) z ${formatDate(deletingCA.date)}?`
             : ''
         }
