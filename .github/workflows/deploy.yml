@@ -201,9 +201,19 @@ jobs:
           '
 
       - name: Health check
+        # Serwer startuje 2,5–4 s i ten czas rośnie z liczbą portfeli, więc pytamy co 2 s
+        # do skutku zamiast raz po stałej przerwie. Brak odpowiedzi przez ok. 30 s = awaria.
         run: |
-          sleep 3
-          curl -sf https://tixterminal.app/api/health
+          for attempt in $(seq 1 15); do
+            sleep 2
+            if curl -sf --max-time 5 https://tixterminal.app/api/health; then
+              echo
+              echo "OK — serwer odpowiada (próba $attempt)"
+              exit 0
+            fi
+          done
+          echo "::error::Serwer nie odpowiada po restarcie. Log na VPS: journalctl -u ike-terminal"
+          exit 1
 
       - name: Cleanup
         if: always()
