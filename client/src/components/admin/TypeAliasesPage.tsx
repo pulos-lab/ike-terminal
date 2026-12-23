@@ -59,6 +59,12 @@ const CLASSIFIED_AS_LABELS: Record<string, string> = {
   deposit: 'wpłata/wypłata',
   cost: 'opłata/koszt',
   fx: 'wymiana walut',
+  // Kategorie z dialogu „Pozostałe przepływy" (ADD_CATEGORIES).
+  fee: 'opłata',
+  trade_fee: 'podatek transakcyjny / swap',
+  commission_refund: 'zwrot prowizji',
+  interest: 'odsetki',
+  other: 'inne',
 };
 
 const OPERATION_TYPE_LABELS_PL: Record<string, string> = {

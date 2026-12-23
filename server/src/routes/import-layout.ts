@@ -8,12 +8,7 @@ import { z } from 'zod';
 import { BROKER_LABELS, type BrokerType, type LayoutFileMatch } from 'shared';
 import { asyncHandler } from '../middleware/async-handler.js';
 import { describeMatchTask, previewMatch, suggestMatch } from '../services/layout-match.js';
-import { currentAiService, LlmRequestError, LlmUnavailableError } from '../services/llm-client.js';
-import {
-  llmDailyLimit,
-  llmQuotaExceeded,
-  registerLlmGenerationAttempt,
-} from '../services/llm-quota.js';
+import { answerWithAi } from './ai-gate.js';
 
 const ColumnsSchema = z.record(z.string(), z.number().int().nonnegative().nullable());
 const MatchesSchema = z.array(
@@ -68,39 +63,10 @@ export function createImportLayoutRouter(uploadFile: RequestHandler): Router {
   router.post(
     '/suggest',
     asyncHandler(async (req, res) => {
-      const service = currentAiService();
-      if (!service) {
-        return res
-          .status(503)
-          .json({ error: 'Podpowiedzi AI są wyłączone. Wskaż kolumny ręcznie.' });
-      }
-      if (req.body?.aiService !== service) {
-        return res.status(409).json({
-          error:
-            'Zmieniła się usługa AI, do której trafiają dane. Odśwież stronę i potwierdź zgodę ponownie.',
-        });
-      }
-      const userId = req.userId!;
-      if (llmQuotaExceeded(userId)) {
-        return res.status(429).json({
-          error: `Wyczerpano dzienny limit podpowiedzi AI: ${llmDailyLimit()}. Wskaż kolumny ręcznie.`,
-        });
-      }
-      registerLlmGenerationAttempt(userId);
       const { file, broker } = input(req);
-      try {
-        const suggestion = await suggestMatch(file.buffer, broker);
-        if (!suggestion) {
-          return res
-            .status(422)
-            .json({ error: 'AI nie znalazło dopasowania. Wskaż kolumny ręcznie.' });
-        }
-        res.json(suggestion);
-      } catch (err) {
-        if (!(err instanceof LlmUnavailableError || err instanceof LlmRequestError)) throw err;
-        console.error(`[layout-suggest] ${err.message}`);
-        res.status(503).json({ error: 'Usługa AI chwilowo nie działa. Wskaż kolumny ręcznie.' });
-      }
+      await answerWithAi(req, res, 'Wskaż kolumny ręcznie.', () =>
+        suggestMatch(file.buffer, broker),
+      );
     }),
   );
 

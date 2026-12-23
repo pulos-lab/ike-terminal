@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { asyncHandler } from '../middleware/async-handler.js';
 import {
   countQuarantineByStatus,
@@ -8,12 +8,16 @@ import {
   listQuarantineRows,
   markQuarantineRowReported,
   resolveQuarantineRow,
+  saveTypeSuggestion,
 } from '../db/quarantine-repo.js';
 import { getTransactionById } from '../db/transactions-repo.js';
 import { getOperationById } from '../db/operations-repo.js';
 import { upsertUnknownTypeReport } from '../db/type-aliases-repo.js';
 import { redactSampleRows } from '../services/sample-redactor.js';
 import { notifyNewUnknownTypeReport } from '../services/admin-notifications.js';
+import { currentAiService } from '../services/llm-client.js';
+import { suggestOperationType, typeSuggestionInput } from '../services/type-suggestion.js';
+import { answerWithAi } from './ai-gate.js';
 
 // Skrzynka "Do wyjaśnienia" — wiersze importu, których parser nie rozpoznał.
 // Montowana pod /api/import/quarantine (dziedziczy auth + portfolioMiddleware).
@@ -22,7 +26,7 @@ const router = Router();
 
 const VALID_STATUSES = new Set(['pending', 'resolved', 'ignored', 'reported']);
 
-/** GET /api/import/quarantine?status=pending → { rows, counts } */
+/** GET /api/import/quarantine?status=pending → { rows, counts, aiService } */
 router.get(
   '/',
   asyncHandler((req, res) => {
@@ -34,6 +38,7 @@ router.get(
     res.json({
       rows: listQuarantineRows(statusParam as any, pid),
       counts: countQuarantineByStatus(pid),
+      aiService: currentAiService(),
     });
   }),
 );
@@ -203,6 +208,41 @@ router.post(
     }
 
     res.json({ success: true, sent: redacted, row: getQuarantineRow(id, pid) });
+  }),
+);
+
+/** Wiersz, o którego typ można zapytać AI; w razie braku odsyła 400/404 i zwraca null. */
+function findRowToSuggest(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  const row = Number.isInteger(id) ? getQuarantineRow(id, req.portfolioId) : null;
+  if (!row) {
+    res.status(404).json({ error: 'Nie znaleziono wiersza' });
+    return null;
+  }
+  if (!row.rawType || row.status !== 'pending') {
+    res.status(400).json({ error: 'Podpowiedź jest tylko dla oczekującego wiersza z typem' });
+    return null;
+  }
+  return row;
+}
+
+/** GET /api/import/quarantine/:id/ai-input — co DOKŁADNIE dostanie AI (podgląd przed zgodą). */
+router.get('/:id/ai-input', (req, res) => {
+  const row = findRowToSuggest(req, res);
+  if (row) res.json({ aiInput: typeSuggestionInput(row) });
+});
+
+/** POST /api/import/quarantine/:id/suggest — podpowiedź typu; niczego nie księguje. */
+router.post(
+  '/:id/suggest',
+  asyncHandler(async (req, res) => {
+    const row = findRowToSuggest(req, res);
+    if (!row) return;
+    await answerWithAi(req, res, 'Wybierz typ ręcznie.', async () => {
+      const { suggestion } = await suggestOperationType(row);
+      if (suggestion) saveTypeSuggestion(row.id, suggestion, req.portfolioId);
+      return suggestion;
+    });
   }),
 );
 

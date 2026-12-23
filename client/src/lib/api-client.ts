@@ -589,6 +589,13 @@ export const api = {
     ),
   deleteQuarantineRow: (id: number) =>
     request<{ success: boolean }>(`/import/quarantine/${id}`, { method: 'DELETE' }),
+  getTypeSuggestionInput: (id: number) =>
+    request<import('shared').TypeSuggestionInput>(`/import/quarantine/${id}/ai-input`),
+  suggestOperationType: (id: number, aiService: import('shared').AiService) =>
+    request<import('shared').TypeSuggestion>(`/import/quarantine/${id}/suggest`, {
+      method: 'POST',
+      body: JSON.stringify({ aiService }),
+    }),
   getQuarantineReportPreview: (id: number) =>
     request<{ broker: string; rawType: string | null; headers: string[]; sampleCells: string[] }>(
       `/import/quarantine/${id}/report-preview`,

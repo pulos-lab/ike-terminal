@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { QuarantineRow, QuarantineStatus, BrokerType } from 'shared';
+import type { AiService, QuarantineRow, QuarantineStatus, BrokerType } from 'shared';
 import { BROKER_LABELS } from 'shared';
 import { api } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
@@ -35,6 +35,7 @@ import {
   Inbox,
   Layers,
   Loader2,
+  Sparkles,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -57,7 +58,18 @@ import { AddTransactionDialog } from '@/components/transactions/AddTransactionDi
 import { AddDividendDialog } from '@/components/dividends/AddDividendDialog';
 import { AddDepositDialog } from '@/components/cash/AddDepositDialog';
 import { AddFxExchangeDialog } from '@/components/currency/AddFxExchangeDialog';
-import { AddCostDialog, ADD_CATEGORIES } from '@/components/corrections-and-costs/AddCostDialog';
+import {
+  AddCostDialog,
+  ADD_CATEGORIES,
+  signedCostAmount,
+} from '@/components/corrections-and-costs/AddCostDialog';
+import {
+  hasBookableSuggestion,
+  TypeSuggestionDialog,
+  TypeSuggestionNote,
+  type Classification,
+  type ClassifyKind,
+} from './TypeSuggestion';
 
 // Skrzynka "Do wyjaśnienia" — wiersze importu, których parser nie rozpoznał.
 // Surowa treść żyje wyłącznie w bazie portfela użytkownika; stąd można wiersz
@@ -95,9 +107,6 @@ function formatAmount(amount: number, currency?: string): string {
   return currency ? `${num} ${currency}` : num;
 }
 
-/** Rodzaj wpisu wybierany w pickerze "Sklasyfikuj" — mapuje na istniejący dialog dodawania. */
-type ClassifyKind = 'trade' | 'dividend' | 'deposit' | 'cost' | 'fx';
-
 // ── Grupowanie identycznych typów + klasyfikacja zbiorcza ────────────────────
 //
 // Ten sam nierozpoznany typ potrafi trafić do skrzynki kilkanaście razy (np.
@@ -134,13 +143,14 @@ type CostCategory = (typeof ADD_CATEGORIES)[number];
 function bulkEligible(row: QuarantineRow, kind: BulkKind): boolean {
   const h = row.hint;
   if (!h?.date || h.amount === undefined) return false;
-  if (kind === 'dividend') return Boolean(h.symbol && h.currency);
+  // Dywidenda zapisuje się bez znaku, więc ujemna (korekta, podatek) stałaby się wpływem.
+  if (kind === 'dividend') return Boolean(h.symbol && h.currency && h.amount > 0);
   return true;
 }
 
 /** Tworzy wpis z podpowiedzi wiersza — DOKŁADNIE ta sama semantyka co prefill
  * odpowiedniego dialogu (dywidenda: kwota bez znaku; wpłata: kierunek po znaku;
- * koszt: znak per kategoria jak w AddCostDialog). Zwraca id nowego wpisu. */
+ * koszt: znak z pliku). Zwraca id nowego wpisu. */
 async function createEntryFromHint(
   row: QuarantineRow,
   kind: BulkKind,
@@ -163,14 +173,11 @@ async function createEntryFromHint(
     );
     return res.id;
   }
-  const raw = h.amount!;
-  const abs = Math.abs(raw);
-  const signedAmount = raw < 0 ? raw : costCategory.defaultSign === 'negative' ? -abs : abs;
   const res = await api.createAdditionalCost({
     date: h.date!,
     category: costCategory.category,
     subkind: costCategory.subkind,
-    amount: signedAmount,
+    amount: signedCostAmount(h.amount!, costCategory, true),
     currency: h.currency,
     description: h.description,
   });
@@ -182,6 +189,8 @@ interface BulkOffer {
   /** Pozostałe oczekujące wiersze tej samej grupy. */
   rows: QuarantineRow[];
   kind: BulkKind;
+  /** Kategoria wybrana dla pierwszego wiersza (tylko `cost`). */
+  costCategory?: string;
   /** Wiersz właśnie sklasyfikowany — po zamknięciu dialogu przechodzi w pętlę nauki. */
   classifiedRow: QuarantineRow;
 }
@@ -201,7 +210,7 @@ function BulkApplyDialog({
   onClose: () => void;
   onFinished: () => void;
 }) {
-  const [categoryValue, setCategoryValue] = useState<string>('fee');
+  const [categoryValue, setCategoryValue] = useState(offer?.costCategory ?? 'fee');
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const running = progress !== null;
 
@@ -230,7 +239,7 @@ function BulkApplyDialog({
     }
     setProgress(null);
     const parts = [`Zastosowano do ${ok} ${rowsWord(ok)}`];
-    if (skippedCount > 0) parts.push(`pominięto ${skippedCount} (niekompletne dane)`);
+    if (skippedCount > 0) parts.push(`pominięto ${skippedCount} (dodaj osobno)`);
     if (failed > 0) parts.push(`błędy: ${failed}`);
     if (failed > 0) toast.warning(parts.join(', '));
     else toast.success(parts.join(', '));
@@ -299,7 +308,7 @@ function BulkApplyDialog({
                           {r.hint?.symbol ?? '—'}
                         </TableCell>
                         <TableCell className="text-xs max-w-56 truncate">
-                          {ok ? (r.hint?.description ?? '—') : 'pominięty — niekompletne dane'}
+                          {ok ? (r.hint?.description ?? '—') : 'pominięty — dodaj osobno'}
                         </TableCell>
                       </TableRow>
                     );
@@ -354,7 +363,8 @@ function ReportConsentDialog({
   });
 
   const reportMutation = useMutation({
-    mutationFn: () => api.reportQuarantineRow(row!.id, { note: note.trim() || undefined, classifiedAs }),
+    mutationFn: () =>
+      api.reportQuarantineRow(row!.id, { note: note.trim() || undefined, classifiedAs }),
     onSuccess: () => {
       toast.success('Zgłoszenie wysłane — dziękujemy, to pomaga ulepszać import');
       onReported();
@@ -394,7 +404,9 @@ function ReportConsentDialog({
               {classifiedAs && (
                 <span className="text-muted-foreground">
                   sklasyfikowano jako:{' '}
-                  {CLASSIFY_OPTIONS.find((o) => o.kind === classifiedAs)?.label ?? classifiedAs}
+                  {CLASSIFY_OPTIONS.find((o) => o.kind === classifiedAs)?.label ??
+                    ADD_CATEGORIES.find((c) => c.value === classifiedAs)?.label ??
+                    classifiedAs}
                 </span>
               )}
             </div>
@@ -460,14 +472,27 @@ const CLASSIFY_OPTIONS: Array<{ kind: ClassifyKind; label: string }> = [
   { kind: 'fx', label: 'Wymiana walut' },
 ];
 
+/** Przycisk „Zapytaj AI" — tylko dla typu, o który jeszcze nie pytano. */
+function AskAiButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="outline" size="sm" onClick={onClick} className="text-xs">
+      <Sparkles className="h-3.5 w-3.5" />
+      Zapytaj AI
+    </Button>
+  );
+}
+
 function QuarantineCard({
   row,
   onClassify,
   onReport,
+  onAskAi,
 }: {
   row: QuarantineRow;
-  onClassify: (kind: ClassifyKind) => void;
+  onClassify: (classification: Classification) => void;
   onReport: () => void;
+  /** Brak = AI wyłączone albo pytanie stoi przy całej grupie. */
+  onAskAi?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const queryClient = useQueryClient();
@@ -546,6 +571,8 @@ function QuarantineCard({
           <p className="text-xs text-muted-foreground italic">Notatka: {row.userNote}</p>
         )}
 
+        <TypeSuggestionNote row={row} onAccept={onClassify} />
+
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
@@ -560,19 +587,26 @@ function QuarantineCard({
             )}
             {expanded ? 'Ukryj surowy wiersz' : 'Pokaż surowy wiersz'}
           </Button>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {onAskAi && row.status === 'pending' && row.rawType && !row.aiSuggestion && (
+              <AskAiButton onClick={onAskAi} />
+            )}
             {(row.status === 'pending' || row.status === 'reported') && (
               <>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" className="text-xs">
+                    <Button
+                      size="sm"
+                      variant={hasBookableSuggestion(row) ? 'outline' : 'default'}
+                      className="text-xs"
+                    >
                       <Tag className="h-3.5 w-3.5" />
                       Sklasyfikuj
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {CLASSIFY_OPTIONS.map((o) => (
-                      <DropdownMenuItem key={o.kind} onSelect={() => onClassify(o.kind)}>
+                      <DropdownMenuItem key={o.kind} onSelect={() => onClassify({ kind: o.kind })}>
                         {o.label}
                       </DropdownMenuItem>
                     ))}
@@ -654,12 +688,14 @@ function QuarantineGroupCard({
   rows,
   onClassify,
   onReport,
+  onAskAi,
   onIgnoreAll,
   ignoringAll,
 }: {
   rows: QuarantineRow[];
-  onClassify: (row: QuarantineRow, kind: ClassifyKind) => void;
+  onClassify: (row: QuarantineRow, classification: Classification) => void;
   onReport: (row: QuarantineRow) => void;
+  onAskAi?: (row: QuarantineRow) => void;
   onIgnoreAll: (rows: QuarantineRow[]) => void;
   ignoringAll: boolean;
 }) {
@@ -717,6 +753,8 @@ function QuarantineGroupCard({
           )}
         </div>
 
+        {!expanded && <TypeSuggestionNote row={first} onAccept={(c) => onClassify(first, c)} />}
+
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
@@ -731,17 +769,27 @@ function QuarantineGroupCard({
             )}
             {expanded ? 'Ukryj wiersze' : `Pokaż wszystkie (${rows.length})`}
           </Button>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {onAskAi && first.rawType && !first.aiSuggestion && (
+              <AskAiButton onClick={() => onAskAi(first)} />
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="text-xs">
+                <Button
+                  size="sm"
+                  variant={hasBookableSuggestion(first) ? 'outline' : 'default'}
+                  className="text-xs"
+                >
                   <Tag className="h-3.5 w-3.5" />
                   Sklasyfikuj wszystkie
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {CLASSIFY_OPTIONS.map((o) => (
-                  <DropdownMenuItem key={o.kind} onSelect={() => onClassify(first, o.kind)}>
+                  <DropdownMenuItem
+                    key={o.kind}
+                    onSelect={() => onClassify(first, { kind: o.kind })}
+                  >
                     {o.label}
                     {!isBulkKind(o.kind) && (
                       <span className="text-xs text-muted-foreground">(pojedynczo)</span>
@@ -773,7 +821,7 @@ function QuarantineGroupCard({
               <QuarantineCard
                 key={row.id}
                 row={row}
-                onClassify={(kind) => onClassify(row, kind)}
+                onClassify={(c) => onClassify(row, c)}
                 onReport={() => onReport(row)}
               />
             ))}
@@ -792,12 +840,14 @@ function QuarantineGroupCard({
 export function QuarantineSection() {
   const [status, setStatus] = useState<QuarantineStatus>('pending');
   /** Trwający flow klasyfikacji: wiersz + wybrany rodzaj wpisu (otwarty dialog). */
-  const [classify, setClassify] = useState<{ row: QuarantineRow; kind: ClassifyKind } | null>(null);
+  const [classify, setClassify] = useState<({ row: QuarantineRow } & Classification) | null>(null);
   /** Otwarty dialog zgody na zgłoszenie (classifiedAs = tryb po klasyfikacji). */
   const [reporting, setReporting] = useState<{
     row: QuarantineRow;
-    classifiedAs?: ClassifyKind;
+    classifiedAs?: string;
   } | null>(null);
+  /** Otwarta zgoda na pytanie do AI o typ. */
+  const [asking, setAsking] = useState<{ row: QuarantineRow; aiService: AiService } | null>(null);
   /** Otwarta propozycja zastosowania klasyfikacji do reszty grupy. */
   const [bulkOffer, setBulkOffer] = useState<BulkOffer | null>(null);
   const queryClient = useQueryClient();
@@ -821,6 +871,7 @@ export function QuarantineSection() {
       classifiedAs: ClassifyKind;
       kind: 'transaction' | 'cash_operation';
       refId?: number;
+      costCategory?: string;
       /** Pozostałe wiersze tej samej grupy — kandydaci do klasyfikacji zbiorczej. */
       remaining: QuarantineRow[];
     }) => api.resolveQuarantineRow(args.row.id, { kind: args.kind, refId: args.refId }),
@@ -830,18 +881,27 @@ export function QuarantineSection() {
       if (isBulkKind(vars.classifiedAs) && vars.remaining.length > 0) {
         // Najpierw propozycja „zastosuj do pozostałych"; pętla nauki (zgłoszenie
         // typu do admina) otworzy się po zamknięciu tego dialogu — closeBulkOffer.
-        setBulkOffer({ rows: vars.remaining, kind: vars.classifiedAs, classifiedRow: vars.row });
+        setBulkOffer({
+          rows: vars.remaining,
+          kind: vars.classifiedAs,
+          costCategory: vars.costCategory,
+          classifiedRow: vars.row,
+        });
       } else if (vars.row.rawType) {
         // Pętla nauki: zaproponuj zgłoszenie typu do admina (dialog z podglądem
         // zredagowanych danych — nic nie wychodzi bez jawnego kliknięcia).
-        setReporting({ row: vars.row, classifiedAs: vars.classifiedAs });
+        setReporting({ row: vars.row, classifiedAs: vars.costCategory ?? vars.classifiedAs });
       }
     },
     onError: (err) =>
       errorToast('Wpis dodany do portfela, ale nie udało się oznaczyć wiersza', err),
   });
 
-  const handleCreated = (kind: 'transaction' | 'cash_operation', refId?: number) => {
+  const handleCreated = (
+    kind: 'transaction' | 'cash_operation',
+    refId?: number,
+    costCategory?: string,
+  ) => {
     if (!classify) return;
     // Kandydaci do bulk liczeni TERAZ (przed invalidate) z bieżącej listy —
     // pozostałe oczekujące wiersze o tym samym kluczu grupy.
@@ -849,7 +909,14 @@ export function QuarantineSection() {
     const remaining = key
       ? (data?.rows ?? []).filter((r) => r.id !== classify.row.id && groupKey(r) === key)
       : [];
-    resolveMutation.mutate({ row: classify.row, classifiedAs: classify.kind, kind, refId, remaining });
+    resolveMutation.mutate({
+      row: classify.row,
+      classifiedAs: classify.kind,
+      kind,
+      refId,
+      costCategory,
+      remaining,
+    });
   };
 
   /** Zamknięcie dialogu bulk (zastosowano albo „tylko ten jeden") → pętla nauki. */
@@ -857,7 +924,7 @@ export function QuarantineSection() {
     const offer = bulkOffer;
     setBulkOffer(null);
     if (offer?.classifiedRow.rawType) {
-      setReporting({ row: offer.classifiedRow, classifiedAs: offer.kind });
+      setReporting({ row: offer.classifiedRow, classifiedAs: offer.costCategory ?? offer.kind });
     }
   };
 
@@ -896,6 +963,8 @@ export function QuarantineSection() {
 
   const counts = data?.counts;
   const rows = data?.rows ?? [];
+  const aiService = data?.aiService;
+  const askAi = aiService ? (row: QuarantineRow) => setAsking({ row, aiService }) : undefined;
 
   // Grupowanie identycznych typów — tylko zakładka „Oczekujące" (tam są akcje
   // zbiorcze); kolejność pierwszego wystąpienia zachowana, grupy 1-elementowe
@@ -929,8 +998,9 @@ export function QuarantineSection() {
       <div>
         <h2 className="text-lg font-semibold">Do wyjaśnienia</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Wiersze z importów, których nie udało się automatycznie rozpoznać. Możesz je przejrzeć
-          i zdecydować, co z nimi zrobić — surowa treść pozostaje wyłącznie w Twoim portfelu.
+          Wiersze z importów, których nie udało się automatycznie rozpoznać. Możesz je przejrzeć i
+          zdecydować, co z nimi zrobić — surowa treść zostaje w Twoim portfelu, chyba że sam
+          zgodzisz się ją wysłać.
         </p>
       </div>
 
@@ -965,21 +1035,24 @@ export function QuarantineSection() {
               <QuarantineCard
                 key={item.single.id}
                 row={item.single}
-                onClassify={(kind) => setClassify({ row: item.single, kind })}
+                onClassify={(c) => setClassify({ row: item.single, ...c })}
+                onAskAi={askAi && (() => askAi(item.single))}
                 onReport={() => setReporting({ row: item.single })}
               />
             ) : item.group.length === 1 ? (
               <QuarantineCard
                 key={item.group[0].id}
                 row={item.group[0]}
-                onClassify={(kind) => setClassify({ row: item.group[0], kind })}
+                onClassify={(c) => setClassify({ row: item.group[0], ...c })}
+                onAskAi={askAi && (() => askAi(item.group[0]))}
                 onReport={() => setReporting({ row: item.group[0] })}
               />
             ) : (
               <QuarantineGroupCard
                 key={`g-${item.group[0].id}`}
                 rows={item.group}
-                onClassify={(row, kind) => setClassify({ row, kind })}
+                onClassify={(row, c) => setClassify({ row, ...c })}
+                onAskAi={askAi}
                 onReport={(row) => setReporting({ row })}
                 onIgnoreAll={(groupRows) => ignoreAllMutation.mutate(groupRows)}
                 ignoringAll={ignoreAllMutation.isPending}
@@ -1034,8 +1107,9 @@ export function QuarantineSection() {
           amount: hint?.amount,
           currency: hint?.currency,
           description: hint?.description,
+          category: classify?.costCategory,
         }}
-        onCreated={(id) => handleCreated('cash_operation', id)}
+        onCreated={(id, category) => handleCreated('cash_operation', id, category)}
       />
       <AddFxExchangeDialog
         key={`fx-${classify?.row.id ?? 'none'}`}
@@ -1055,6 +1129,16 @@ export function QuarantineSection() {
         onClose={closeBulkOffer}
         onFinished={invalidate}
       />
+
+      {asking && (
+        <TypeSuggestionDialog
+          key={`ai-${asking.row.id}`}
+          row={asking.row}
+          aiService={asking.aiService}
+          onClose={() => setAsking(null)}
+          onDone={invalidate}
+        />
+      )}
 
       <ReportConsentDialog
         key={`report-${reporting?.row.id ?? 'none'}-${reporting?.classifiedAs ?? ''}`}

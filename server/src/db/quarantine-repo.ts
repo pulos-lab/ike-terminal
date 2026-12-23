@@ -6,6 +6,7 @@ import type {
   QuarantineRow,
   SkipReason,
   SkippedRow,
+  TypeSuggestion,
 } from 'shared';
 import { QUARANTINE_REASONS } from 'shared';
 import { getDb } from './connection.js';
@@ -160,6 +161,25 @@ export function isQuarantineEligible(s: SkippedRow): boolean {
   return s.raw !== undefined && QUARANTINE_REASONS.has(s.reason);
 }
 
+/** Ten sam typ operacji: broker, powód, nazwa typu i znak kwoty (opłata ≠ jej zwrot). */
+const SAME_TYPE = `old.source = new.source AND old.reason = new.reason
+  AND old.raw_type = new.raw_type
+  AND sign(json_extract(old.hint_json, '$.amount')) IS sign(json_extract(new.hint_json, '$.amount'))`;
+
+/** Zapisuje podpowiedź AI przy wszystkich wierszach tego samego typu co `id`. */
+export function saveTypeSuggestion(
+  id: number,
+  suggestion: TypeSuggestion,
+  portfolioId: string = 'default',
+): void {
+  getDb(portfolioId)
+    .prepare(
+      `UPDATE import_quarantine AS new SET ai_suggestion_json = ?
+       WHERE EXISTS (SELECT 1 FROM import_quarantine AS old WHERE old.id = ? AND ${SAME_TYPE})`,
+    )
+    .run(JSON.stringify(suggestion), id);
+}
+
 /** INSERT OR IGNORE po row_hash — idempotentny przy re-imporcie. Zwraca liczbę
  * faktycznie NOWYCH wpisów (duplikaty treści liczą się jako 0). */
 export function insertQuarantineRows(
@@ -203,6 +223,13 @@ export function insertQuarantineRows(
     );
     inserted += info.changes;
   }
+  // Typ, o który użytkownik już pytał AI, ma podpowiedź od razu.
+  db.prepare(
+    `UPDATE import_quarantine AS new SET ai_suggestion_json = (
+       SELECT old.ai_suggestion_json FROM import_quarantine AS old
+       WHERE old.ai_suggestion_json IS NOT NULL AND ${SAME_TYPE} LIMIT 1)
+     WHERE new.import_batch = ? AND new.ai_suggestion_json IS NULL`,
+  ).run(input.importBatch);
   return { inserted, overflow, known: booked + capped.length - inserted };
 }
 
@@ -217,6 +244,7 @@ interface QuarantineDbRow {
   headers_json: string | null;
   raw_cells_json: string;
   hint_json: string | null;
+  ai_suggestion_json: string | null;
   status: string;
   resolution_kind: string | null;
   resolved_ref_id: number | null;
@@ -237,6 +265,7 @@ function toQuarantineRow(r: QuarantineDbRow): QuarantineRow {
     headers: r.headers_json ? JSON.parse(r.headers_json) : undefined,
     cells: JSON.parse(r.raw_cells_json),
     hint: r.hint_json ? JSON.parse(r.hint_json) : undefined,
+    aiSuggestion: r.ai_suggestion_json ? JSON.parse(r.ai_suggestion_json) : undefined,
     status: r.status as QuarantineRow['status'],
     resolutionKind: (r.resolution_kind as QuarantineRow['resolutionKind']) ?? undefined,
     resolvedRefId: r.resolved_ref_id ?? undefined,
