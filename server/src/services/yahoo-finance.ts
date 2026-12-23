@@ -58,7 +58,7 @@ async function yahooQuoteSummary(ticker: string, modules: string[]): Promise<any
 
   if (resp.status === 401 || resp.status === 403) {
     // Crumb expired — refresh and retry once
-    invalidateYahooAuth();
+    invalidateYahooAuth(auth.crumb);
     const auth2 = await getYahooAuth();
     if (!auth2) return null;
 
