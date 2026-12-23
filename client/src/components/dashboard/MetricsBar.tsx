@@ -72,6 +72,10 @@ export function MetricsBar() {
   // Waluta portfela — PLN dla polskich/mixed, USD/EUR dla XTB single-currency.
   const ccy: string = data.baseCurrency || 'PLN';
   const fmt = (v: number) => formatCurrency(v, ccy);
+  // Procent zysku liczy się względem wpłat netto — bez wpłat (kupno „na kredyt”,
+  // świeży portfel) nie ma podstawy i serwer oddaje 0, co przy zysku 584 zł
+  // czytało się jak „0,00%”. Wtedy zostaje sama kwota.
+  const returnPctLabel = data.totalInvested > 0 ? formatPercent(data.totalReturnPct) : '';
 
   return (
     // Zewnętrzny element jest kontenerem zapytań, wiersz metryk — jego dzieckiem:
@@ -105,11 +109,11 @@ export function MetricsBar() {
             trigger={
               <>
                 <Gauge
-                  className={`h-3.5 w-3.5 ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-amber-600 dark:text-amber-500'}`}
+                  className={`h-3.5 w-3.5 ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-warning'}`}
                 />
                 <span className="text-xs text-muted-foreground">Dźwignia</span>
                 <span
-                  className={`font-semibold tabular-nums ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-amber-600 dark:text-amber-500'}`}
+                  className={`font-semibold tabular-nums ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-warning'}`}
                 >
                   {formatNumber(data.leverage.ratio, 2)}×
                 </span>
@@ -137,7 +141,8 @@ export function MetricsBar() {
               )}
               <span className="text-xs text-muted-foreground">Zysk od początku</span>
               <span className={`font-semibold tabular-nums ${plColor(data.totalReturn)}`}>
-                {fmt(data.totalReturn)} ({formatPercent(data.totalReturnPct)})
+                {fmt(data.totalReturn)}
+                {returnPctLabel && ` (${returnPctLabel})`}
               </span>
             </>
           }
@@ -146,7 +151,7 @@ export function MetricsBar() {
             currentValue={fmt(data.currentValue)}
             invested={fmt(data.totalInvested)}
             totalReturn={fmt(data.totalReturn)}
-            totalReturnPct={formatPercent(data.totalReturnPct)}
+            totalReturnPct={returnPctLabel}
           />
         </InfoPopover>
         <div className="flex items-center gap-2">
@@ -279,7 +284,8 @@ function ReturnTooltipBody({
         <dd className="text-right">{invested}</dd>
         <dt className="text-muted-foreground">Zysk</dt>
         <dd className="text-right font-semibold">
-          {totalReturn} ({totalReturnPct})
+          {totalReturn}
+          {totalReturnPct && ` (${totalReturnPct})`}
         </dd>
       </dl>
       <p className="text-muted-foreground text-[10px] pt-1 border-t border-border">

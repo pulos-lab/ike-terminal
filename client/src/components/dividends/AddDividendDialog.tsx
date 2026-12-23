@@ -125,8 +125,7 @@ export function AddDividendDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edytuj dywidendę' : 'Dodaj dywidendę'}</DialogTitle>
           <DialogDescription>
-            Ręcznie wprowadzona dywidenda. Wlicza się do sumy dywidend i MWR/TWR jako zrealizowany
-            zwrot.
+            Dywidenda dodana ręcznie liczy się do sumy dywidend i do wyniku portfela.
           </DialogDescription>
         </DialogHeader>
 
@@ -164,7 +163,7 @@ export function AddDividendDialog({
                 min="0"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
+                placeholder="0,00"
                 aria-invalid={!!fieldError('amount')}
               />
               <FieldError error={fieldError('amount')} />

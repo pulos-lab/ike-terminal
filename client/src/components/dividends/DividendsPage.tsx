@@ -586,7 +586,11 @@ export function DividendsPage() {
               />
             )}
             <DivStatTile
-              label={hasFullYear ? 'Yield on cost' : `Yield on cost (${avgMonths} mies.)`}
+              label={
+                hasFullYear || avgMonths === 0
+                  ? 'Yield on cost'
+                  : `Yield on cost (${avgMonths} mies.)`
+              }
               value={yoc ? `${yoc.approx ? '≈ ' : ''}${formatNumber(yoc.totalYocPct)}%` : '—'}
               subtext={
                 yoc
@@ -594,17 +598,27 @@ export function DividendsPage() {
                   : undefined
               }
               tooltip={
-                hasFullYear
+                hasFullYear || avgMonths === 0
                   ? 'Faktycznie wypłacone dywidendy netto z ostatnich 12 miesięcy (PLN po kursie z dnia wypłaty) podzielone przez koszt nabycia OTWARTYCH pozycji. Pokazuje, jak procentuje zainwestowany kapitał — niezależnie od bieżącej ceny. Dywidendy ze sprzedanych pozycji nie wchodzą do rachunku; YoC per spółka w widoku „Per spółka” poniżej.'
                   : `Faktycznie wypłacone dywidendy netto podzielone przez koszt nabycia OTWARTYCH pozycji. Portfel ma dopiero ${avgMonths} mies. historii wypłat, więc to wynik za NIEPEŁNY rok — nie porównuj go wprost ze stopą roczną. Nie annualizujemy, bo wypłaty są sezonowe (na GPW kumulują się latem).`
               }
             />
             <DivStatTile
               label="Śr. miesięcznie"
-              value={`${last12m.approx ? '≈ ' : ''}${formatPLN(last12m.sumPln / avgMonths)}`}
-              subtext={hasFullYear ? 'z ostatnich 12 mies.' : `z ${avgMonths} mies. historii`}
+              value={
+                avgMonths > 0
+                  ? `${last12m.approx ? '≈ ' : ''}${formatPLN(last12m.sumPln / avgMonths)}`
+                  : '—'
+              }
+              subtext={
+                avgMonths === 0
+                  ? undefined
+                  : hasFullYear
+                    ? 'z ostatnich 12 mies.'
+                    : `z ${avgMonths} mies. historii`
+              }
               tooltip={
-                hasFullYear
+                hasFullYear || avgMonths === 0
                   ? undefined
                   : `Suma wypłat podzielona przez ${avgMonths} mies. faktycznej historii (nie przez 12) — dzielenie przez pełny rok zaniżałoby wynik. Przy krótkiej historii pojedyncza duża dywidenda mocno zawyża średnią.`
               }

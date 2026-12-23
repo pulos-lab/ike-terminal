@@ -69,7 +69,7 @@ export function GettingStartedCard() {
             <FileUp className="h-4 w-4" aria-hidden />
             Importuj plik od brokera
           </Button>
-          <Button size="sm" variant="outline" onClick={() => navigate('/app/trades')}>
+          <Button size="sm" variant="outline" onClick={() => navigate('/app/trades?dodaj=1')}>
             <PencilLine className="h-4 w-4" aria-hidden />
             Dodaj transakcję ręcznie
           </Button>

@@ -219,10 +219,13 @@ export function summarizeDayChange(
   // Portfel w walucie innej niż PLN pokazuje wartości natywne pozycji (tak jak
   // tabela Portfela) — kwota idzie z sumy natywnej, procent z PLN (jest
   // niezmienniczy względem waluty przy jednym, bieżącym kursie).
+  // Wartość „wczoraj” jako różnica bywa szumem zmiennoprzecinkowym: pierwsze kupno
+  // bez wpłaty (gotówka ujemna) daje 584 − 584 ≈ 2e-13 i procent rzędu 10^17.
+  // Poniżej grosza nie ma od czego liczyć zmiany procentowej.
   const previousValuePln = totalValuePln - changePln;
   return {
     change: base === 'PLN' ? changePln : changeNative,
-    changePct: previousValuePln > 0 ? (changePln / previousValuePln) * 100 : null,
+    changePct: previousValuePln >= 0.01 ? (changePln / previousValuePln) * 100 : null,
     ...shared,
   };
 }

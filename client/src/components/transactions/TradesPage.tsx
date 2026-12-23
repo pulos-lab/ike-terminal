@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ResultStack } from '@/components/ui/signed-amount';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
@@ -63,8 +64,17 @@ export function TradesPage() {
   });
   const closedCount = closedData?.trades?.length ?? 0;
 
-  // Add transaction dialog state (unified Modal pattern — jak w pozostałych panelach)
-  const [addOpen, setAddOpen] = useState(false);
+  // Add transaction dialog state (unified Modal pattern — jak w pozostałych panelach).
+  // `?dodaj=1` otwiera okno od razu — tak trafia tu „Dodaj transakcję ręcznie” z karty
+  // pustego portfela (sama nawigacja zostawiała użytkownika przed drugim kliknięciem).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [addOpen, setAddOpen] = useState(() => searchParams.get('dodaj') === '1');
+  useEffect(() => {
+    if (!searchParams.has('dodaj')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('dodaj');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   // Sell form — kontekstowa akcja z pozycji (inline w rzędzie, NIE modal).
   // Justyfikacja: user klika "Sprzedaj" w rzędzie otwartej pozycji i oczekuje natychmiastowej

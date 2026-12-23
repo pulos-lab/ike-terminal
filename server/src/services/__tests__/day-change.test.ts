@@ -158,6 +158,15 @@ describe('summarizeDayChange', () => {
     expect(r?.missingTickers).toEqual(['NCX', 'OPT']);
   });
 
+  it('wartość „wczoraj” ≈ 0 (pierwsze kupno bez wpłaty): procent null, nie 10^17%', () => {
+    // 10 × (308,9 − 250,5) = 584; gotówka −2505 → wartość portfela 584 = sama zmiana.
+    const change = 10 * (308.9 - 250.5);
+    const total = 10 * 308.9 - 2505;
+    const r = summarizeDayChange([pos('CDR.WA', change)], total, 'PLN');
+    expect(r?.change).toBeCloseTo(584, 6);
+    expect(r?.changePct).toBeNull();
+  });
+
   it('zero pokrycia: kwota i procent null, nigdy 0', () => {
     const r = summarizeDayChange([pos('NCX', null)], 1000, 'PLN');
     expect(r?.change).toBeNull();

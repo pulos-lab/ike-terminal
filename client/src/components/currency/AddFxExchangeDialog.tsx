@@ -149,7 +149,9 @@ export function AddFxExchangeDialog({
       }),
     onSuccess: () => {
       invalidateFx(qc);
-      toast.success(`Dodano wymianę ${currencyFrom} → ${currencyTo}: ${amountFrom} @ ${rate}`);
+      toast.success(
+        `Dodano wymianę ${currencyFrom} → ${currencyTo}: ${formatNumber(parseFloat(amountFrom))} ${currencyFrom} po kursie ${formatNumber(parseFloat(rate), 4)}`,
+      );
       onCreated?.();
       onClose();
     },
@@ -162,8 +164,8 @@ export function AddFxExchangeDialog({
         <DialogHeader>
           <DialogTitle>Dodaj wymianę walut</DialogTitle>
           <DialogDescription>
-            Tworzymy parę operacji: ujemną na walucie źródłowej + dodatnią na walucie docelowej. FX
-            exchange nie wchodzi do MWR/XIRR (to konwersja, nie wpłata).
+            Zapiszemy dwie operacje: wypływ w walucie źródłowej i wpływ w docelowej. Wymiana to
+            przewalutowanie, więc nie liczy się jako wpłata ani wypłata.
           </DialogDescription>
         </DialogHeader>
 
@@ -219,7 +221,7 @@ export function AddFxExchangeDialog({
                 min="0"
                 value={amountFrom}
                 onChange={(e) => setAmountFrom(e.target.value)}
-                placeholder="0.00"
+                placeholder="0,00"
                 aria-invalid={!!fieldError('amountFrom')}
               />
               <FieldError error={fieldError('amountFrom')} />
@@ -229,7 +231,7 @@ export function AddFxExchangeDialog({
                 Kurs *
                 {fx && (
                   <span className="text-[10px] ml-1 opacity-60">
-                    (live: {getLiveRate(currencyFrom, currencyTo) || '—'})
+                    (bieżący: {getLiveRate(currencyFrom, currencyTo).replace('.', ',') || '—'})
                   </span>
                 )}
               </label>
@@ -239,7 +241,7 @@ export function AddFxExchangeDialog({
                 min="0"
                 value={rate}
                 onChange={(e) => setRate(e.target.value)}
-                placeholder="0.0000"
+                placeholder="0,0000"
                 aria-invalid={!!fieldError('rate')}
               />
               <FieldError error={fieldError('rate')} />
