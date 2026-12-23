@@ -3,23 +3,15 @@ import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { BROKER_LABELS, type BrokerType, type DetectResult } from 'shared';
 import { classifyFile, bulkImport, requiresOperationsFile } from '../services/import-service.js';
-import {
-  getTransactionsCount,
-  clearImportedTransactions,
-  getLastImportDate,
-} from '../db/transactions-repo.js';
-import { getOperationsCount, clearImportedOperations } from '../db/operations-repo.js';
+import { getTransactionsCount, getLastImportDate } from '../db/transactions-repo.js';
+import { getOperationsCount } from '../db/operations-repo.js';
 import { recordLayoutChanges } from '../services/layout-changes.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import importGenericRouter from './import-generic.js';
 import importQuarantineRouter from './import-quarantine.js';
-import { clearQuarantine, countQuarantineByStatus } from '../db/quarantine-repo.js';
+import { countQuarantineByStatus } from '../db/quarantine-repo.js';
 import { getActiveReimportNotices, dismissReimportNotice } from '../db/reimport-notices-repo.js';
-import {
-  dismissOrphanedSell,
-  restoreOrphanedSell,
-  clearOrphanDismissals,
-} from '../db/orphaned-sells-repo.js';
+import { dismissOrphanedSell, restoreOrphanedSell } from '../db/orphaned-sells-repo.js';
 import { getOrphanedSellsView } from '../services/orphaned-sells.js';
 import { isFiniteNumber } from './validation.js';
 
@@ -133,26 +125,6 @@ router.post(
       ...result,
       total: getTransactionsCount(req.portfolioId),
     });
-  }),
-);
-
-/**
- * DELETE /api/import/clear — czyści wszystkie zaimportowane dane (używane do reset testów).
- * Nie dotyka ręcznych wpisów z innych endpointów (dividends, transactions POST) —
- * usuwa tylko wiersze z ustawionym import_batch.
- */
-router.delete(
-  '/clear',
-  asyncHandler((req, res) => {
-    const pid = req.portfolioId;
-    clearImportedTransactions(pid);
-    clearImportedOperations(pid);
-    // Kaskada: skrzynka "Do wyjaśnienia" w całości (wpisy resolved wskazywałyby
-    // na usunięte rekordy transactions/cash_operations) + decyzje "Ignoruj"
-    // dla sprzedaży bez kupna (dotyczyły usuniętych transakcji).
-    clearQuarantine(pid);
-    clearOrphanDismissals(pid);
-    res.json({ success: true });
   }),
 );
 

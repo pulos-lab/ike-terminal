@@ -33,7 +33,7 @@ const baseOp: CashOperation = {
   source: 'manual',
 };
 
-describe('clearImportedTransactions / clearImportedOperations', () => {
+describe('clearTransactions / clearOperations', () => {
   let txRepo: typeof import('../transactions-repo.js');
   let opRepo: typeof import('../operations-repo.js');
   let connection: typeof import('../connection.js');
@@ -49,35 +49,7 @@ describe('clearImportedTransactions / clearImportedOperations', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('usuwa wiersze z importu, zostawia ręczne wpisy', () => {
-    txRepo.insertTransaction({ ...baseTx }, PID); // manual, bez importBatch
-    txRepo.insertTransaction(
-      { ...baseTx, date: '2024-02-10', source: 'bossa', importBatch: 'batch-123' },
-      PID,
-    );
-    opRepo.insertOperation({ ...baseOp }, PID); // manual
-    opRepo.insertOperation(
-      { ...baseOp, date: '2024-02-05', source: 'bossa', importBatch: 'batch-123' },
-      PID,
-    );
-
-    expect(txRepo.getTransactionsCount(PID)).toBe(2);
-    expect(opRepo.getOperationsCount(PID)).toBe(2);
-
-    txRepo.clearImportedTransactions(PID);
-    opRepo.clearImportedOperations(PID);
-
-    const remainingTx = txRepo.getAllTransactions(PID);
-    expect(remainingTx).toHaveLength(1);
-    expect(remainingTx[0].source).toBe('manual');
-    expect(remainingTx[0].importBatch).toBeNull();
-
-    const remainingOps = opRepo.getAllOperations(PID);
-    expect(remainingOps).toHaveLength(1);
-    expect(remainingOps[0].source).toBe('manual');
-  });
-
-  it('clearTransactions/clearOperations (pełne czyszczenie dla seeda) nadal usuwa wszystko', () => {
+  it('clearTransactions/clearOperations (pełne czyszczenie dla seeda) usuwa wszystko', () => {
     txRepo.insertTransaction({ ...baseTx }, PID);
     opRepo.insertOperation({ ...baseOp }, PID);
 

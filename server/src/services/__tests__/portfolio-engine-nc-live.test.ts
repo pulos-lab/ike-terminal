@@ -27,8 +27,8 @@ import * as yahoo from '../yahoo-finance.js';
 /**
  * Wycena live NC: biznesradar główne źródło (Stooq live CSV padł ~03.2026),
  * Stooq zapas, ostatnia cena tx jako fallback ostateczny (priceManual).
- * Ta sama kolejność co /api/prices/live — silnik był pominięty przy rolloutcie
- * biznesradaru i pozycje NC wisiały na cenie transakcyjnej.
+ * Silnik był pominięty przy rolloutcie biznesradaru i pozycje NC wisiały na
+ * cenie transakcyjnej.
  */
 
 const EXC_ENTRY: TickerMapEntry = {

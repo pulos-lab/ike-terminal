@@ -51,8 +51,8 @@ describe('orphaned-sells', () => {
 
   beforeEach(() => {
     txRepo.clearTransactions(PID);
-    repo.clearOrphanDismissals(PID);
     const db = connection.getDb(PID);
+    db.prepare('DELETE FROM orphaned_sell_dismissals').run();
     db.prepare('DELETE FROM stock_splits').run();
     db.prepare('DELETE FROM spin_offs').run();
   });
@@ -239,13 +239,5 @@ describe('orphaned-sells', () => {
       expect(pending).toEqual([REAL, OTHER].sort());
       expect(spinOffsRepo.getSpinOffs(PID)[0].childIsin).toBe('AUTO_MBGL');
     });
-  });
-
-  it('clearOrphanDismissals usuwa decyzje (kaskada /api/import/clear)', () => {
-    repo.dismissOrphanedSell('A', 1, PID);
-    repo.dismissOrphanedSell('B', 2, PID);
-    expect(repo.listOrphanDismissals(PID)).toHaveLength(2);
-    expect(repo.clearOrphanDismissals(PID)).toBe(2);
-    expect(repo.listOrphanDismissals(PID)).toHaveLength(0);
   });
 });

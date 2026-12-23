@@ -5,7 +5,7 @@ import path from 'path';
 import express from 'express';
 import type { Server } from 'http';
 import { DEFAULT_FX_PLN } from 'shared';
-import type { LiveFxRatesResponse, LivePricesResponse } from 'shared';
+import type { LiveFxRatesResponse } from 'shared';
 
 // DATA_DIR przed importem modułów dotykających config
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ike-test-fx-rates-'));
@@ -118,15 +118,5 @@ describe('GET /prices/fx', () => {
     const body = (await (await fetch(`${baseUrl}/api/prices/fx`)).json()) as LiveFxRatesResponse;
     expect(body.fx.GBPPLN).toBe(DEFAULT_FX_PLN.GBP);
     expect(body.fx.USDPLN).toBe(RATES.USDPLN);
-  });
-});
-
-describe('GET /prices/live', () => {
-  it('nadal zwraca kursy tym samym kształtem co /fx', async () => {
-    const res = await fetch(`${baseUrl}/api/prices/live`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as LivePricesResponse;
-    expect(body.fx).toEqual(RATES);
-    expect(body.prices.AAPL).toEqual({ price: 250, currency: 'USD' });
   });
 });

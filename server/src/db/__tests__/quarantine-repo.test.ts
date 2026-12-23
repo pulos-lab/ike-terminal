@@ -145,11 +145,6 @@ describe('quarantine-repo', () => {
     expect(repo.ignoreQuarantineRow(pending.id, undefined, PID)).toBe(false);
   });
 
-  it('clearQuarantine czyści wszystko (kaskada DELETE /api/import/clear)', () => {
-    expect(repo.clearQuarantine(PID)).toBeGreaterThan(0);
-    expect(repo.listQuarantineRows(undefined, PID)).toHaveLength(0);
-  });
-
   it('tnie patologicznie długie komórki do 500 znaków', () => {
     const long = 'a'.repeat(2000);
     repo.insertQuarantineRows(

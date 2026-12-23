@@ -745,17 +745,6 @@ export interface AppliedSpinOff {
 
 // ============ Price Types ============
 
-/**
- * Pojedynczy wpis z GET /api/prices/live. `price` jest null gdy fetch z
- * Yahoo/Stooq się nie powiódł — UI pokazuje wtedy "—" zamiast udawanej ceny.
- * `previousClose` jest obecne tylko dla źródła Yahoo (Stooq go nie zwraca).
- */
-export interface LivePrice {
-  price: number | null;
-  currency: string;
-  previousClose?: number | null;
-}
-
 // ============ Ticker Search Types ============
 
 export interface TickerSearchResult {
@@ -1651,7 +1640,7 @@ export interface QuarantineListResponse {
   counts: QuarantineCounts;
 }
 
-/** Kursy FX z GET /prices/fx (i /prices/live) — dokładnie te pary, które serwer faktycznie wysyła. */
+/** Kursy FX z GET /prices/fx — dokładnie te pary, które serwer faktycznie wysyła. */
 export interface LiveFxRates {
   USDPLN: number;
   CADPLN: number;
@@ -1665,12 +1654,6 @@ export interface LiveFxRates {
  * katalogu tickerów (w tym zamkniętych pozycji i wygasłych opcji).
  */
 export interface LiveFxRatesResponse {
-  fx: LiveFxRates;
-  timestamp: string;
-}
-
-export interface LivePricesResponse {
-  prices: Record<string, LivePrice>;
   fx: LiveFxRates;
   timestamp: string;
 }
