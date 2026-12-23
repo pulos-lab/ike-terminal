@@ -12,6 +12,7 @@
     "scrape:catalyst-bonds": "tsx scripts/scrape-catalyst-bonds.ts",
     "compare:generic": "tsx scripts/compare-generic-import.ts",
     "compare:layout-llm": "tsx --env-file-if-exists=.env.llm.local scripts/compare-layout-llm.ts",
+    "compare:types-llm": "tsx --env-file-if-exists=.env.llm.local scripts/compare-types-llm.ts",
     "compare:wizard-llm": "tsx --env-file-if-exists=.env.llm.local scripts/compare-wizard-llm.ts",
     "check:spinoff-sources": "tsx scripts/check-spinoff-sources.ts",
     "check:biznesradar": "tsx scripts/check-biznesradar.ts",

@@ -1705,6 +1705,8 @@ export interface OrphanedSellsResponse {
 export interface QuarantineListResponse {
   rows: QuarantineRow[];
   counts: QuarantineCounts;
+  /** Usługa AI, która może podpowiedzieć typ; null = AI wyłączone. */
+  aiService: AiService | null;
 }
 
 /** Kursy FX z GET /prices/fx — dokładnie te pary, które serwer faktycznie wysyła. */
@@ -1792,6 +1794,34 @@ export interface ImportResult {
 
 export type QuarantineStatus = 'pending' | 'resolved' | 'ignored' | 'reported';
 
+/** Czym AI uważa operację nieznanego typu; `manual` = nie wie albo to nie przepływ gotówki. */
+export const SUGGESTED_OPERATION_TYPES = [
+  'trade',
+  'dividend',
+  'deposit',
+  'withdrawal',
+  'trade_fee',
+  'fee',
+  'commission_refund',
+  'capital_return',
+  'interest',
+  'other',
+  'fx',
+  'manual',
+] as const;
+export type SuggestedOperationType = (typeof SUGGESTED_OPERATION_TYPES)[number];
+
+export interface TypeSuggestion {
+  category: SuggestedOperationType;
+  /** Jedno zdanie po polsku. */
+  reason: string;
+}
+
+/** GET /api/import/quarantine/:id/ai-input — treść, którą dostanie AI, dosłownie. */
+export interface TypeSuggestionInput {
+  aiInput: string;
+}
+
 /** Wiersz skrzynki "Do wyjaśnienia" — API GET /api/import/quarantine. */
 export interface QuarantineRow {
   id: number;
@@ -1805,6 +1835,8 @@ export interface QuarantineRow {
   headers?: string[];
   cells: string[];
   hint?: SkippedRowHint;
+  /** Podpowiedź AI — jedna na typ, wspólna dla wierszy tego samego typu i znaku kwoty. */
+  aiSuggestion?: TypeSuggestion;
   status: QuarantineStatus;
   /** Dla status='resolved': gdzie wylądował wpis użytkownika. */
   resolutionKind?: 'transaction' | 'cash_operation';

@@ -70,10 +70,20 @@ export const ADD_CATEGORIES: Array<{
     value: 'other',
     label: 'Inne',
     category: 'other',
-    hint: 'Operacja niesklasyfikowana — rights issue, różne.',
+    hint: 'Operacja niesklasyfikowana — premia od brokera, rights issue, różne.',
     defaultSign: 'negative',
   },
 ];
+
+type AddCategory = (typeof ADD_CATEGORIES)[number];
+
+/**
+ * Kwota do zapisu. Wpisana ręcznie bez minusa dostaje znak kategorii; kwota z pliku
+ * brokera ma znak prawdziwy — bonus (+25) jako „Inne" nie może stać się kosztem.
+ */
+export function signedCostAmount(raw: number, category: AddCategory, fromFile: boolean): number {
+  return fromFile || raw < 0 || category.defaultSign === 'positive' ? raw : -raw;
+}
 
 export function AddCostDialog({
   open,
@@ -88,9 +98,17 @@ export function AddCostDialog({
   onSuccess: () => void;
   defaultCurrency: string;
   /** Prefill pól przy otwarciu — np. ze skrzynki "Do wyjaśnienia". */
-  defaultValues?: { date?: string; amount?: number; currency?: string; description?: string };
-  /** Wołane po udanym zapisie z id nowej operacji — resolve kwarantanny. */
-  onCreated?: (id: number) => void;
+  defaultValues?: {
+    date?: string;
+    /** Kwota ze znakiem z pliku brokera. */
+    amount?: number;
+    currency?: string;
+    description?: string;
+    /** `value` z ADD_CATEGORIES. */
+    category?: string;
+  };
+  /** Wołane po udanym zapisie z id nowej operacji i wybraną kategorią — resolve kwarantanny. */
+  onCreated?: (id: number, category: string) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [categoryValue, setCategoryValue] = useState<string>('fee');
@@ -102,7 +120,7 @@ export function AddCostDialog({
   // Reset + prefill przy otwarciu (wcześniej dialog trzymał stan między otwarciami).
   useEffect(() => {
     if (!open) return;
-    setCategoryValue('fee');
+    setCategoryValue(defaultValues?.category ?? 'fee');
     setDate(defaultValues?.date ?? today);
     setAmount(defaultValues?.amount !== undefined ? String(defaultValues.amount) : '');
     setCurrency(defaultValues?.currency ?? defaultCurrency);
@@ -111,19 +129,15 @@ export function AddCostDialog({
   }, [open]);
 
   const selected = ADD_CATEGORIES.find((c) => c.value === categoryValue) ?? ADD_CATEGORIES[0];
+  const fromFile = defaultValues?.amount !== undefined;
 
   const createMut = useMutation({
     mutationFn: () => {
-      // Automatyczny znak — user wpisuje kwotę dodatnią, silnik ustawia znak per kategoria.
-      // Jeśli user wpisał jawnie znak, szanujemy go (nadpisuje default).
-      const raw = Number(amount);
-      const abs = Math.abs(raw);
-      const signedAmount = raw < 0 ? raw : selected.defaultSign === 'negative' ? -abs : abs;
       return api.createAdditionalCost({
         date,
         category: selected.category,
         subkind: selected.subkind,
-        amount: signedAmount,
+        amount: signedCostAmount(Number(amount), selected, fromFile),
         currency: currency.toUpperCase(),
         description: description.trim() || undefined,
       });
@@ -131,20 +145,14 @@ export function AddCostDialog({
     onSuccess: (data) => {
       toast.success(`Dodano operację: ${selected.label}`);
       onSuccess();
-      onCreated?.(data.id);
+      onCreated?.(data.id, selected.value);
       onClose();
     },
     onError: (e: Error) => errorToast('Nie udało się dodać', e),
   });
 
   const previewAmount =
-    amount && !isNaN(Number(amount))
-      ? (() => {
-          const raw = Number(amount);
-          const abs = Math.abs(raw);
-          return raw < 0 ? raw : selected.defaultSign === 'negative' ? -abs : abs;
-        })()
-      : null;
+    amount && !isNaN(Number(amount)) ? signedCostAmount(Number(amount), selected, fromFile) : null;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -193,8 +201,11 @@ export function AddCostDialog({
 
           <div>
             <label className="text-xs text-muted-foreground">
-              Kwota * (znak dobrany automatycznie:{' '}
-              {selected.defaultSign === 'negative' ? 'ujemna = koszt' : 'dodatnia = wpływ'})
+              {fromFile
+                ? 'Kwota * (ze znakiem z pliku: ujemna = koszt, dodatnia = wpływ)'
+                : `Kwota * (znak dobrany automatycznie: ${
+                    selected.defaultSign === 'negative' ? 'ujemna = koszt' : 'dodatnia = wpływ'
+                  })`}
             </label>
             <Input
               type="number"

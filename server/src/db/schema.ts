@@ -171,6 +171,7 @@ export function initSchema(db: Database.Database): void {
       headers_json TEXT,
       raw_cells_json TEXT NOT NULL,
       hint_json TEXT,
+      ai_suggestion_json TEXT,
       row_hash TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending'
         CHECK(status IN ('pending','resolved','ignored','reported')),
@@ -248,6 +249,12 @@ export function initSchema(db: Database.Database): void {
   // Przypisanie / wykonanie opcji ('assignment' / 'exercise') — akcje po strike, nie po rynku.
   if (!txColumns.some((c: any) => c.name === 'option_event')) {
     db.exec('ALTER TABLE transactions ADD COLUMN option_event TEXT');
+  }
+
+  // Podpowiedź AI, czym jest operacja nieznanego typu (JSON TypeSuggestion).
+  const quarantineColumns = db.prepare('PRAGMA table_info(import_quarantine)').all() as any[];
+  if (!quarantineColumns.some((c: any) => c.name === 'ai_suggestion_json')) {
+    db.exec('ALTER TABLE import_quarantine ADD COLUMN ai_suggestion_json TEXT');
   }
 
   // Migration: poszerzenie stock_splits z UNIQUE(isin) do UNIQUE(isin, split_date) —
