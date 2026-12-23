@@ -302,6 +302,11 @@ describe('buildStratifiedSample — pokrycie typów z długiej historii', () => 
     expect(sample.length).toBeLessThanOrEqual(20);
   });
 
+  it('mało typów → próbka dopełniona pierwszymi wierszami, nie ucięta do ośmiu', () => {
+    const rows = Array.from({ length: 60 }, (_, i) => [i % 2 ? 'Buy' : 'Sell', 'A', String(i)]);
+    expect(buildStratifiedSample(HEADERS, rows, 40)).toEqual(rows.slice(0, 20));
+  });
+
   it('plik mieszczący się w cap → zwraca wszystkie wiersze bez stratyfikacji', () => {
     const rows = [
       ['Deposit', '', '100'],

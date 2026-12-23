@@ -64,6 +64,7 @@ const SKIP_REASON_LABEL_PL: Partial<Record<SkipReason, string>> = {
   missing_date: 'brak daty',
   invalid_date: 'błędna data',
   missing_name: 'brak nazwy',
+  missing_currency: 'brak waluty',
   missing_isin: 'brak ISIN',
   invalid_side: 'nierozpoznana strona',
   invalid_quantity: 'błędna ilość',

@@ -158,8 +158,7 @@ async function runGeneration(
 ): Promise<GeneratedProfile | null> {
   // Pełna (zredagowana) pula wierszy z całego pliku — zasila i digesty, i
   // próbkę warstwową (zero dodatkowego parsowania).
-  const digestRows = collectDigestRows(content, candidate);
-  const redactedSample = buildStratifiedSample(candidate.headers, digestRows, SAMPLE_ROWS);
+  const { digestRows, redactedSample } = redactedFileSample(content, candidate);
   // Najpewniejsza kolumna-dyskryminator (typ operacji) — do feedbacku pokrycia.
   const primaryDiscriminatorCol = findDiscriminatorColumns(candidate.headers, digestRows)[0]?.col;
 
@@ -516,6 +515,8 @@ function findDiscriminatorColumns(
 
 /** Ile pierwszych wierszy zawsze w próbce (typowy kontekst), reszta = pokrycie. */
 const STRATIFIED_BASELINE_ROWS = 8;
+/** Do ilu wierszy dopełniamy próbkę, gdy typów jest mało (formaty dat, znak ilości). */
+const STRATIFIED_MIN_ROWS = 20;
 
 /**
  * Próbka WARSTWOWA: każdy distinct typ kolumny-dyskryminatora ma ≥1 pełny
@@ -557,6 +558,9 @@ export function buildStratifiedSample(
       selected.add(r);
       markRow(r);
     }
+  }
+  for (let r = 0; r < rows.length && selected.size < Math.min(cap, STRATIFIED_MIN_ROWS); r++) {
+    selected.add(r);
   }
   return [...selected].sort((a, b) => a - b).map((i) => rows[i]);
 }
@@ -609,6 +613,22 @@ function summarizeUnhandledByColumn(
     `classify rule + mapping for EACH (or an explicit skip when the row is genuinely not a portfolio ` +
     `event):\n${lines.join('\n')}`
   );
+}
+
+/**
+ * Zredagowana próbka pliku: ta sama dla oceny kreatora, okna zgody i AI. Kreator
+ * widział dawniej pierwsze 20 wierszy, więc dywidenda z dalszej części pliku mu
+ * umykała, a okno zgody pokazywało inne wiersze niż wysyłane.
+ */
+export function redactedFileSample(
+  content: string,
+  candidate: NonNullable<ReturnType<typeof locateHeaderCandidate>>,
+): { digestRows: string[][]; redactedSample: string[][] } {
+  const digestRows = collectDigestRows(content, candidate);
+  return {
+    digestRows,
+    redactedSample: buildStratifiedSample(candidate.headers, digestRows, SAMPLE_ROWS),
+  };
 }
 
 /** Czy węzeł to „goły" matcher (ma `op`), a nie warunek (tablica matcherów). */

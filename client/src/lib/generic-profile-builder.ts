@@ -36,6 +36,7 @@ export interface DraftTradeMapping {
   commissionCol: number;
   totalCol: number;
   currencyCol: number;
+  /** Waluta całego pliku (bez kolumny) albo pustych komórek; '' = nie podano, kreator pyta. */
   currencyFallback: string;
   sideStrategy: 'column' | 'signedQuantity' | 'signedAmount';
   sideCol: number;
@@ -252,6 +253,9 @@ export function suggestSideValues(
 const DEFAULT_BUY_VALUES = 'K, BUY, Kupno';
 const DEFAULT_SELL_VALUES = 'S, SELL, Sprzedaż';
 
+/** Kwota operacji w pliku mieszanym, gdy nie ma kolumny „Kwota” ani „Amount”. */
+const AMOUNT_HEADERS = [/(suma|razem|total|net|wartość|wartosc|value)/];
+
 /** Limity schematu profilu (`SideRuleSchema`): długość wartości i liczba wartości na stronę. */
 const SIDE_VALUE_MAX_LENGTH = 40;
 export const SIDE_VALUES_MAX_COUNT = 10;
@@ -375,6 +379,33 @@ export function valueColumnMatchesSamples(
   return pairs.every(({ value, expected }) => Math.abs(value / expected - ratio) <= 0.01 * ratio);
 }
 
+// ── Waluta ───────────────────────────────────────────────────────────────────
+
+const CURRENCY_CODE = /^[A-Za-z]{3}$/;
+
+/** Kody, po których poznajemy kolumnę waluty o nietypowej nazwie (samo „3 litery" łapie tickery). */
+const COMMON_CURRENCIES = new Set(
+  (
+    'PLN USD EUR GBP GBX CHF JPY CAD AUD NZD SEK NOK DKK CZK HUF RON BGN TRY ' +
+    'HKD SGD CNY CNH KRW INR ILS ZAR MXN BRL'
+  ).split(' '),
+);
+
+/**
+ * Kolumna z samymi kodami walut pod nazwą, której heurystyka nie zna („Settled in").
+ * Tylko PODPOWIEDŹ do pytania o walutę, nigdy automatyczny wybór: może to być waluta
+ * rozliczenia, a nie notowania. -1 = brak albo więcej niż jedna.
+ */
+export function currencyLikeColumn(headers: string[], sampleRows: string[][]): number {
+  const matches = headers
+    .map((_, i) => i)
+    .filter((i) => {
+      const vals = sampleRows.map((r) => (r[i] ?? '').trim()).filter(Boolean);
+      return vals.length > 0 && vals.every((v) => COMMON_CURRENCIES.has(v.toUpperCase()));
+    });
+  return matches.length === 1 ? matches[0] : -1;
+}
+
 /** Heurystyczny prefill draftu z nagłówków i (zredagowanej) próbki. */
 export function suggestDraft(
   headers: string[],
@@ -437,7 +468,7 @@ export function suggestDraft(
       commissionCol,
       totalCol: -1,
       currencyCol,
-      currencyFallback: 'PLN',
+      currencyFallback: '',
       sideStrategy: sideCol >= 0 ? 'column' : 'signedQuantity',
       sideCol: sideCol >= 0 ? sideCol : quantityCol,
       buyValues,
@@ -449,7 +480,7 @@ export function suggestDraft(
       dateFormat,
       amountCol,
       currencyCol,
-      currencyFallback: 'PLN',
+      currencyFallback: '',
       descriptionCol,
       tickerCol: -1,
     },
@@ -473,6 +504,8 @@ export interface DraftScore {
   gaps: ScoredField[];
   /** Plik wygląda na operacje gotówkowe (kwota bez ilości/ceny) → tryb reguł. */
   operationsLike: boolean;
+  /** Transakcje i operacje gotówkowe w jednej tabeli → tryb reguł. */
+  mixed: boolean;
 }
 
 /** Czy wartość wygląda na liczbę (toleruje separatory PL/EN, spacje, nawiasy). */
@@ -491,12 +524,47 @@ function looksLikeDate(samples: string[]): boolean {
   return samples.some((s) => DATE_FORMAT_PATTERNS.some((p) => p.re.test(s.trim())));
 }
 
+/** Operacje, które brokerzy opisują liczbą akcji i stawką na akcję. */
+const PER_SHARE_CLASSES = new Set<RowClass>(['dividend', 'withholding_tax', 'coupon', 'interest']);
+
+/**
+ * Czy obok transakcji próbka zawiera operacje gotówkowe (dywidendy, wpłaty, opłaty).
+ * Tryb all-trades takie wiersze pomija, więc plik nie jest „rozpoznany", choćby
+ * wszystkie kolumny transakcji były pewne. Dwa sygnały:
+ *  - rodzaj wiersza (kolumna strony) nazywa operację gotówkową, nie kupno/sprzedaż.
+ *    Wpłata z ilością i ceną to zakup jednostek (PPK: „wpłata pracownika"), więc przy
+ *    wypełnionej ilości i cenie liczą się tylko wypłaty z papieru,
+ *  - wiersz z datą i jakąś kwotą nie ma ani ilości, ani ceny.
+ * Opisu nie czytamy: „Depositary" czy fundusz „Dividend" w nazwie to nadal transakcje.
+ */
+function hasCashRows(trade: DraftTradeMapping, sampleRows: string[][]): boolean {
+  const { dateCol, quantityCol, priceCol, sideCol, sideStrategy } = trade;
+  if (quantityCol < 0 || priceCol < 0) return false;
+  const isBlank = (raw: string | undefined) => !parseLooseNumber(raw ?? '');
+  return sampleRows.some((row) => {
+    const kind = sideStrategy === 'column' ? (row[sideCol] ?? '').trim() : '';
+    const cashClass = kind && !isBuyValue(kind) && !isSellValue(kind) ? cashClassOf(kind) : null;
+    const unpriced = isBlank(row[quantityCol]) || isBlank(row[priceCol]);
+    if (cashClass && (unpriced || PER_SHARE_CLASSES.has(cashClass))) return true;
+    return (
+      looksLikeDate([row[dateCol] ?? '']) &&
+      isBlank(row[quantityCol]) &&
+      isBlank(row[priceCol]) &&
+      row.some(
+        (cell, i) =>
+          i !== dateCol && /^[-+(]?\s*\d[\d\s.,]*\)?$/.test(cell.trim()) && !isBlank(cell),
+      )
+    );
+  });
+}
+
 /**
  * Oceń draft heurystyki na (zredagowanej) próbce: które pola wymagane udało się
  * pewnie zmapować, a o które trzeba dopytać. Sterownik UI „prowadź wynikiem":
  *   complete   → wszystkie pola pewne → prosto do podglądu (0 pytań),
  *   near       → 1–2 luki → karta „uzupełnij brakujące pola",
- *   incomplete → ≥3 luki / brak daty / plik operacji → prowadź AI lub pełny edytor.
+ *   incomplete → ≥3 luki / brak daty / plik operacji / plik mieszany → prowadź AI
+ *                lub pełny edytor.
  * Liczy TYLKO tryb all-trades; tryb reguł obsługuje pełny edytor.
  */
 export function scoreDraft(draft: ProfileDraft, sampleRows: string[][]): DraftScore {
@@ -515,14 +583,21 @@ export function scoreDraft(draft: ProfileDraft, sampleRows: string[][]): DraftSc
     const vals = colVals(idx);
     return vals.length === 0 ? 'uncertain' : majorityOk(vals, looksNumeric) ? 'ok' : 'uncertain';
   };
+  // Waluty nie zgadujemy: bez kolumny (albo przy pustych komórkach w transakcjach)
+  // pole jest pewne dopiero, gdy użytkownik poda walutę. Dawne domyślne PLN zapisywało
+  // zakup za 200 USD jako 200 PLN bez jednego pytania.
+  const hasFallback = CURRENCY_CODE.test(t.currencyFallback.trim());
+  const blankCurrency = (row: string[]) =>
+    !(row[t.currencyCol] ?? '').trim() && looksNumeric(row[t.quantityCol] ?? '');
   const currencyStatus: FieldStatus =
-    t.currencyCol >= 0
-      ? colVals(t.currencyCol).some((v) => /^[A-Za-z]{3}$/.test(v))
+    t.currencyCol < 0
+      ? hasFallback
         ? 'ok'
-        : 'uncertain'
-      : t.currencyFallback.trim()
+        : 'missing'
+      : colVals(t.currencyCol).some((v) => CURRENCY_CODE.test(v)) &&
+          (hasFallback || !sampleRows.some(blankCurrency))
         ? 'ok'
-        : 'missing';
+        : 'uncertain';
 
   // Strona: kolumna z rozpoznanymi tokenami K/S, albo znak liczby z ujemnymi w próbce.
   let sideStatus: FieldStatus;
@@ -546,6 +621,7 @@ export function scoreDraft(draft: ProfileDraft, sampleRows: string[][]): DraftSc
     side: sideStatus,
   };
 
+  const mixed = hasCashRows(t, sampleRows);
   const operationsLike = t.quantityCol < 0 && t.priceCol < 0 && draft.cash.amountCol >= 0;
   const ORDER: ScoredField[] = ['date', 'paperName', 'quantity', 'price', 'side', 'currency'];
   const gaps = ORDER.filter((f) => fields[f] !== 'ok');
@@ -553,12 +629,12 @@ export function scoreDraft(draft: ProfileDraft, sampleRows: string[][]): DraftSc
   const requiredGaps = REQUIRED.filter((f) => fields[f] !== 'ok');
 
   let verdict: DraftScore['verdict'];
-  if (operationsLike || dateStatus === 'missing') verdict = 'incomplete';
+  if (operationsLike || mixed || dateStatus === 'missing') verdict = 'incomplete';
   else if (requiredGaps.length === 0 && currencyStatus === 'ok') verdict = 'complete';
   else if (requiredGaps.length <= 2) verdict = 'near';
   else verdict = 'incomplete';
 
-  return { verdict, fields, gaps, operationsLike };
+  return { verdict, fields, gaps, operationsLike, mixed };
 }
 
 // ── Sugestia reguł klasyfikacji (pliki operacji) ─────────────────────────────
@@ -577,6 +653,10 @@ const RULE_KEYWORDS: Array<{ re: RegExp; emit: RowClass }> = [
   { re: /prowizj|commission|\bfee\b|opłat|oplat/i, emit: 'fee' },
 ];
 
+/** Klasa operacji gotówkowej rozpoznana po słowie kluczowym; null = brak. */
+const cashClassOf = (value: string): RowClass | null =>
+  RULE_KEYWORDS.find(({ re }) => re.test(value))?.emit ?? null;
+
 /**
  * Zasiej reguły klasyfikacji z UNIKALNYCH wartości kolumny opisu — punkt startowy
  * dla plików operacji (gdzie heurystyka all-trades nie pomaga). Dla każdego
@@ -587,10 +667,12 @@ const RULE_KEYWORDS: Array<{ re: RegExp; emit: RowClass }> = [
 export function suggestRules(
   headers: string[],
   sampleRows: string[][],
+  /** Kolumna do sprawdzenia; domyślnie opis rozpoznany po nazwie. */
+  col?: number,
 ): { descriptionCol: number; rules: DraftClassifyRule[] } {
-  const descriptionCol = findCol(headers, [
-    /(tytuł|tytul|opis|description|comment|komentarz|operacj|rodzaj|typ|type)/,
-  ]);
+  const descriptionCol =
+    col ??
+    findCol(headers, [/(tytuł|tytul|opis|description|comment|komentarz|operacj|rodzaj|typ|type)/]);
   if (descriptionCol < 0) return { descriptionCol: -1, rules: [] };
 
   const byEmit = new Map<RowClass, Set<string>>();
@@ -617,6 +699,68 @@ export function suggestRules(
     i++;
   }
   return { descriptionCol, rules };
+}
+
+/**
+ * Punkt startowy ręcznego mapowania pliku, którego nie da się czytać jako samych
+ * transakcji: plik operacji dostaje reguły z opisu, plik mieszany także regułę
+ * transakcji. Bez rozpoznanych reguł draft zostaje bez zmian. Wiersze, których żadna
+ * reguła nie obejmie, podgląd pokazuje jako nierozpoznane.
+ */
+export function seedRulesDraft(
+  draft: ProfileDraft,
+  score: Pick<DraftScore, 'operationsLike' | 'mixed'>,
+  sampleRows: string[][],
+): ProfileDraft {
+  if (!score.operationsLike && !score.mixed) return draft;
+  const { headers, trade, cash } = draft;
+  const bySide = score.mixed && trade.sideStrategy === 'column' && trade.sideCol >= 0;
+  // Rodzaj wiersza stoi zwykle w kolumnie strony; opis dopiero, gdy ona nic nie mówi.
+  let seeded = bySide
+    ? suggestRules(headers, sampleRows, trade.sideCol)
+    : suggestRules(headers, sampleRows);
+  if (bySide && seeded.rules.length === 0) seeded = suggestRules(headers, sampleRows);
+  if (!score.mixed) {
+    if (seeded.rules.length === 0) return draft;
+    return {
+      ...draft,
+      mode: 'rules',
+      classify: seeded.rules,
+      defaultClass: 'skip',
+      cash: { ...cash, descriptionCol: seeded.descriptionCol },
+    };
+  }
+  const sideValues = [trade.buyValues, trade.sellValues].filter(Boolean).join(', ');
+  const tradeRule: DraftClassifyRule =
+    bySide && sideValues
+      ? {
+          id: 'rule-trade',
+          colIndex: trade.sideCol,
+          op: 'equals',
+          values: sideValues,
+          emit: 'trade',
+        }
+      : {
+          id: 'rule-trade',
+          colIndex: trade.quantityCol,
+          op: 'notEmpty',
+          values: '',
+          emit: 'trade',
+        };
+  const tickerCol = findCol(headers, [/(symbol|ticker)/]);
+  return {
+    ...draft,
+    mode: 'rules',
+    // Reguły gotówkowe pierwsze: wiersz dywidendy też miewa liczbę akcji.
+    classify: [...seeded.rules, tradeRule],
+    defaultClass: 'skip',
+    cash: {
+      ...cash,
+      amountCol: cash.amountCol >= 0 ? cash.amountCol : findCol(headers, AMOUNT_HEADERS),
+      descriptionCol: cash.descriptionCol >= 0 ? cash.descriptionCol : seeded.descriptionCol,
+      tickerCol: tickerCol >= 0 ? tickerCol : trade.paperNameCol,
+    },
+  };
 }
 
 // ── Draft → ImportProfile ────────────────────────────────────────────────────
@@ -720,7 +864,9 @@ export function buildProfileFromDraft(draft: ProfileDraft): BuildResult {
     if (t.quantityCol < 0) errors.push('Transakcje: wybierz kolumnę ilości');
     if (t.priceCol < 0) errors.push('Transakcje: wybierz kolumnę ceny');
     if (t.currencyCol < 0 && !t.currencyFallback.trim()) {
-      errors.push('Transakcje: wybierz kolumnę waluty albo podaj walutę domyślną');
+      errors.push('Transakcje: wybierz kolumnę waluty albo podaj walutę całego pliku');
+    } else if (t.currencyFallback.trim() && !CURRENCY_CODE.test(t.currencyFallback.trim())) {
+      errors.push('Transakcje: waluta to trzyliterowy kod, np. PLN');
     }
     if (t.sideStrategy === 'column') {
       if (t.sideCol < 0) errors.push('Transakcje: wybierz kolumnę strony (K/S)');
@@ -750,7 +896,7 @@ export function buildProfileFromDraft(draft: ProfileDraft): BuildResult {
       currency:
         t.currencyCol >= 0
           ? colWithFallback(t.currencyCol, t.currencyFallback.trim().toUpperCase())
-          : { kind: 'const', value: t.currencyFallback.trim().toUpperCase() || 'PLN' },
+          : { kind: 'const', value: t.currencyFallback.trim().toUpperCase() },
       side:
         t.sideStrategy === 'column'
           ? {
@@ -770,7 +916,9 @@ export function buildProfileFromDraft(draft: ProfileDraft): BuildResult {
     if (c.dateCol < 0) errors.push('Operacje: wybierz kolumnę daty');
     if (c.amountCol < 0) errors.push('Operacje: wybierz kolumnę kwoty');
     if (c.currencyCol < 0 && !c.currencyFallback.trim()) {
-      errors.push('Operacje: wybierz kolumnę waluty albo podaj walutę domyślną');
+      errors.push('Operacje: wybierz kolumnę waluty albo podaj walutę całego pliku');
+    } else if (c.currencyFallback.trim() && !CURRENCY_CODE.test(c.currencyFallback.trim())) {
+      errors.push('Operacje: waluta to trzyliterowy kod, np. PLN');
     }
 
     const cashMapping: Record<string, unknown> = {
@@ -779,7 +927,7 @@ export function buildProfileFromDraft(draft: ProfileDraft): BuildResult {
       currency:
         c.currencyCol >= 0
           ? colWithFallback(c.currencyCol, c.currencyFallback.trim().toUpperCase())
-          : { kind: 'const', value: c.currencyFallback.trim().toUpperCase() || 'PLN' },
+          : { kind: 'const', value: c.currencyFallback.trim().toUpperCase() },
       ...(c.descriptionCol >= 0 ? { description: col(c.descriptionCol) } : {}),
     };
     const mappingKey: Partial<Record<RowClass, string>> = {
@@ -955,7 +1103,7 @@ function defaultTradeMapping(): DraftTradeMapping {
     commissionCol: -1,
     totalCol: -1,
     currencyCol: -1,
-    currencyFallback: 'PLN',
+    currencyFallback: '',
     sideStrategy: 'signedQuantity',
     sideCol: -1,
     buyValues: 'K, BUY, Kupno',
@@ -969,7 +1117,7 @@ function defaultCashMapping(): DraftCashMapping {
     dateFormat: 'YYYY-MM-DD',
     amountCol: -1,
     currencyCol: -1,
-    currencyFallback: 'PLN',
+    currencyFallback: '',
     descriptionCol: -1,
     tickerCol: -1,
   };

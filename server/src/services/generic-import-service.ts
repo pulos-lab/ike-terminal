@@ -44,7 +44,7 @@ import { classifyFile } from './import-service.js';
 import { redactSampleRows } from './sample-redactor.js';
 import { buildProvisionalStub, resolveUnknownIsins } from './isin-resolver.js';
 import { reconcileQuoteCurrencies } from './quote-currency-reconciler.js';
-import { generateProfileFromContent } from './profile-generator.js';
+import { generateProfileFromContent, redactedFileSample } from './profile-generator.js';
 import { notifyNewImportProfile } from './admin-notifications.js';
 import {
   bumpProfileUsage,
@@ -212,10 +212,7 @@ function analyzeDocument(doc: ImportDocument, userId?: string): GenericSheetAnal
     delimiter: doc.candidate.delimiter,
     headerRowIndex: doc.candidate.headerRowIndex,
     headers: doc.candidate.headers,
-    sampleRows: redactSampleRows(
-      doc.candidate.headers,
-      doc.candidate.sampleRows.slice(0, SAMPLE_ROWS),
-    ),
+    sampleRows: redactedFileSample(doc.content, doc.candidate).redactedSample,
     profile: active ? { summary: profileSummary(active), profileJson: active.profile } : undefined,
     suggestions: suggestions.length > 0 ? suggestions : undefined,
   };

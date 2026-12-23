@@ -38,7 +38,7 @@ import {
   draftFromProfile,
   scoreDraft,
   suggestDraft,
-  suggestRules,
+  seedRulesDraft,
   type DraftScore,
   type ProfileDraft,
 } from '@/lib/generic-profile-builder';
@@ -139,6 +139,8 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
   const [aiError, setAiError] = useState<string | null>(null);
   /** Werdykt pewności bieżącej tabeli — steruje gałęzią mapowania (near vs incomplete). */
   const [initialVerdict, setInitialVerdict] = useState<'near' | 'incomplete'>('near');
+  /** Transakcje i operacje gotówkowe w jednej tabeli — własny baner. */
+  const [mixedFile, setMixedFile] = useState(false);
   /** Progresywne ujawnianie: pełny edytor i boks AI domyślnie schowane. */
   const [showAllFields, setShowAllFields] = useState(false);
   const [showAiBox, setShowAiBox] = useState(false);
@@ -355,20 +357,9 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
     }
 
     const { draft: d0, score } = pre ?? analyzeSheet(a);
-    let draft = d0;
-    // Plik operacji: zasiej tryb reguł, żeby pełny edytor nie startował pusty (P4).
-    if (score.operationsLike) {
-      const seeded = suggestRules(a.headers, a.sampleRows);
-      if (seeded.rules.length > 0) {
-        draft = {
-          ...d0,
-          mode: 'rules',
-          classify: seeded.rules,
-          defaultClass: 'skip',
-          cash: { ...d0.cash, descriptionCol: seeded.descriptionCol },
-        };
-      }
-    }
+    // Plik operacji i plik mieszany: pełny edytor startuje z regułami, nie pusty (P4).
+    const draft = seedRulesDraft(d0, score, a.sampleRows);
+    setMixedFile(score.mixed);
     setCursor(idx);
     setDraft(draft);
     setEditingSource(false);
@@ -402,6 +393,8 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
     const built = buildProfileFromDraft(draft);
     if (!built.ok) {
       setMappingErrors(built.errors ?? []);
+      // Błąd może dotyczyć pola schowanego w zwiniętym edytorze — pokaż je.
+      if (initialVerdict === 'incomplete') setShowAllFields(true);
       return;
     }
     void resolveAndAdvance({ profileJson: built.profile });
@@ -616,12 +609,19 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
               <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-1">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Sparkles className="h-4 w-4 text-primary" />
-                  {draft.mode === 'rules'
-                    ? 'Plik wygląda na operacje gotówkowe'
-                    : 'Nie rozpoznaliśmy układu automatycznie'}
+                  {mixedFile
+                    ? 'Plik zawiera transakcje i operacje gotówkowe'
+                    : draft.mode === 'rules'
+                      ? 'Plik wygląda na operacje gotówkowe'
+                      : 'Nie rozpoznaliśmy układu automatycznie'}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {draft.mode === 'rules'
+                  {mixedFile
+                    ? 'Obok kupna i sprzedaży są w nim np. dywidendy, wpłaty albo opłaty. ' +
+                      (aiService
+                        ? 'Najpewniej rozdzieli je automat — albo sprawdź reguły ręcznie poniżej.'
+                        : 'Sprawdź reguły ręcznie poniżej.')
+                    : draft.mode === 'rules'
                     ? 'Zawiera różne typy wierszy (dywidendy, wpłaty, opłaty…). ' +
                       (aiService
                         ? 'Najpewniej rozpozna je automat — albo zmapuj regułami ręcznie poniżej.'
