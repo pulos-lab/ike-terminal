@@ -245,6 +245,16 @@ export interface OpenBuyLot {
   currency: string;
 }
 
+/**
+ * Czy niezrealizowany wynik papieru w walucie obcej zawiera zmianę kursu waluty.
+ *
+ * Koszt lotu przeliczamy na PLN BIEŻĄCYM kursem waluty lotu, więc:
+ * - `excluded` — loty zapisane w walucie obcej: kurs skraca się, zostaje sama zmiana ceny,
+ * - `included` — loty zapisane w PLN (np. Bossa): koszt to faktycznie wydane złotówki,
+ * - `mixed` — pozycja (albo zestaw pozycji) ma oba rodzaje lotów.
+ */
+export type ResultFxScope = 'excluded' | 'included' | 'mixed';
+
 export interface Position {
   paperName: string;
   isin: string;
@@ -287,6 +297,8 @@ export interface Position {
    */
   dailyChangeStale?: boolean;
   category?: InstrumentCategory;
+  /** Czy wynik (P/L) zawiera ruch kursu waluty — patrz `ResultFxScope`. Brak = papier w PLN. */
+  resultFx?: ResultFxScope;
   buyLots?: OpenBuyLot[];
   /** true when price comes from last transaction, not live market data */
   priceManual?: boolean;

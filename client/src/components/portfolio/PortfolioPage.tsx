@@ -39,7 +39,9 @@ import { Briefcase } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { QuoteFreshnessLabel } from '@/components/shared/QuoteFreshnessLabel';
+import { FxResultInfo } from '@/components/shared/FxResultInfo';
 import { usePositionsQuery } from '@/lib/use-positions-query';
+import { summarizeResultFx } from '@/lib/result-fx';
 import { staleDayChangeTitle } from '@/lib/day-change';
 import { PortfolioDiversification } from './PortfolioDiversification';
 import { RiskReturnScatter } from './RiskReturnScatter';
@@ -314,6 +316,11 @@ export function PortfolioPage() {
     };
   }, [data, regularPositions, useNativeCcy]);
 
+  const resultFx = useMemo(
+    () => summarizeResultFx(regularPositions, baseCurrency),
+    [regularPositions, baseCurrency],
+  );
+
   const recentSplitMap = useMemo(() => {
     const map = new Map<string, { ratio: number; date: string }>();
     for (const s of data?.recentSplits ?? []) {
@@ -477,7 +484,10 @@ export function PortfolioPage() {
                   // Dwie linie jak w kartach pozycji: wartość, pod nią wynik — w jednej
                   // linii kwota ze znakiem i kodem waluty nie mieściła się na 375 px.
                   <div className="rounded-xl border-2 border-border bg-card p-3 flex items-start justify-between gap-2 font-semibold">
-                    <span className="text-sm">Razem</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm">
+                      Razem
+                      <FxResultInfo kind={resultFx} />
+                    </span>
                     <div className="flex flex-col items-end gap-0.5 text-sm tabular-nums">
                       <span>
                         {useNativeCcy
@@ -686,7 +696,10 @@ export function PortfolioPage() {
                     {totals && (
                       <TableRow className="border-t-2 font-semibold">
                         <TableCell colSpan={colsBeforeValue} className="text-right">
-                          Razem
+                          <span className="inline-flex items-center gap-1.5">
+                            Razem
+                            {showResult && <FxResultInfo kind={resultFx} />}
+                          </span>
                         </TableCell>
                         <TableCell className="text-right">
                           {useNativeCcy
