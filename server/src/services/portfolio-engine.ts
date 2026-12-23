@@ -15,6 +15,7 @@ import type {
   FxImpact,
   FxImpactCurrencyEntry,
   ImpliedFxFlow,
+  ResultFxScope,
 } from 'shared';
 import {
   fetchYahooPrice,
@@ -588,6 +589,21 @@ export function collectYahooLiveSymbols(
   return [...symbols];
 }
 
+/**
+ * Czy wynik pozycji zawiera ruch kursu waluty (patrz `ResultFxScope`). Decyduje waluta
+ * ZAPISU lotów: koszt lotu w PLN jest historyczny, a lotu w walucie obcej — przeliczony
+ * dzisiejszym kursem. Papier notowany w PLN nie ma tego rozróżnienia (undefined).
+ */
+export function resolveResultFx(
+  paperCurrency: string,
+  lots: ReadonlyArray<{ currency: string }>,
+): ResultFxScope | undefined {
+  if (paperCurrency.toUpperCase() === 'PLN' || lots.length === 0) return undefined;
+  const inPln = lots.filter((lot) => lot.currency.toUpperCase() === 'PLN').length;
+  if (inPln === 0) return 'excluded';
+  return inPln === lots.length ? 'included' : 'mixed';
+}
+
 export async function computeOpenPositions(
   transactions: Transaction[],
   tickerMap: Map<string, TickerMapEntry>,
@@ -817,6 +833,7 @@ export async function computeOpenPositions(
         dailyChangeValue: null,
         dailyChangeValuePln: null,
         category,
+        resultFx: resolveResultFx(fallbackEntry.currency, effLots),
         priceManual: true,
         optionMeta: optionContract
           ? {
@@ -1042,6 +1059,7 @@ export async function computeOpenPositions(
       dailyChangeValuePln: dayChange?.pln ?? null,
       dailyChangeSession: dayChange ? quoteSession : undefined,
       category,
+      resultFx: resolveResultFx(entry.currency, effLots),
       priceManual: priceManual || undefined,
       priceAsOf,
       maturityPassed,
