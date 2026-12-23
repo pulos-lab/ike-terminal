@@ -91,7 +91,7 @@ export function InstrumentSheet({
                   <CcyChip ccy={position.currency} />
                 </span>
                 <span className="flex items-center gap-1.5">
-                  P/L: <PLBadge value={position.profitLossPct} />
+                  Wynik: <PLBadge value={position.profitLossPct} />
                 </span>
               </div>
               <div>

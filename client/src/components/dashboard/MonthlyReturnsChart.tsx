@@ -25,7 +25,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { formatChartPct, formatPercent } from '@/lib/formatters';
+import { formatChartPct, formatPercent, pluralPl } from '@/lib/formatters';
 import { chainLinkPct } from '@/lib/returns';
 import { cn } from '@/lib/utils';
 
@@ -398,10 +398,16 @@ export function MonthlyReturnsChart({ history, benchmarkLabel, showBenchmark = f
                       </span>
                     </span>
                   )}
-                  <span className="text-muted-foreground">
+                  {/* Liczba miesięcy na plusie / na minusie — bez opisu „8 / 4” było zagadką. */}
+                  <span
+                    className="text-muted-foreground"
+                    title={`${positive} ${pluralPl(positive, 'miesiąc', 'miesiące', 'miesięcy')} na plusie, ${negative} na minusie`}
+                  >
+                    <span className="sr-only">Miesiące na plusie i na minusie: </span>
                     <span className="text-gain font-semibold">{positive}</span>
                     {' / '}
                     <span className="text-loss font-semibold">{negative}</span>
+                    <span className="ml-1">mies.</span>
                   </span>
                 </div>
               )}
@@ -470,6 +476,10 @@ export function MonthlyReturnsChart({ history, benchmarkLabel, showBenchmark = f
                 tickLine={false}
                 tickFormatter={(v: number) => formatChartPct(v, 0)}
                 width={44}
+                // Zapas pod najniższym słupkiem: etykieta ujemnego miesiąca stoi POD
+                // słupkiem i przy słupku sięgającym dołu osi wchodziła na nazwę
+                // miesiąca („−15,6%” na „Cze”).
+                domain={[(min: number) => (min < 0 ? min * 1.2 : 0), 'auto']}
               />
               <ReferenceLine y={0} stroke="var(--border)" />
               <Tooltip

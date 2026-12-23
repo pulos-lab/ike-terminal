@@ -40,13 +40,17 @@ export function PublicPositionsTable({
             <TableHeader>
               <TableRow>
                 <TableHead>Ticker</TableHead>
-                <TableHead className="max-w-[200px]">Nazwa</TableHead>
-                {showAmounts && <TableHead className="text-right">Ilość</TableHead>}
-                <TableHead className="text-right">Kurs</TableHead>
+                {/* Na telefonie nazwa idzie pod ticker, a ilość, kurs i zmiana dnia
+                    znikają — inaczej wynik i udział wypadały poza ekran. */}
+                <TableHead className="hidden max-w-[200px] sm:table-cell">Nazwa</TableHead>
+                {showAmounts && (
+                  <TableHead className="hidden text-right sm:table-cell">Ilość</TableHead>
+                )}
+                <TableHead className="hidden text-right sm:table-cell">Kurs</TableHead>
                 {showAmounts && <TableHead className="text-right">Wartość</TableHead>}
-                <TableHead className="text-right">Zmiana</TableHead>
-                {showAmounts && <TableHead className="text-right">P/L</TableHead>}
-                <TableHead className="text-right">P/L %</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Dziś</TableHead>
+                {showAmounts && <TableHead className="text-right">Wynik</TableHead>}
+                <TableHead className="text-right">{showAmounts ? 'Wynik %' : 'Wynik'}</TableHead>
                 <TableHead className="text-right">Udział</TableHead>
               </TableRow>
             </TableHeader>
@@ -56,19 +60,25 @@ export function PublicPositionsTable({
                   <TableCell className="font-medium whitespace-nowrap">
                     <TickerLabel ticker={pos.ticker} />
                     <CategoryBadge category={pos.category} />
+                    <div
+                      className="max-w-[6.5rem] truncate text-xs font-normal text-muted-foreground sm:hidden"
+                      title={pos.paperName}
+                    >
+                      {pos.paperName}
+                    </div>
                   </TableCell>
                   <TableCell
-                    className="max-w-[200px] truncate text-muted-foreground"
+                    className="hidden max-w-[200px] truncate text-muted-foreground sm:table-cell"
                     title={pos.paperName}
                   >
                     {pos.paperName}
                   </TableCell>
                   {showAmounts && (
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className="hidden text-right tabular-nums sm:table-cell">
                       {pos.shares != null ? formatQuantity(pos.shares) : '—'}
                     </TableCell>
                   )}
-                  <TableCell className="text-right tabular-nums whitespace-nowrap">
+                  <TableCell className="hidden text-right tabular-nums whitespace-nowrap sm:table-cell">
                     {pos.currentPrice != null ? formatNumber(pos.currentPrice) : '—'}{' '}
                     <CcyChip ccy={pos.currency} />
                   </TableCell>
@@ -79,7 +89,7 @@ export function PublicPositionsTable({
                         : '—'}
                     </TableCell>
                   )}
-                  <TableCell className="text-right">
+                  <TableCell className="hidden text-right sm:table-cell">
                     {pos.dailyChangePct != null ? <PLBadge value={pos.dailyChangePct} /> : '—'}
                   </TableCell>
                   {showAmounts && (
@@ -104,10 +114,8 @@ export function PublicPositionsTable({
         </div>
 
         {cashPositions.length > 0 && (
-          <div className="mt-4">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-              Wolna gotówka
-            </p>
+          <div className="mt-6">
+            <p className="mb-1 text-sm font-medium text-muted-foreground">Wolna gotówka</p>
             <Table>
               <TableHeader>
                 <TableRow>

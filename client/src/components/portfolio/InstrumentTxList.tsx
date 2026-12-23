@@ -68,7 +68,7 @@ export function InstrumentTxList({ isin, className }: { isin: string; className?
               }
             >
               <span>
-                {formatQuantity(tx.quantity)} szt. @ {approxMark}
+                {formatQuantity(tx.quantity)} szt. po {approxMark}
                 {formatNumber(qp.price)}
               </span>
               <span className="ml-2 text-muted-foreground">

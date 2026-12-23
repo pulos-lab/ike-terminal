@@ -97,7 +97,7 @@ function shortTicker(ticker: string): string {
 
 /** „−0,01” z typograficznym minusem, jak wszystkie liczby ze znakiem w aplikacji. */
 function formatRho(rho: number): string {
-  return formatNumber(rho, 2).replace('-', '\u2212');
+  return formatNumber(rho, 2);
 }
 
 /** Segment jak „Słupki/Mapa" w zwrotach miesięcznych. */
