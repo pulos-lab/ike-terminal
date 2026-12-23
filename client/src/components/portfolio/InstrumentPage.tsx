@@ -17,6 +17,17 @@ import { InstrumentTxList } from './InstrumentTxList';
  * WARIANT C (prototyp): dedykowana strona instrumentu (/app/instrument/:isin) —
  * duży wykres z markerami K/S, kafle statystyk pozycji i pełna lista transakcji.
  */
+/** Nazwa źródła notowań dla człowieka — w API idzie identyfikator (`yahoo`). */
+const SOURCE_LABELS: Record<string, string> = {
+  yahoo: 'Yahoo Finance',
+  biznesradar: 'biznesradar.pl',
+  stooq: 'Stooq',
+};
+
+function sourceLabel(source: string): string {
+  return SOURCE_LABELS[source] ?? source;
+}
+
 export function InstrumentPage() {
   const { isin = '' } = useParams();
   const navigate = useNavigate();
@@ -74,14 +85,14 @@ export function InstrumentPage() {
             }
           />
           <StatTile
-            label="P/L"
+            label="Wynik"
             value={
               <span className={plColor(position.profitLoss)}>
                 {formatCurrency(position.profitLoss, position.currency)}
               </span>
             }
           />
-          <StatTile label="P/L %" value={<PLBadge value={position.profitLossPct} />} />
+          <StatTile label="Wynik %" value={<PLBadge value={position.profitLossPct} />} />
         </div>
       )}
 
@@ -90,8 +101,8 @@ export function InstrumentPage() {
           <CardTitle className="text-base">
             Kurs z transakcjami
             <span className="ml-2 text-muted-foreground font-normal">
-              (▲ kupno, ▼ sprzedaż, ● dywidenda, ▪ split/spin-off, ─ śr. koszt
-              {history ? ` | źródło: ${history.source}` : ''})
+              (▲ kupno, ▼ sprzedaż, ● dywidenda, ▪ split/spin-off, ─ śr. koszt)
+              {history && ` · źródło: ${sourceLabel(history.source)}`}
             </span>
           </CardTitle>
         </CardHeader>

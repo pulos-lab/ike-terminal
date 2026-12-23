@@ -44,7 +44,10 @@ export function formatCurrency(value: number, currency: string): string {
  * Format number with Polish locale
  */
 export function formatNumber(value: number, decimals = 2): string {
-  return nf({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+  // Minus typograficzny jak w kwotach i procentach („Beta −0,12”, nie „-0,12”).
+  return nf({ minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    .format(value)
+    .replace('-', MINUS);
 }
 
 /**

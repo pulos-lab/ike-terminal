@@ -162,6 +162,8 @@ export function SharePublicPage() {
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                   onClick={selectCustom}
+                  aria-label="Własny zakres dat"
+                  title="Własny zakres dat"
                 >
                   Custom
                 </button>
@@ -256,7 +258,7 @@ export function SharePublicPage() {
 
         <footer className="py-6 text-center text-xs text-muted-foreground">
           Widok tylko do odczytu · dane odświeżane raz dziennie ·{' '}
-          <Link to="/" className="underline hover:text-foreground">
+          <Link to="/" className="whitespace-nowrap underline hover:text-foreground">
             TIX Terminal
           </Link>
         </footer>

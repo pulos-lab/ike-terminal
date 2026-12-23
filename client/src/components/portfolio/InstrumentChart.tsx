@@ -307,7 +307,7 @@ export function InstrumentChart({
           return `
             <div style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:2px">
               <span style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block"></span>
-              ${label}: <strong>${formatQuantity(tx.quantity)} szt. @ ${approx}${formatNumber(qp.price)} ${qp.currency}</strong>
+              ${label}: <strong>${formatQuantity(tx.quantity)} szt. po ${approx}${formatNumber(qp.price)} ${qp.currency}</strong>
             </div>`;
         })
         .join('');
