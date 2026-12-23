@@ -27,6 +27,7 @@ import {
   type OrphanedSell,
   type DetectResult,
   type LayoutChange,
+  type LayoutFileMatch,
   BROKER_LABELS,
   QUARANTINE_REASONS,
 } from 'shared';
@@ -34,6 +35,7 @@ import { GenericImportWizard } from './generic/GenericImportWizard';
 import { GenericBatchesSection } from './generic/GenericBatchesSection';
 import { createSpinoffBuy } from './OrphanedSellsSection';
 import { LayoutChangeNotice } from './LayoutChangeNotice';
+import { LayoutMatchPanel } from './LayoutMatchPanel';
 import { SKIP_REASON_LABELS } from '@/lib/import-labels';
 import {
   BROKER_IMPORT_CONFIG,
@@ -76,6 +78,9 @@ export function ImportDialog({ open, onOpenChange }: Props) {
   const [resolving, setResolving] = useState<string | null>(null);
   /** Pliki, których układ zatrzymał import — ich opis zastępuje formularz. */
   const [layoutChanges, setLayoutChanges] = useState<LayoutChange[]>([]);
+  /** Wskazane nowe nazwy kolumn; import rusza, gdy mają je wszystkie zatrzymane pliki. */
+  const [layoutMatches, setLayoutMatches] = useState<LayoutFileMatch[]>([]);
+  const [matching, setMatching] = useState<LayoutChange | null>(null);
   /** Pliki dla importu uniwersalnego (ekran „Inny broker") — 1..N, scalane w jeden import. */
   const [genericFiles, setGenericFiles] = useState<File[]>([]);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -91,6 +96,8 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     setMessages([]);
     setOrphanedSells([]);
     setLayoutChanges([]);
+    setLayoutMatches([]);
+    setMatching(null);
     setGenericFiles([]);
     setWizardOpen(false);
   }, []);
@@ -150,7 +157,7 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     return knownConfig.files.every((slot) => !slot.required || filesByRole[slot.role].length > 0);
   })();
 
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = useCallback(async (matches: LayoutFileMatch[] = []) => {
     if (uploading || !knownConfig) return;
     if (!knownConfig.files.every((slot) => !slot.required || filesByRole[slot.role].length > 0)) {
       return;
@@ -161,7 +168,9 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         filesByRole.transactions,
         filesByRole.operations,
         screen as KnownBroker,
+        matches,
       );
+      setLayoutChanges([]);
 
       if (result.success) {
         const txCount = result.transactionsImported || 0;
@@ -292,6 +301,7 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         }
 
         // Pola plików czyścimy po sukcesie — komunikaty zostają na ekranie.
+        setLayoutMatches([]);
         setFilesByRole({ transactions: [], operations: [] });
         queryClient.invalidateQueries();
       } else if (result.layoutChanges?.some((c) => c.kind !== 'extra')) {
@@ -308,6 +318,21 @@ export function ImportDialog({ open, onOpenChange }: Props) {
       setUploading(false);
     }
   }, [uploading, knownConfig, filesByRole, screen, queryClient, addMessage]);
+
+  const handleMatched = (columns: LayoutFileMatch['columns']) => {
+    if (!matching?.matchable) return;
+    const target = matching.matchable;
+    const matches = [
+      ...layoutMatches.filter((m) => m.role !== target.role || m.index !== target.index),
+      { ...target, columns },
+    ];
+    setLayoutMatches(matches);
+    setMatching(null);
+    const isDone = layoutChanges.every(({ matchable: m }) =>
+      matches.some((x) => x.role === m?.role && x.index === m.index),
+    );
+    if (isDone) void handleSubmit(matches);
+  };
 
   /**
    * Kreator uniwersalny wykrył znany format (jeden plik). Przejmujemy sterowanie:
@@ -447,10 +472,25 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         )}
 
         {/* ── Ekran 2A: znany broker ── */}
-        {knownConfig && layoutChanges.length > 0 && (
+        {knownConfig && matching?.matchable && (
+          <LayoutMatchPanel
+            file={filesByRole[matching.matchable.role][matching.matchable.index]}
+            broker={screen as BrokerType}
+            onConfirm={handleMatched}
+            onBack={() => setMatching(null)}
+          />
+        )}
+        {knownConfig && !matching && layoutChanges.length > 0 && uploading && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> Importowanie…
+          </p>
+        )}
+        {knownConfig && !matching && layoutChanges.length > 0 && !uploading && (
           <LayoutChangeNotice
             broker={BROKER_LABELS[screen as BrokerType]}
             changes={layoutChanges}
+            matched={layoutMatches}
+            onMatch={setMatching}
             onRetry={clearUploadState}
             onClose={() => {
               resetState();
@@ -521,7 +561,7 @@ export function ImportDialog({ open, onOpenChange }: Props) {
               </span>
             )}
 
-            <Button onClick={handleSubmit} disabled={!canSubmit} className="w-full">
+            <Button onClick={() => handleSubmit()} disabled={!canSubmit} className="w-full">
               {uploading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" /> Importowanie…

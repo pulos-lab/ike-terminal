@@ -181,6 +181,14 @@ async function uploadFile<T>(endpoint: string, formData: FormData): Promise<T> {
   return response.json();
 }
 
+function layoutForm(file: File, broker: string, fields: Record<string, string> = {}): FormData {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('broker', broker);
+  for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+  return formData;
+}
+
 export const api = {
   // Portfolio management
   getPortfolios: () => request<Portfolio[]>('/portfolios'),
@@ -645,6 +653,14 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
 
+  adminListLayoutMatches: () =>
+    request<{ matches: import('shared').LayoutMatchRecord[] }>('/admin/layout-reports/matches'),
+  adminSetLayoutMatchStatus: (id: number, status: import('shared').LayoutMatchStatus) =>
+    request<{ success: boolean }>(`/admin/layout-reports/matches/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
   /**
    * Klasyfikacja pliku — zwraca wykryty broker + rolę (transactions/operations).
    * UI używa tego żeby zdecydować, czy drugie pole (operacje) jest potrzebne.
@@ -666,8 +682,11 @@ export const api = {
     operationsFiles: File[],
     /** Wybrany kafelek — serwer wyjaśni, co się zmieniło w pliku, którego nie rozpoznał. */
     broker?: import('shared').BrokerType,
+    /** Wskazane przez użytkownika nowe nazwy kolumn. */
+    layoutMatches: import('shared').LayoutFileMatch[] = [],
   ) => {
     const formData = new FormData();
+    if (layoutMatches.length > 0) formData.append('layoutMatches', JSON.stringify(layoutMatches));
     if (broker) formData.append('broker', broker);
     for (const file of transactionsFiles) {
       formData.append('transactions', file);
@@ -679,6 +698,33 @@ export const api = {
     // `error` (singular) pochodzi z gałęzi !response.ok w uploadFile.
     return uploadFile<import('shared').ImportResult & { error?: string }>('/import/bulk', formData);
   },
+
+  // ── Zmienione nazwy kolumn u znanego brokera ───────────────────────────────
+  layoutMatchTask: (file: File, broker: import('shared').BrokerType) =>
+    uploadFile<import('shared').LayoutMatchTask & { error?: string }>(
+      '/import/layout/task',
+      layoutForm(file, broker),
+    ),
+  /** Podpowiedź AI (wymaga zgody w UI; wysyła `aiInput` z zadania). */
+  layoutMatchSuggest: (
+    file: File,
+    broker: import('shared').BrokerType,
+    aiService: import('shared').AiService,
+  ) =>
+    uploadFile<import('shared').LayoutMatchSuggestion & { error?: string }>(
+      '/import/layout/suggest',
+      layoutForm(file, broker, { aiService }),
+    ),
+  /** Wiersze odczytane po dopasowaniu, bez zapisu. */
+  layoutMatchPreview: (
+    file: File,
+    broker: import('shared').BrokerType,
+    columns: import('shared').LayoutMatchColumns,
+  ) =>
+    uploadFile<import('shared').LayoutMatchPreview & { error?: string }>(
+      '/import/layout/preview',
+      layoutForm(file, broker, { columns: JSON.stringify(columns) }),
+    ),
 
   // ── Import uniwersalny (profile-driven) ────────────────────────────────────
 

@@ -54,7 +54,7 @@ export async function unrecognizedChange(
 const MAX_LABELS = 80;
 
 /** Nazwa kolumny bywa treścią z pliku (arkusz nazwany numerem rachunku), stąd maska. */
-const cleanLabel = (label: string): string =>
+export const cleanLabel = (label: string): string =>
   redactCell(label)
     .replace(/\d{5,}/g, '***')
     .slice(0, 80);

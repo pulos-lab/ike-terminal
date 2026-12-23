@@ -21,6 +21,7 @@ import {
   Settings2,
   Sparkles,
 } from 'lucide-react';
+import { AI_SERVICE_LABEL } from '@/lib/ai-service';
 import { api } from '@/lib/api-client';
 import type {
   AiService,
@@ -886,11 +887,6 @@ function SuggestionsBox({
     </div>
   );
 }
-
-const AI_SERVICE_LABEL: Record<AiService, string> = {
-  claude: 'Claude firmy Anthropic, serwery poza UE',
-  eu: 'serwer w UE',
-};
 
 /** Boks generacji mapowania przez AI (zgoda + zredagowana próbka + przycisk). */
 function AiMappingBox({

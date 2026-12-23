@@ -6,7 +6,12 @@ import { LayoutReportsPage } from '../LayoutReportsPage';
 import { api } from '@/lib/api-client';
 
 vi.mock('@/lib/api-client', () => ({
-  api: { adminListLayoutReports: vi.fn(), adminSetLayoutReportStatus: vi.fn() },
+  api: {
+    adminListLayoutReports: vi.fn(),
+    adminSetLayoutReportStatus: vi.fn(),
+    adminListLayoutMatches: vi.fn(),
+    adminSetLayoutMatchStatus: vi.fn(),
+  },
 }));
 const mockedApi = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -39,6 +44,8 @@ describe('LayoutReportsPage', () => {
   beforeEach(() => {
     mockedApi.adminListLayoutReports.mockResolvedValue({ reports: [REPORT] });
     mockedApi.adminSetLayoutReportStatus.mockResolvedValue({ success: true });
+    mockedApi.adminListLayoutMatches.mockResolvedValue({ matches: [] });
+    mockedApi.adminSetLayoutMatchStatus.mockResolvedValue({ success: true });
   });
 
   it('pokazuje zmianę i oznacza ją jako załatwioną', async () => {
@@ -54,6 +61,28 @@ describe('LayoutReportsPage', () => {
     fireEvent.click(screen.getByText('Załatwione'));
     await waitFor(() =>
       expect(mockedApi.adminSetLayoutReportStatus).toHaveBeenCalledWith(7, 'resolved'),
+    );
+  });
+
+  it('zatwierdza dopasowanie kolumn dla wszystkich', async () => {
+    mockedApi.adminListLayoutMatches.mockResolvedValue({
+      matches: [
+        {
+          id: 3,
+          broker: 'bossa',
+          role: 'transactions',
+          columns: [{ key: 'currency', label: 'waluta', header: 'dewiza' }],
+          reporterCount: 1,
+          status: 'pending',
+          createdAt: '2026-12-23 10:00:00',
+        },
+      ],
+    });
+    show();
+    expect(await screen.findByText(/dewiza/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Zatwierdź dla wszystkich'));
+    await waitFor(() =>
+      expect(mockedApi.adminSetLayoutMatchStatus).toHaveBeenCalledWith(3, 'approved'),
     );
   });
 

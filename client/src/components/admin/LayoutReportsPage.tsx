@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BrokerLayoutReport, LayoutChangeKind, LayoutReportStatus } from 'shared';
+import type {
+  BrokerLayoutReport,
+  LayoutChangeKind,
+  LayoutMatchRecord,
+  LayoutMatchStatus,
+  LayoutReportStatus,
+} from 'shared';
 import { BROKER_LABELS } from 'shared';
 import { api } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
@@ -14,6 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 // Panel admina: zmiany formatów u znanych brokerów, zgłaszane automatycznie przy imporcie.
 
 const REPORTS_KEY = ['admin-layout-reports'] as const;
+const MATCHES_KEY = ['admin-layout-matches'] as const;
 
 const KIND: Record<LayoutChangeKind, { label: string; variant: 'destructive' | 'info' }> = {
   critical: { label: 'Import zatrzymany', variant: 'destructive' },
@@ -53,6 +60,8 @@ export function LayoutReportsPage() {
           kolumn, bez danych z wierszy. Mail przychodzi przy pierwszym wystąpieniu.
         </p>
       </div>
+
+      <MatchesSection />
 
       <Tabs value={filter} onValueChange={(v) => setFilter(v as 'open' | 'all')}>
         <TabsList>
@@ -161,5 +170,78 @@ function ReportCard({ report }: { report: BrokerLayoutReport }) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+const MATCH_STATUS: Record<
+  LayoutMatchStatus,
+  { label: string; variant: 'warning' | 'success' | 'secondary' }
+> = {
+  pending: { label: 'Do decyzji', variant: 'warning' },
+  approved: { label: 'Działa u wszystkich', variant: 'success' },
+  rejected: { label: 'Odrzucone', variant: 'secondary' },
+};
+
+/** Nowe nazwy kolumn, które użytkownicy wskazali i z którymi zaimportowali plik. */
+function MatchesSection() {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ queryKey: MATCHES_KEY, queryFn: () => api.adminListLayoutMatches() });
+  const setStatus = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: LayoutMatchStatus }) =>
+      api.adminSetLayoutMatchStatus(id, status),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MATCHES_KEY }),
+    onError: (err) => errorToast('Nie udało się zapisać decyzji', err),
+  });
+  const matches = data?.matches ?? [];
+  if (matches.length === 0) return null;
+
+  const action = (m: LayoutMatchRecord, status: LayoutMatchStatus, label: string) => (
+    <Button
+      size="sm"
+      variant={status === 'approved' ? 'default' : 'outline'}
+      disabled={setStatus.isPending}
+      onClick={() => setStatus.mutate({ id: m.id, status })}
+    >
+      {label}
+    </Button>
+  );
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">Nowe nazwy kolumn od użytkowników</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Zatwierdzone dopasowanie działa od razu u wszystkich, bez pytania. Kontrola kwot i układu
+          sprawdza każdy plik tak jak dotąd.
+        </p>
+      </div>
+      {matches.map((m) => (
+        <Card key={m.id} className="py-0">
+          <CardContent className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{BROKER_LABELS[m.broker]}</span>
+              <Badge variant={MATCH_STATUS[m.status].variant}>{MATCH_STATUS[m.status].label}</Badge>
+              <span className="text-xs text-muted-foreground">
+                {m.role === 'transactions' ? 'transakcje' : 'operacje'} ·{' '}
+                {countPl(m.reporterCount, 'użytkownik', 'użytkowników', 'użytkowników')}
+              </span>
+            </div>
+            <ul className="space-y-1 text-sm">
+              {m.columns.map((c) => (
+                <li key={c.key} className="break-words">
+                  <span className="text-muted-foreground">{c.label || '(bez nazwy)'}</span> →{' '}
+                  {c.header}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              {m.status !== 'approved' && action(m, 'approved', 'Zatwierdź dla wszystkich')}
+              {m.status !== 'rejected' &&
+                action(m, 'rejected', m.status === 'approved' ? 'Wycofaj' : 'Odrzuć')}
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </section>
   );
 }
