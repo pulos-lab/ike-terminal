@@ -292,6 +292,9 @@ function normalizeTime(raw: string | undefined): string | null {
   return `${pad2(h)}:${m[2]}:${m[3] ?? '00'}`;
 }
 
+/** Strefa doklejona do czasu („…T09:00:00Z", „…+01:00"); zostaje czas zapisany w pliku. */
+const TIME_ZONE_SUFFIX = /(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)(?:Z|[+-]\d{2}:?\d{2})$/;
+
 /**
  * Parsuje datę wg listy formatów (pierwszy pasujący wygrywa) → ISO 8601
  * "YYYY-MM-DDTHH:MM:SS". `timeRaw` (osobna kolumna czasu) wygrywa z czasem
@@ -303,7 +306,7 @@ export function parseDateWithFormats(
   timeRaw?: string,
 ): string | null {
   if (!raw) return null;
-  const value = raw.trim();
+  const value = raw.trim().replace(TIME_ZONE_SUFFIX, '$1');
   for (const format of formats) {
     const def = DATE_PATTERNS[format];
     const m = value.match(def.re);

@@ -699,9 +699,10 @@ export const api = {
    * Generacja mapowania przez LLM (wymaga jawnej zgody użytkownika w UI —
    * do API AI idą wyłącznie nagłówki + zredagowana próbka). 503 = AI off.
    */
-  genericGenerateProfile: (file: File, sheet?: string) => {
+  genericGenerateProfile: (file: File, aiService: import('shared').AiService, sheet?: string) => {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('aiService', aiService);
     if (sheet) formData.append('sheet', sheet);
     return uploadFile<import('shared').GenericGenerateProfileResult & { error?: string }>(
       '/import/generic/generate-profile',

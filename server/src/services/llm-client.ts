@@ -1,17 +1,24 @@
+import Anthropic, { APIConnectionError, APIError } from '@anthropic-ai/sdk';
+import type { AiService } from 'shared';
+
 /**
- * Klient LLM dla generatora profili importu — provider-agnostyczny.
+ * Klient AI importu (mapowanie kolumn, typy operacji). Dwaj dostawcy:
  *
- * Zwykły `fetch` do endpointu chat completions w formacie OpenAI-compatible
- * (Mistral La Plateforme, Scaleway Generative APIs, OVHcloud AI Endpoints…).
- * Zmiana dostawcy = zmiana env, nie kodu.
+ * 1. Claude (ANTHROPIC_API_KEY) — oficjalny SDK; dane przetwarzane POZA UE,
+ * 2. serwer zgodny z API OpenAI (LLM_API_KEY; domyślnie Mistral) — dane w UE.
+ *
+ * Gdy są oba klucze, działa Claude; powrót do Mistrala = usunięcie ANTHROPIC_API_KEY.
+ * Zgoda użytkownika dotyczy konkretnego dostawcy (`currentAiService`), bo od niego
+ * zależy, dokąd trafią dane.
  *
  * Env:
- * - LLM_BASE_URL    — domyślnie https://api.mistral.ai/v1 (Mistral: firma EU,
- *                     rezydencja danych w EU, natywny structured output),
- * - LLM_API_KEY     — wymagany; brak = LLM wyłączony (ścieżka ręczna działa),
- * - LLM_MODEL       — domyślnie mistral-medium-latest (dry-run na realnych plikach: small nie radzi sobie z DEGIRO/operacjami),
- * - LLM_TIMEOUT_MS  — domyślnie 120000,
- * - GENERIC_IMPORT_LLM=off — twardy wyłącznik funkcji.
+ * - ANTHROPIC_API_KEY — klucz z Claude Console,
+ * - ANTHROPIC_MODEL   — domyślnie claude-haiku-5-5 (pomiar: `compare:wizard-llm`),
+ * - LLM_API_KEY       — klucz serwera zgodnego z OpenAI,
+ * - LLM_BASE_URL      — domyślnie https://api.mistral.ai/v1,
+ * - LLM_MODEL         — domyślnie mistral-medium-latest,
+ * - LLM_TIMEOUT_MS    — domyślnie 120000 (obaj dostawcy),
+ * - GENERIC_IMPORT_LLM=off — twardy wyłącznik; brak obu kluczy też wyłącza AI.
  *
  * PRYWATNOŚĆ (decyzja produktowa): do API trafiają WYŁĄCZNIE nagłówki i
  * zredagowana próbka (sample-redactor) — nigdy pełny plik. Bezpośrednie
@@ -19,6 +26,8 @@
  * modele DeepSeek można używać przez hosta EU (Scaleway/OVH).
  */
 
+const DEFAULT_CLAUDE_MODEL = 'claude-haiku-5-5';
+const CLAUDE_MAX_TOKENS = 16_000;
 const DEFAULT_BASE_URL = 'https://api.mistral.ai/v1';
 const DEFAULT_MODEL = 'mistral-medium-latest';
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -48,16 +57,32 @@ interface LlmConfig {
   timeoutMs: number;
 }
 
+/** Usługa AI, do której trafiłyby teraz dane; null = AI wyłączone. */
+export function currentAiService(): AiService | null {
+  if ((process.env.GENERIC_IMPORT_LLM ?? '').toLowerCase() === 'off') return null;
+  if (process.env.ANTHROPIC_API_KEY) return 'claude';
+  return process.env.LLM_API_KEY ? 'eu' : null;
+}
+
 /** Czy generacja LLM jest skonfigurowana i włączona. */
 export function isLlmEnabled(): boolean {
-  if ((process.env.GENERIC_IMPORT_LLM ?? '').toLowerCase() === 'off') return false;
-  return Boolean(process.env.LLM_API_KEY);
+  return currentAiService() !== null;
+}
+
+/** Mocniejszy model na drugą rundę po odmowie; dotyczy tylko serwera z LLM_BASE_URL. */
+export function fallbackModel(): string | undefined {
+  if (currentAiService() !== 'eu') return undefined;
+  return process.env.LLM_MODEL_FALLBACK?.trim() || undefined;
+}
+
+function timeoutMs(): number {
+  return Number(process.env.LLM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
 }
 
 function getConfig(): LlmConfig {
   if (!isLlmEnabled()) {
     throw new LlmUnavailableError(
-      'Generator mapowań (AI) jest wyłączony — brak klucza LLM_API_KEY. ' +
+      'Generator mapowań (AI) jest wyłączony — brak klucza API. ' +
         'Możesz zmapować kolumny ręcznie.',
     );
   }
@@ -82,7 +107,7 @@ function getConfig(): LlmConfig {
     baseUrl,
     apiKey: process.env.LLM_API_KEY!,
     model: process.env.LLM_MODEL || DEFAULT_MODEL,
-    timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+    timeoutMs: timeoutMs(),
   };
 }
 
@@ -92,22 +117,85 @@ export interface ChatCompleteInput {
   /**
    * JSON Schema odpowiedzi (structured output). Mistral wspiera natywnie;
    * dostawcy bez json_schema dostają automatyczny fallback na json_object —
-   * pętla walidacji zod w generatorze i tak jest obowiązkowa.
+   * pętla walidacji zod w generatorze i tak jest obowiązkowa. Claude schematu
+   * nie dostaje: schemat profilu jest dla niego zbyt złożony, a opis formatu
+   * jest w prompcie.
    */
   jsonSchema?: Record<string, unknown>;
-  /** Nadpisanie modelu (np. mocniejszy fallback po odmowie) — domyślnie LLM_MODEL. */
+  schemaName?: string;
+  /** Nadpisanie modelu (np. mocniejszy fallback po odmowie) — domyślnie z env. */
   model?: string;
 }
 
 export interface ChatCompleteResult {
   content: string;
   model: string;
+  /** Zużycie tokenów, jeśli dostawca je podaje — do pomiaru kosztu. */
+  usage?: { inputTokens: number; outputTokens: number };
+}
+
+interface ContentChunk {
+  type?: string;
+  text?: string;
+}
+
+/**
+ * Modele z rozumowaniem (Mistral Large 4) oddają treść jako listę fragmentów
+ * `thinking` + `text`; odpowiedzią są wyłącznie fragmenty `text`.
+ */
+function messageText(content: string | ContentChunk[] | undefined): string {
+  if (!Array.isArray(content)) return content ?? '';
+  return content.map((c) => (c.type === 'text' ? (c.text ?? '') : '')).join('');
 }
 
 /** Czy dostawca odrzucił format json_schema (→ fallback na json_object). */
 let jsonSchemaUnsupported = false;
 
+/** Wywołanie Claude; ponowienia przy 429 i 5xx robi SDK. */
+async function claudeComplete(input: ChatCompleteInput): Promise<ChatCompleteResult> {
+  const client = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    baseURL: 'https://api.anthropic.com',
+    timeout: timeoutMs(),
+    maxRetries: 1,
+  });
+  let message: Anthropic.Message;
+  try {
+    message = await client.messages.create({
+      model: input.model || process.env.ANTHROPIC_MODEL || DEFAULT_CLAUDE_MODEL,
+      max_tokens: CLAUDE_MAX_TOKENS,
+      system: input.system,
+      messages: [{ role: 'user', content: input.user }],
+      output_config: { effort: 'medium' },
+    });
+  } catch (err) {
+    if (err instanceof APIConnectionError) {
+      throw new LlmUnavailableError('Usługa AI nie odpowiada — możesz zmapować kolumny ręcznie.');
+    }
+    if (!(err instanceof APIError)) throw err;
+    if (err.status === 401 || err.status === 403) {
+      throw new LlmUnavailableError(
+        'Usługa AI odrzuciła klucz API (401/403) — sprawdź ANTHROPIC_API_KEY.',
+      );
+    }
+    throw new LlmRequestError(
+      `Claude HTTP ${err.status}: ${err.message.slice(0, 300)}`,
+      err.status ?? 502,
+    );
+  }
+  // Odmowa albo odpowiedź ucięta limitem tokenów: treści nie wolno użyć.
+  if (message.stop_reason !== 'end_turn') {
+    throw new LlmRequestError(`Claude nie dokończył odpowiedzi (${message.stop_reason})`, 502);
+  }
+  return {
+    content: message.content.map((b) => (b.type === 'text' ? b.text : '')).join(''),
+    model: message.model,
+    usage: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
+  };
+}
+
 export async function chatComplete(input: ChatCompleteInput): Promise<ChatCompleteResult> {
+  if (currentAiService() === 'claude') return claudeComplete(input);
   const config = getConfig();
 
   const attempt = async (useJsonSchema: boolean): Promise<ChatCompleteResult> => {
@@ -115,7 +203,11 @@ export async function chatComplete(input: ChatCompleteInput): Promise<ChatComple
       input.jsonSchema && useJsonSchema
         ? {
             type: 'json_schema',
-            json_schema: { name: 'import_profile', schema: input.jsonSchema, strict: false },
+            json_schema: {
+              name: input.schemaName ?? 'import_profile',
+              schema: input.jsonSchema,
+              strict: false,
+            },
           }
         : { type: 'json_object' };
 
@@ -172,16 +264,21 @@ export async function chatComplete(input: ChatCompleteInput): Promise<ChatComple
 
     const json = (await response.json()) as {
       model?: string;
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string | ContentChunk[] } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
     };
-    const content = json.choices?.[0]?.message?.content;
+    const content = messageText(json.choices?.[0]?.message?.content);
     if (!content) {
       throw new LlmRequestError(
         'LLM zwrócił pustą odpowiedź (brak choices[0].message.content)',
         502,
       );
     }
-    return { content, model: json.model ?? config.model };
+    const usage = json.usage && {
+      inputTokens: json.usage.prompt_tokens ?? 0,
+      outputTokens: json.usage.completion_tokens ?? 0,
+    };
+    return { content, model: json.model ?? config.model, usage };
   };
 
   return attempt(!jsonSchemaUnsupported);

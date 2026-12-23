@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api-client';
 import type {
+  AiService,
   GenericAnalyzeResult,
   GenericPreviewResult,
   GenericSheetAnalysis,
@@ -129,6 +130,8 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
   const [skippedLabels, setSkippedLabels] = useState<string[]>([]);
   /** Zgoda na wysłanie ZREDAGOWANEJ próbki do usługi AI (per tabela). */
   const [aiConsent, setAiConsent] = useState(false);
+  /** Usługa AI, której dotyczy zgoda; null = AI wyłączone na serwerze. */
+  const [aiService, setAiService] = useState<AiService | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiElapsed, setAiElapsed] = useState(0);
   const aiTimerRef = useRef<number | null>(null);
@@ -180,6 +183,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
         setStep('blocked');
         return;
       }
+      setAiService(result.aiService ?? null);
       if (result.known) {
         // Znany format (jeden plik) → oddaj sterowanie rodzicowi: nazwie brokera
         // i od razu uruchomi import wbudowany (dla formatów jednoplikowych).
@@ -417,7 +421,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
 
   /** Generacja mapowania przez AI dla BIEŻĄCEJ tabeli (wymaga zgody). */
   async function handleGenerateAi() {
-    if (!aiConsent || aiBusy || !current) return;
+    if (!aiConsent || !aiService || aiBusy || !current) return;
     const f = fileForAnalysis(current.analysis);
     if (!f) return;
     setAiBusy(true);
@@ -429,7 +433,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
       1000,
     );
     try {
-      const result = await api.genericGenerateProfile(f, current.analysis.sheet);
+      const result = await api.genericGenerateProfile(f, aiService, current.analysis.sheet);
       if (result.error || !result.summary) {
         setAiError(result.error ?? 'Nieznany błąd generatora');
         return;
@@ -617,8 +621,14 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {draft.mode === 'rules'
-                    ? 'Zawiera różne typy wierszy (dywidendy, wpłaty, opłaty…). Najpewniej rozpozna je automat — albo zmapuj regułami ręcznie poniżej.'
-                    : 'Układ kolumn jest nietypowy. Najszybciej rozpozna go automat — albo uzupełnij mapowanie ręcznie poniżej.'}
+                    ? 'Zawiera różne typy wierszy (dywidendy, wpłaty, opłaty…). ' +
+                      (aiService
+                        ? 'Najpewniej rozpozna je automat — albo zmapuj regułami ręcznie poniżej.'
+                        : 'Zmapuj je regułami ręcznie poniżej.')
+                    : 'Układ kolumn jest nietypowy. ' +
+                      (aiService
+                        ? 'Najszybciej rozpozna go automat — albo uzupełnij mapowanie ręcznie poniżej.'
+                        : 'Uzupełnij mapowanie ręcznie poniżej.')}
                 </p>
               </div>
             )}
@@ -644,8 +654,9 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
             )}
 
             {/* Boks AI: prominentnie przy incomplete; przy near za cichym linkiem. */}
-            {!editingSource && (initialVerdict === 'incomplete' || showAiBox) && (
+            {!editingSource && aiService && (initialVerdict === 'incomplete' || showAiBox) && (
               <AiMappingBox
+                service={aiService}
                 analysis={current.analysis}
                 multiDoc={multiDoc}
                 consent={aiConsent}
@@ -656,7 +667,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
                 onGenerate={handleGenerateAi}
               />
             )}
-            {!editingSource && initialVerdict === 'near' && !showAiBox && (
+            {!editingSource && aiService && initialVerdict === 'near' && !showAiBox && (
               <button
                 type="button"
                 onClick={() => setShowAiBox(true)}
@@ -876,8 +887,14 @@ function SuggestionsBox({
   );
 }
 
+const AI_SERVICE_LABEL: Record<AiService, string> = {
+  claude: 'Claude firmy Anthropic, serwery poza UE',
+  eu: 'serwer w UE',
+};
+
 /** Boks generacji mapowania przez AI (zgoda + zredagowana próbka + przycisk). */
 function AiMappingBox({
+  service,
   analysis,
   multiDoc,
   consent,
@@ -887,6 +904,7 @@ function AiMappingBox({
   error,
   onGenerate,
 }: {
+  service: AiService;
   analysis: GenericSheetAnalysis;
   multiDoc: boolean;
   consent: boolean;
@@ -903,8 +921,8 @@ function AiMappingBox({
         Automatyczne mapowanie (AI)
       </div>
       <p className="text-xs text-muted-foreground">
-        Zamiast mapować ręcznie, możesz wygenerować mapowanie automatycznie. Do usługi AI (serwer w
-        UE) trafią{' '}
+        Zamiast mapować ręcznie, możesz wygenerować mapowanie automatycznie. Do usługi AI{' '}
+        {`(${AI_SERVICE_LABEL[service]})`} trafią{' '}
         <span className="font-medium">
           wyłącznie zredagowane fragmenty {multiDoc ? 'tej tabeli' : 'pliku'}: nazwy kolumn,
           poniższa próbka, listy unikalnych wartości kolumn (np. typy operacji) oraz pojedyncze
@@ -931,8 +949,8 @@ function AiMappingBox({
           onChange={(e) => onConsent(e.target.checked)}
         />
         <span>
-          Zgadzam się na wysłanie powyższej zredagowanej próbki do usługi AI w celu wygenerowania
-          mapowania.
+          Zgadzam się na wysłanie powyższej zredagowanej próbki do usługi AI{' '}
+          {`(${AI_SERVICE_LABEL[service]})`} w celu wygenerowania mapowania.
         </span>
       </label>
       <div className="flex items-center gap-3">
@@ -964,8 +982,8 @@ function AiMappingBox({
       </div>
       {busy && (
         <p className="text-xs text-muted-foreground">
-          AI analizuje strukturę i sprawdza wynik na realnej próbce. Proste formaty zajmują ok.
-          minuty; przy złożonych model dostaje feedback i poprawia mapowanie — to może potrwać do
+          AI analizuje strukturę i sprawdza wynik na realnej próbce. Zwykle trwa to do minuty; przy
+          złożonych formatach model dostaje feedback i poprawia mapowanie — to może potrwać do
           kilku minut. Możesz nie zamykać tego okna i poczekać.
         </p>
       )}
