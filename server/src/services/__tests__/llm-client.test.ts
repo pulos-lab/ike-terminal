@@ -145,6 +145,17 @@ describe('chatComplete — Claude (ANTHROPIC_API_KEY)', () => {
     expect(currentAiService()).toBeNull();
   });
 
+  it('schemat wymusza tylko na wyraźne życzenie', async () => {
+    const mock = stubReply(reply('end_turn'));
+    const jsonSchema = { type: 'object' };
+    const format = async (strictSchema?: boolean) => {
+      await chatComplete({ system: 's', user: 'u', jsonSchema, strictSchema });
+      return JSON.parse(String(mock.mock.lastCall![1]!.body)).output_config.format;
+    };
+    expect(await format()).toBeUndefined();
+    expect(await format(true)).toEqual({ type: 'json_schema', schema: jsonSchema });
+  });
+
   it('model zapasowy Mistrala nie trafia do Claude', () => {
     expect(fallbackModel()).toBeUndefined();
     delete process.env.ANTHROPIC_API_KEY;

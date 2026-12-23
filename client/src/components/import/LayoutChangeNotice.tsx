@@ -1,5 +1,5 @@
-import type { LayoutChange } from 'shared';
-import { AlertTriangle, FileWarning } from 'lucide-react';
+import type { LayoutChange, LayoutFileRef } from 'shared';
+import { AlertTriangle, Check, FileWarning } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -9,14 +9,22 @@ import { Button } from '@/components/ui/button';
 export function LayoutChangeNotice({
   broker,
   changes,
+  matched = [],
+  onMatch,
   onRetry,
   onClose,
 }: {
   broker: string;
   changes: LayoutChange[];
+  /** Pliki, w których użytkownik wskazał już kolumny. */
+  matched?: LayoutFileRef[];
+  onMatch?: (change: LayoutChange) => void;
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const isMatched = ({ matchable: m }: LayoutChange) =>
+    !!m && matched.some((r) => r.role === m.role && r.index === m.index);
+  const canMatch = changes.some((c) => c.matchable);
   const isUnknownFile = changes.every((c) => c.kind === 'unrecognized');
   return (
     // min-w-0: okno jest siatką, więc długa nazwa pliku rozpychałaby je poza ekran telefonu.
@@ -43,6 +51,18 @@ export function LayoutChangeNotice({
               </span>
             </p>
             <ChangeDetails change={change} broker={broker} />
+            {isMatched(change) ? (
+              <p className="flex items-center gap-1.5 text-success">
+                <Check className="h-4 w-4" /> Kolumny wskazane
+              </p>
+            ) : (
+              change.matchable &&
+              onMatch && (
+                <Button size="sm" onClick={() => onMatch(change)}>
+                  Dopasuj kolumny
+                </Button>
+              )
+            )}
           </li>
         ))}
       </ul>
@@ -57,14 +77,16 @@ export function LayoutChangeNotice({
           </li>
           <li>
             Jeśli to świeży plik, broker zmienił format. Dostaliśmy już automatyczne zgłoszenie
-            {isUnknownFile ? '' : ' z nazwami kolumn'}, bez danych z Twojego pliku. Wgraj go
-            ponownie, gdy dodamy obsługę nowego układu.
+            {isUnknownFile ? '' : ' z nazwami kolumn'}, bez danych z Twojego pliku.{' '}
+            {canMatch
+              ? 'Nie musisz czekać: wskaż nowe nazwy przyciskiem „Dopasuj kolumny" i sprawdź podgląd przed zapisem.'
+              : 'Wgraj go ponownie, gdy dodamy obsługę nowego układu.'}
           </li>
         </ol>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={onRetry}>Wybierz inny plik</Button>
+        <Button variant={canMatch ? 'outline' : 'default'} onClick={onRetry}>Wybierz inny plik</Button>
         <Button variant="outline" onClick={onClose}>
           Zamknij
         </Button>

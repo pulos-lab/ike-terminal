@@ -23,7 +23,8 @@ import { loadWorkbook } from './xlsx-to-csv.js';
  * nagłówka po POZOSTAŁYCH znanych nazwach i porównujemy go ze specyfikacją brokera.
  */
 
-const SPECS: Partial<Record<BrokerType, TableSpec<string>[]>> = {
+/** Kolejność w liście: transakcje, operacje. */
+export const SPECS: Partial<Record<BrokerType, TableSpec<string>[]>> = {
   bossa: [BOSSA_TX_SPEC, BOSSA_OPS_SPEC],
   mbank: [MBANK_TX_SPEC, MBANK_OPS_SPEC],
   degiro: [DEGIRO_TX_SPEC, DEGIRO_OPS_SPEC],
@@ -44,21 +45,53 @@ function knownShare(row: string[], spec: TableSpec<string>): number {
   return named.filter((c) => cells.some((h) => h && matchesName(h, c.names))).length / named.length;
 }
 
-function probeCsv(content: string, specs: TableSpec<string>[]): LayoutReport | null {
-  let best: { share: number; spec: TableSpec<string>; rows: string[][] } | null = null;
+export interface LocatedTable {
+  role: 'transactions' | 'operations';
+  spec: TableSpec<string>;
+  delimiter: string;
+  /** Wiersz 0 = nagłówek. */
+  rows: string[][];
+}
+
+/** Szuka w treści CSV nagłówka brokera po znanych nazwach, także gdy część się zmieniła. */
+export function locateTable(content: string, broker: BrokerType): LocatedTable | null {
+  const specs = SPECS[broker] ?? [];
+  let best: (LocatedTable & { share: number }) | null = null;
   for (const delimiter of [';', ',', '\t']) {
     const { data } = Papa.parse<string[]>(content.trim(), { delimiter, skipEmptyLines: true });
     for (const spec of specs) {
       data.slice(0, HEADER_SCAN_ROWS).forEach((row, i) => {
         const share = knownShare(row, spec);
         if (share >= MIN_KNOWN_SHARE && share > (best?.share ?? 0)) {
-          best = { share, spec, rows: data.slice(i) };
+          const role = specs.indexOf(spec) === 0 ? 'transactions' : 'operations';
+          best = { share, role, spec, delimiter, rows: data.slice(i) };
         }
       });
     }
   }
-  if (!best) return null;
-  const { spec, rows } = best as { spec: TableSpec<string>; rows: string[][] };
+  return best;
+}
+
+/**
+ * Czy plik rozpoznany jako `detected` jest raczej ZMIENIONYM plikiem brokera, którego wybrał
+ * użytkownik. Bossa z kolumnami „rodzaj;opis" zamiast „tytuł operacji;szczegóły" wygląda jak
+ * historia mBanku, a czytana jego parserem gubi operacje. Plik o dokładnie znanym układzie
+ * zostaje przy swoim brokerze, bo pomyłka kafelka jest częstsza niż taka zmiana.
+ */
+export function isLikelyFrom(
+  requested: BrokerType,
+  detected: BrokerType,
+  content: string,
+): boolean {
+  if (requested === detected || !locateTable(content, requested)) return false;
+  const own = locateTable(content, detected);
+  return !!own && resolveTable(own.spec, own.rows[0], own.rows.slice(1)).layout.status !== 'ok';
+}
+
+function probeCsv(content: string, broker: BrokerType): LayoutReport | null {
+  const located = locateTable(content, broker);
+  if (!located) return null;
+  const { spec, rows } = located;
   const { layout } = resolveTable(spec, rows[0], rows.slice(1));
   if (layout.status !== 'critical') {
     markCritical(
@@ -93,6 +126,5 @@ export async function probeLayout(
   broker: BrokerType,
 ): Promise<LayoutReport | null> {
   if (broker === 'xtb') return probeXtb(buffer);
-  const specs = SPECS[broker];
-  return specs ? probeCsv(decodeCSVBuffer(buffer), specs) : null;
+  return probeCsv(decodeCSVBuffer(buffer), broker);
 }

@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
-import { BROKER_LABELS, type BrokerType, type DetectResult } from 'shared';
+import type { DetectResult } from 'shared';
 import { classifyFile, bulkImport, requiresOperationsFile } from '../services/import-service.js';
 import { getTransactionsCount, getLastImportDate } from '../db/transactions-repo.js';
 import { getOperationsCount } from '../db/operations-repo.js';
 import { recordLayoutChanges } from '../services/layout-changes.js';
 import { asyncHandler } from '../middleware/async-handler.js';
+import { markMatchable, prepareFiles, recordUsedMatches } from '../services/layout-match.js';
+import { createImportLayoutRouter, parseBroker, parseLayoutMatches } from './import-layout.js';
 import importGenericRouter from './import-generic.js';
 import importQuarantineRouter from './import-quarantine.js';
 import { countQuarantineByStatus } from '../db/quarantine-repo.js';
@@ -77,11 +79,8 @@ router.post(
   }),
 );
 
-function parseBroker(value: unknown): BrokerType | undefined {
-  return typeof value === 'string' && Object.hasOwn(BROKER_LABELS, value)
-    ? (value as BrokerType)
-    : undefined;
-}
+// Dopasowanie zmienionych nazw kolumn u znanego brokera — /api/import/layout/*.
+router.use('/layout', createImportLayoutRouter(upload.single('file')));
 
 /**
  * POST /api/import/bulk
@@ -109,12 +108,29 @@ router.post(
       return res.status(400).json({ error: 'Nie przesłano żadnego pliku' });
     }
 
+    const matches = parseLayoutMatches(req.body?.layoutMatches);
+    if (!matches) return res.status(400).json({ error: 'Nieprawidłowe dopasowanie kolumn' });
+    const broker = parseBroker(req.body?.broker);
+    const uploaded = {
+      transactions: txFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
+      operations: opsFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
+    };
+    const prepared = prepareFiles(uploaded, broker, matches);
+    if (prepared.errors.length > 0) {
+      return res.status(400).json({ success: false, error: prepared.errors.join(' ') });
+    }
+
     const result = await bulkImport({
-      transactionsFiles: txFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
-      operationsFiles: opsFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
-      requestedBroker: parseBroker(req.body?.broker),
+      transactionsFiles: prepared.files.transactions,
+      operationsFiles: prepared.files.operations,
+      requestedBroker: broker,
       portfolioId: req.portfolioId,
     });
+    markMatchable(result, prepared.files);
+    if (prepared.warnings.length > 0) {
+      result.warnings = [...prepared.warnings, ...(result.warnings ?? [])];
+    }
+    if (result.success) recordUsedMatches(prepared.used, req.userId!);
     recordLayoutChanges(result.layoutChanges ?? [], req.userId!);
 
     if (!result.success) {

@@ -136,6 +136,27 @@ describe('bulkImport — strażnik układu eksportu', () => {
     expect(txRepo.getTransactionsCount('layout-unknown')).toBe(0);
   });
 
+  it('zmieniony plik wybranego brokera nie jest brany za plik innego', async () => {
+    const ops = (header: string) =>
+      file('operacje.csv', header, [
+        '2024-05-10;Przelew na rachunek;wpłata własna;1000,00;PLN',
+        '2024-06-10;Wypłata dywidendy APPLE;US0378331005;12,50;USD',
+      ]);
+    const run = (header: string, portfolioId: string) => {
+      used.add(portfolioId);
+      const operationsFiles = [ops(header)];
+      return bulkImport({ operationsFiles, portfolioId, requestedBroker: 'bossa' });
+    };
+    // Sam w sobie wygląda jak historia finansowa mBanku.
+    const changed = await run('data;rodzaj;opis;kwota;waluta', 'layout-cross');
+    expect(changed.success).toBe(false);
+    expect(changed.layoutChanges).toMatchObject([
+      { broker: 'bossa', kind: 'critical', missing: ['tytuł operacji', 'szczegóły'] },
+    ]);
+    const known = await run('data;tytuł operacji;szczegóły;kwota;waluta', 'layout-cross-ok');
+    expect(known).toMatchObject({ success: true, operationsImported: 2 });
+  });
+
   it('zmiana zapisu dat między eksportami nie dubluje historii', async () => {
     await run('layout-dates', file('stary.csv', HEADER, ROWS));
     const iso = ROWS.map((r) => r.replace(/^(\d\d)\.(\d\d)\.(\d{4})/, '$3-$2-$1'));

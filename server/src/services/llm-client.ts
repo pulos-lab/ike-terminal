@@ -118,10 +118,14 @@ export interface ChatCompleteInput {
    * JSON Schema odpowiedzi (structured output). Mistral wspiera natywnie;
    * dostawcy bez json_schema dostają automatyczny fallback na json_object —
    * pętla walidacji zod w generatorze i tak jest obowiązkowa. Claude schematu
-   * nie dostaje: schemat profilu jest dla niego zbyt złożony, a opis formatu
-   * jest w prompcie.
+   * dostaje go tylko przy `strictSchema`.
    */
   jsonSchema?: Record<string, unknown>;
+  /**
+   * Wymuś schemat także u Claude. Tylko dla prostych schematów: profil importu jest
+   * na to zbyt złożony, więc jego format opisuje prompt.
+   */
+  strictSchema?: boolean;
   schemaName?: string;
   /** Nadpisanie modelu (np. mocniejszy fallback po odmowie) — domyślnie z env. */
   model?: string;
@@ -166,7 +170,12 @@ async function claudeComplete(input: ChatCompleteInput): Promise<ChatCompleteRes
       max_tokens: CLAUDE_MAX_TOKENS,
       system: input.system,
       messages: [{ role: 'user', content: input.user }],
-      output_config: { effort: 'medium' },
+      output_config: {
+        effort: 'medium',
+        ...(input.strictSchema && input.jsonSchema
+          ? { format: { type: 'json_schema', schema: input.jsonSchema } }
+          : {}),
+      },
     });
   } catch (err) {
     if (err instanceof APIConnectionError) {

@@ -42,6 +42,7 @@ import {
   type OperationsParseResult,
 } from '../parsers/registry.js';
 import { dataLossError, layoutError, layoutWarning } from '../parsers/layout-guard.js';
+import { isLikelyFrom } from '../parsers/layout-probe.js';
 import { layoutChangeOf, unrecognizedChange } from './layout-changes.js';
 import { amountGapsWarning, balanceWarning } from '../parsers/balance-check.js';
 import { computeCashBalances } from './portfolio-engine.js';
@@ -227,6 +228,13 @@ async function runBulkImport(
   const opsFiles = await Promise.all(operationsFiles.map((f) => classifyFile(f)));
 
   if (input.requestedBroker) {
+    for (const file of [...txFiles, ...opsFiles]) {
+      if (!file.broker || file.isBinary) continue;
+      if (isLikelyFrom(input.requestedBroker, file.broker, decodeCSVBuffer(file.buffer))) {
+        file.role = 'unknown';
+        file.broker = null;
+      }
+    }
     for (const file of [...txFiles, ...opsFiles].filter((f) => f.role === 'unknown')) {
       layoutChanges.push(
         await unrecognizedChange(input.requestedBroker, file.originalName, file.buffer),

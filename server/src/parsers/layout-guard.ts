@@ -284,6 +284,47 @@ function isProven(
   return proofs.size >= MIN_PROOFS;
 }
 
+/**
+ * Czy rachunek PRZECZY wskazanym kolumnom w wyraźnej części wierszy. Słabsze niż
+ * `isProven` (nie wymaga dowodu), ale ostrzejsze niż `RowEvidence`: tu kolumnę ktoś
+ * dopiero wskazał, więc drobna, stała różnica („kurs odniesienia" zamiast ceny) też liczy się
+ * jako sprzeczność.
+ */
+export function contradictsArithmetic(
+  spec: TableSpec<string>,
+  col: Record<string, number>,
+  rows: string[][],
+  maxShare: number,
+): boolean {
+  if (!spec.arithmetic) return false;
+  const { value: valueKey, valueSign = 1, exact } = spec.arithmetic;
+  let checked = 0;
+  let conflicts = 0;
+  for (const row of rows) {
+    const cell = (k: string): string => (col[k] >= 0 ? (row[col[k]]?.trim() ?? '') : '');
+    const num = (k: string): number => (isStrictNumber(cell(k)) ? parseNumber(cell(k)) : NaN);
+    const value = num(valueKey);
+    const quantity = num('quantity');
+    const price = num('price');
+    if (!cell('date') || !value || !quantity || !price) continue;
+    checked++;
+
+    const decimals = /[.,](\d+)$/.exec(cell('price'))?.[1].length ?? 0;
+    const tolerance = 0.011 + Math.abs(quantity) * 0.5 * 10 ** -decimals;
+    const matches = Math.abs(value - valueSign * quantity * price) <= tolerance;
+    const [quoted, settled] = [cell('priceCurrency'), cell('valueCurrency')];
+    // Różne waluty, a iloczyn się zgadza = cena jest już przeliczona, a nie w walucie notowania.
+    const isConverted = !!quoted && !!settled && quoted !== settled && matches;
+    const isWrongProduct = (exact?.(cell) ?? true) && !matches;
+
+    const sign = { k: 1, s: -1 }[cell('side').charAt(0).toLowerCase()];
+    const gap = sign && num('total') - value - sign * num('commission');
+    const isWrongTotal = !!gap && Math.abs(gap) > 0.011;
+    if (isConverted || isWrongProduct || isWrongTotal) conflicts++;
+  }
+  return checked > 0 && conflicts / checked > maxShare;
+}
+
 // ── Kontrola wartości — zmiany, których nagłówek nie pokaże ──────────────────
 
 /** Udział wierszy z niezrozumiałą datą, od którego winny jest format, a nie wiersz. */

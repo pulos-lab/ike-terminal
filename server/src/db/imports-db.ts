@@ -16,6 +16,8 @@
  * - layout_reports         — zagregowane zmiany układu plików znanych brokerów: same
  *                            nazwy kolumn, sekcji i arkuszy, BEZ danych z wierszy
  *                            i bez nazw plików (te zawierają numery rachunków),
+ * - layout_matches         — nowe nazwy kolumn wskazane przez użytkowników (same nazwy);
+ *                            approved działa u wszystkich bez deployu,
  * - operation_type_aliases — mapa (broker, surowy typ) → klasyfikacja; approved
  *                            konsumowane przez parsery PRZED oznaczeniem unknown
  *                            (nowy typ działa dla wszystkich bez deployu),
@@ -135,6 +137,19 @@ export function getImportsDb(): Database.Database {
         reviewed_by_user_id TEXT,
         reviewed_at TEXT,
         UNIQUE(broker, kind, change_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS layout_matches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        broker TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('transactions','operations')),
+        columns_json TEXT NOT NULL,
+        reporter_ids_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        reviewed_by_user_id TEXT,
+        reviewed_at TEXT,
+        UNIQUE(broker, role, columns_json)
       );
 
       CREATE TABLE IF NOT EXISTS operation_type_aliases (

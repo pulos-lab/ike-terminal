@@ -1,3 +1,5 @@
+import type { AiService } from './import-profile.js';
+
 // ============ Broker Types ============
 
 export type BrokerType =
@@ -924,6 +926,71 @@ export interface LayoutChange {
   renamed: LayoutReport['renamed'];
   /** Nazwy kolumn lub sekcji z pliku. */
   headers: string[];
+  /** Pozycja pliku w paczce, gdy wystarczy wskazać nowe nazwy kolumn (`LayoutMatchTask`). */
+  matchable?: LayoutFileRef;
+}
+
+/** Plik w paczce importu: pole formularza i kolejność. */
+export interface LayoutFileRef {
+  role: 'transactions' | 'operations';
+  index: number;
+}
+
+/** Dopasowanie zmienionych nazw: klucz brakującej kolumny → numer kolumny w pliku. */
+export type LayoutMatchColumns = Record<string, number | null>;
+
+/** Dopasowanie wysyłane z importem. */
+export interface LayoutFileMatch extends LayoutFileRef {
+  columns: LayoutMatchColumns;
+}
+
+/** Co trzeba dopasować: brakujące kolumny i kolumny o nieznanych nazwach. */
+export interface LayoutMatchTask {
+  fields: Array<{ key: string; label: string }>;
+  columns: Array<{ index: number; header: string; samples: string[] }>;
+  /** Dopasowanie, które ten użytkownik zatwierdził wcześniej dla tej samej zmiany. */
+  saved: LayoutMatchColumns | null;
+  /** Dokąd trafiłyby dane przy podpowiedzi AI; `null` = AI wyłączone. */
+  aiService: AiService | null;
+  /** Dokładna treść, którą dostałaby usługa AI (zredagowana). */
+  aiInput: string | null;
+}
+
+export interface LayoutMatchSuggestion {
+  columns: LayoutMatchColumns;
+  /** Uzasadnienie per brakująca kolumna (PL). */
+  reasons: Record<string, string>;
+}
+
+/** Wiersze odczytane po dopasowaniu, przed zapisem. `problems` niepuste = import niemożliwy. */
+export interface LayoutMatchPreview {
+  problems: string[];
+  warnings: string[];
+  transactions: Array<
+    Pick<
+      Transaction,
+      'date' | 'paperName' | 'side' | 'quantity' | 'price' | 'currency' | 'commission' | 'total'
+    >
+  >;
+  operations: Array<Pick<CashOperation, 'date' | 'description' | 'amount' | 'currency'>>;
+  transactionCount: number;
+  operationCount: number;
+  skippedCount: number;
+  /** Zapisane wcześniej wiersze tego brokera z okresu pliku i ile z nich plik potwierdza. */
+  existing: { inPeriod: number; matching: number };
+}
+
+export type LayoutMatchStatus = 'pending' | 'approved' | 'rejected';
+
+/** Dopasowanie użyte przez użytkowników; zatwierdzone przez admina działa u wszystkich. */
+export interface LayoutMatchRecord {
+  id: number;
+  broker: BrokerType;
+  role: LayoutFileRef['role'];
+  columns: Array<{ key: string; label: string; header: string }>;
+  reporterCount: number;
+  status: LayoutMatchStatus;
+  createdAt: string;
 }
 
 export type LayoutReportStatus = 'open' | 'resolved' | 'ignored';
