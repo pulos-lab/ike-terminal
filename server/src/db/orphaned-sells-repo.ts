@@ -48,9 +48,3 @@ export function restoreOrphanedSell(isin: string, portfolioId: string = 'default
   const db = getDb(portfolioId);
   return db.prepare('DELETE FROM orphaned_sell_dismissals WHERE isin = ?').run(isin).changes > 0;
 }
-
-/** Kaskada dla DELETE /api/import/clear — decyzje wskazywałyby na usunięte transakcje. */
-export function clearOrphanDismissals(portfolioId: string = 'default'): number {
-  const db = getDb(portfolioId);
-  return db.prepare('DELETE FROM orphaned_sell_dismissals').run().changes;
-}

@@ -249,8 +249,8 @@ export function mapIbkrStatement(
     transactions: caTransactions,
   } = mapCorporateActions(statement, warnings);
   // UWAGA: pętla nadająca `importBatch` transakcjom z Trades biegnie WYŻEJ, więc
-  // te wiersze muszą dostać batch tutaj. Bez tego wyglądałyby na wpisy ręczne:
-  // `clearImportedTransactions` by ich nie usunął, a ponowny import zdublował.
+  // te wiersze muszą dostać batch tutaj. Bez tego wyglądałyby na wpisy ręczne
+  // (bez `import_batch`), a ponowny import by je zdublował.
   for (const tx of caTransactions) tx.importBatch = importBatch;
   transactions.push(...caTransactions);
 

@@ -350,13 +350,6 @@ export function deleteQuarantineRow(id: number, portfolioId: string = 'default')
   return db.prepare('DELETE FROM import_quarantine WHERE id = ?').run(id).changes > 0;
 }
 
-/** Kaskada dla DELETE /api/import/clear — usuwane wszystkie wpisy (także
- * resolved: wskazywałyby na usunięte rekordy transactions/cash_operations). */
-export function clearQuarantine(portfolioId: string = 'default'): number {
-  const db = getDb(portfolioId);
-  return db.prepare('DELETE FROM import_quarantine').run().changes;
-}
-
 /** Re-import batcha (generic, deletePreviousBatch): kasujemy tylko PENDING —
  * poprawiony profil może już rozpoznawać te wiersze (wciąż nieznane wrócą po
  * parsowaniu). Ignored/resolved/reported zostają: row_hash blokuje ich powrót,

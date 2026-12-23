@@ -853,8 +853,8 @@ export async function computeOpenPositions(
     // pozycje, których rynek jeszcze dziś nie handlował (patrz applyDaySessions).
     let quoteSession: string | undefined;
     if (entry.exchange === 'NC') {
-      // NC: biznesradar główne źródło (Stooq live CSV padł ~03.2026), Stooq zapas —
-      // ta sama kolejność co /api/prices/live. Yahoo nie listuje NC.
+      // NC: biznesradar główne źródło (Stooq live CSV padł ~03.2026), Stooq zapas.
+      // Yahoo nie listuje NC.
       currentPrice =
         (await fetchBiznesradarPrice(entry.ticker)) ?? (await fetchStooqPrice(entry.ticker));
       previousClose = await fetchStooqPreviousClose(entry.ticker);

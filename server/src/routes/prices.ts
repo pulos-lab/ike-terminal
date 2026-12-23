@@ -6,21 +6,17 @@ import type {
   InstrumentHistoryResponse,
   LiveFxRates,
   LiveFxRatesResponse,
-  LivePrice,
-  LivePricesResponse,
 } from 'shared';
-import { fetchYahooPrice, fetchFxRate, fetchYahooHistory } from '../services/yahoo-finance.js';
+import { fetchFxRate, fetchYahooHistory } from '../services/yahoo-finance.js';
 import { primeYahooQuotes } from '../services/yahoo-quotes.js';
-import { fetchStooqPrice, fetchStooqHistory } from '../services/stooq.js';
-import { fetchBiznesradarPrice, fetchBiznesradarHistory } from '../services/biznesradar.js';
-import { fetchStockwatchBondPrice } from '../services/stockwatch-bonds.js';
-import { getAllTickers, getTickerByIsin } from '../db/ticker-map-repo.js';
+import { fetchStooqHistory } from '../services/stooq.js';
+import { fetchBiznesradarHistory } from '../services/biznesradar.js';
+import { getTickerByIsin } from '../db/ticker-map-repo.js';
 import { getTransactionsByIsin } from '../db/transactions-repo.js';
 import { getAllOperations } from '../db/operations-repo.js';
 import { extractFxExchanges } from '../services/portfolio-engine.js';
 import { crossRateSeries } from '../services/fx-cross-rate.js';
 import { asyncHandler } from '../middleware/async-handler.js';
-import { mapWithConcurrency } from '../services/concurrency.js';
 import { getBenchmarkDayChange, isBenchmarkKey } from '../services/benchmark-day.js';
 
 const router = Router();
@@ -31,7 +27,7 @@ const LIVE_FX_SYMBOLS = ['USDPLN=X', 'CADPLN=X', 'EURPLN=X', 'GBPPLN=X'] as cons
 /**
  * Bieżące kursy walut: jedno zbiorcze żądanie v7 (pomija pary już siedzące
  * w cache), a dla pary, której batch nie dał, `fetchFxRate` schodzi na v8.
- * Brak kursu → stała z `DEFAULT_FX_PLN`, jak dotąd w /live.
+ * Brak kursu → stała z `DEFAULT_FX_PLN`.
  *
  * GBPPLN jest w zestawie, bo dialogi FX/transakcji pre-fillują kurs GBP
  * (wcześniej fx.GBPPLN nigdy nie istniało i pre-fill milcząco nie działał).
@@ -57,56 +53,6 @@ router.get(
   '/fx',
   asyncHandler(async (_req, res) => {
     const payload: LiveFxRatesResponse = {
-      fx: await loadLiveFxRates(),
-      timestamp: new Date().toISOString(),
-    };
-    res.json(payload);
-  }),
-);
-
-// GET /api/prices/live - fetch live prices for all portfolio tickers
-router.get(
-  '/live',
-  asyncHandler(async (req, res) => {
-    const tickers = getAllTickers(req.portfolioId);
-    const prices: Record<string, LivePrice> = {};
-
-    // Jedno żądanie zbiorcze zamiast N pojedynczych: wypełnia ten sam cache,
-    // z którego czytają fetchYahooPrice i fetchFxRate niżej. NC/CATALYST poza
-    // batchem — Yahoo ich nie kwotuje.
-    await primeYahooQuotes([
-      ...tickers
-        .filter((e) => e.exchange !== 'NC' && e.exchange !== 'CATALYST')
-        .map((e) => e.ticker),
-      ...LIVE_FX_SYMBOLS,
-    ]);
-
-    await mapWithConcurrency(tickers, 5, async (entry) => {
-      if (entry.exchange === 'NC') {
-        // biznesradar główne źródło NC (Stooq CSV endpoint padł ~03.2026); Stooq zapas.
-        const price =
-          (await fetchBiznesradarPrice(entry.ticker)) ?? (await fetchStooqPrice(entry.ticker));
-        prices[entry.ticker] = { price, currency: entry.currency };
-      } else if (entry.exchange === 'CATALYST') {
-        // Obligacje: stockwatch (kurs w % nominału), Stooq zapas — wcześniej
-        // szły do Yahoo, który ich nie zna, i zawsze wracał null.
-        const sw = await fetchStockwatchBondPrice(entry.ticker);
-        const price = sw?.price ?? (await fetchStooqPrice(entry.ticker));
-        prices[entry.ticker] = { price, currency: entry.currency };
-      } else {
-        const result = await fetchYahooPrice(entry.ticker);
-        let price = result?.price ?? null;
-        // GPW: zapas biznesradar przy chybieniu Yahoo — jak w silniku pozycji.
-        if (price === null && (entry.exchange === 'GPW' || entry.ticker.endsWith('.WA'))) {
-          price = await fetchBiznesradarPrice(entry.ticker);
-        }
-        prices[entry.ticker] = { price, currency: result?.currency ?? entry.currency };
-      }
-    });
-
-    // Kursy siedzą już w cache po prime wyżej — to ten sam helper co /fx.
-    const payload: LivePricesResponse = {
-      prices,
       fx: await loadLiveFxRates(),
       timestamp: new Date().toISOString(),
     };

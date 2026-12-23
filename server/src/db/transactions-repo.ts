@@ -262,13 +262,6 @@ export function clearTransactions(portfolioId: string = 'default'): void {
   bumpPortfolioDataVersion(portfolioId);
 }
 
-/** Usuwa wyłącznie wiersze z importów (import_batch ustawiony) — ręczne wpisy zostają. */
-export function clearImportedTransactions(portfolioId: string = 'default'): void {
-  const db = getDb(portfolioId);
-  db.prepare('DELETE FROM transactions WHERE import_batch IS NOT NULL').run();
-  bumpPortfolioDataVersion(portfolioId);
-}
-
 /** Usuwa wiersze jednego batcha — re-import generyczny po korekcie profilu. */
 export function deleteTransactionsByBatch(importBatch: string, portfolioId: string): number {
   const db = getDb(portfolioId);
