@@ -5,7 +5,7 @@ import { parseWithProfile, type GenericParseOutput } from '../parsers/generic/en
 import { GenericParseError } from '../parsers/generic/value-parsers.js';
 import { computeFingerprint, locateHeaderCandidate } from '../parsers/generic/fingerprint.js';
 import { redactFileName, redactSampleRows } from './sample-redactor.js';
-import { chatComplete, LlmRequestError } from './llm-client.js';
+import { chatComplete, fallbackModel, LlmRequestError } from './llm-client.js';
 import {
   buildRetryFeedback,
   buildSystemPrompt,
@@ -193,10 +193,10 @@ async function runGeneration(
 
   // Drabinka modeli: po odmowie podstawowego modelu jedna runda mocniejszym
   // (env LLM_MODEL_FALLBACK) — użycie sporadyczne, koszt pomijalny.
-  const fallbackModel = process.env.LLM_MODEL_FALLBACK?.trim();
-  if (fallbackModel) {
-    debugLog(`model podstawowy odmówił — fallback na ${fallbackModel}`);
-    return runAttempts(fallbackModel);
+  const stronger = fallbackModel();
+  if (stronger) {
+    debugLog(`model podstawowy odmówił — fallback na ${stronger}`);
+    return runAttempts(stronger);
   }
   return null;
 

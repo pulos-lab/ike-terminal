@@ -728,6 +728,16 @@ describe('parseDateWithFormats', () => {
     expect(parseDateWithFormats('25/02/2026', ['DD/MM/YYYY'])).toBe('2026-02-25T00:00:00');
   });
 
+  it('znacznik strefy po czasie nie odrzuca daty', () => {
+    for (const time of ['09:00:00Z', '09:00:00.123456Z', '09:00Z', '09:00:00+01:00']) {
+      expect(parseDateWithFormats(`2026-01-05T${time}`, ['YYYY-MM-DD'])).toBe(
+        '2026-01-05T09:00:00',
+      );
+    }
+    // Sam zapis daty z myślnikami nie jest strefą.
+    expect(parseDateWithFormats('05-01-2026', ['DD-MM-YYYY'])).toBe('2026-01-05T00:00:00');
+  });
+
   it('odrzuca nieprawidłowe daty (miesiąc 13)', () => {
     expect(parseDateWithFormats('25.13.2026', ['DD.MM.YYYY'])).toBeNull();
   });

@@ -774,6 +774,12 @@ export interface GenericSheetAnalysis {
 }
 
 /** POST /api/import/generic/analyze */
+/**
+ * Usługa AI importu: `claude` (Anthropic, dane poza UE) albo `eu` (serwer w UE).
+ * Zgoda użytkownika obowiązuje tylko dla usługi, którą zobaczył na ekranie.
+ */
+export type AiService = 'claude' | 'eu';
+
 export interface GenericAnalyzeResult {
   /** true = plik obsługuje parser WBUDOWANY — używaj zwykłego /api/import/bulk. */
   known: boolean;
@@ -799,6 +805,8 @@ export interface GenericAnalyzeResult {
   knownFiles?: Array<{ file: string; broker: BrokerType }>;
   /** Pliki/arkusze bez tabeli danych (informacyjnie). */
   skippedDocuments?: Array<{ file: string; sheet?: string }>;
+  /** Usługa AI do automatycznego mapowania; null = AI wyłączone. */
+  aiService?: AiService | null;
   /** Błąd analizy (PL) — np. nie znaleziono nagłówka. */
   error?: string;
 }

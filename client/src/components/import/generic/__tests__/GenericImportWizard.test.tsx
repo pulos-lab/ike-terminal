@@ -39,6 +39,7 @@ function csvAnalysis(headers: string[], sampleRows: string[][]) {
     sampleRows,
     profile: undefined,
     suggestions: undefined,
+    aiService: 'claude' as 'claude' | 'eu' | null,
   };
 }
 
@@ -150,6 +151,42 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     // Boks AI prominentny + przełącznik pokazuje zasiane reguły.
     expect(screen.getByText('Automatyczne mapowanie (AI)')).toBeInTheDocument();
     expect(screen.getByText(/Edytuj reguły ręcznie/)).toBeInTheDocument();
+  });
+
+  const CASH_FILE = csvAnalysis(
+    ['Data', 'Tytuł operacji', 'Kwota', 'Waluta'],
+    [['2025-01-10', 'Dywidenda KGHM', '12,50', 'PLN']],
+  );
+
+  it('zgoda mówi, dokąd trafią dane, i jedzie z żądaniem', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(CASH_FILE);
+    mockedApi.genericGenerateProfile.mockResolvedValue({ error: 'stop' });
+    renderWizard();
+
+    expect(await screen.findAllByText(/Anthropic, serwery poza UE/)).toHaveLength(2);
+    expect(screen.queryByText(/serwer w UE/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Wygeneruj mapowanie/ }));
+    expect(mockedApi.genericGenerateProfile).toHaveBeenCalledWith(
+      expect.any(File),
+      'claude',
+      undefined,
+    );
+    expect(await screen.findByText('stop')).toBeInTheDocument();
+  });
+
+  it('serwer w UE → zgoda bez wzmianki o Anthropic', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue({ ...CASH_FILE, aiService: 'eu' });
+    renderWizard();
+    expect(await screen.findAllByText(/serwer w UE/)).toHaveLength(2);
+    expect(screen.queryByText(/Anthropic/)).not.toBeInTheDocument();
+  });
+
+  it('AI wyłączone → nie proponujemy go, zostaje ręczne mapowanie', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue({ ...CASH_FILE, aiService: null });
+    renderWizard();
+    expect(await screen.findByText(/Zmapuj je regułami ręcznie/)).toBeInTheDocument();
+    expect(screen.queryByText('Automatyczne mapowanie (AI)')).not.toBeInTheDocument();
   });
 
   it('„Wróć do mapowania" wczytuje rozpoznane mapowanie do edytora (reverse-map)', async () => {

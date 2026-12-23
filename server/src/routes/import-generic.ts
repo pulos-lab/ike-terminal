@@ -15,7 +15,7 @@ import {
   reimportGenericBatchFromUpload,
 } from '../services/generic-import-service.js';
 import type { GenericSheetProfileInput } from 'shared';
-import { isLlmEnabled, LlmUnavailableError } from '../services/llm-client.js';
+import { currentAiService, LlmRequestError, LlmUnavailableError } from '../services/llm-client.js';
 import {
   llmDailyLimit,
   llmQuotaExceeded,
@@ -50,12 +50,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (files.length === 0) return res.status(400).json({ error: 'Brak pliku' });
-    res.json(
-      await analyzeGenericFiles(
-        files.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
-        req.userId,
-      ),
+    const result = await analyzeGenericFiles(
+      files.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
+      req.userId,
     );
+    res.json({ ...result, aiService: currentAiService() });
   }),
 );
 
@@ -70,9 +69,18 @@ router.post(
   upload.single('file'),
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Brak pliku' });
-    if (!isLlmEnabled()) {
+    const service = currentAiService();
+    if (!service) {
       return res.status(503).json({
         error: 'Generator mapowań (AI) jest niedostępny — możesz zmapować kolumny ręcznie.',
+      });
+    }
+    // Zgoda dotyczy konkretnej usługi. Karta otwarta przed zmianą dostawcy nie
+    // podaje pola, a jej użytkownik zgodził się na serwer w UE.
+    if ((req.body?.aiService ?? 'eu') !== service) {
+      return res.status(409).json({
+        error:
+          'Zmieniła się usługa AI, do której trafiają dane. Odśwież stronę i potwierdź zgodę ponownie.',
       });
     }
     // Anty-spam: każdy NOWY fingerprint = płatne wywołanie LLM. Limit dzienny
@@ -105,6 +113,12 @@ router.post(
     } catch (err) {
       if (err instanceof LlmUnavailableError) {
         return res.status(503).json({ error: err.message });
+      }
+      if (err instanceof LlmRequestError) {
+        console.error(`[generate-profile] ${err.message}`);
+        return res.status(503).json({
+          error: 'Usługa AI chwilowo nie działa — spróbuj później albo zmapuj kolumny ręcznie.',
+        });
       }
       if (err instanceof GenericParseError) {
         return res.status(422).json({ error: err.message });
