@@ -212,15 +212,14 @@ export function lintProfile(
         code: 'payment-currency-assumed',
         severity: 'warning',
         message:
-          'Plik nie podaje waluty rozliczenia — przyjęliśmy walutę notowania papieru. ' +
-          'Jeśli płacisz z rachunku w innej walucie (np. akcje w USD kupowane za złotówki), ' +
-          'wynik portfela i wpływ walut wyjdą błędnie.',
+          'Plik nie podaje waluty rozliczenia. Przyjęliśmy walutę ceny, więc jeśli kupujesz np. akcje ' +
+          'w USD za złotówki, wynik portfela i wpływ walut wyjdą błędnie.',
       });
     } else if (pc.kind === 'const') {
       push({
         code: 'payment-currency-const',
         severity: 'info',
-        message: `Waluta rozliczenia ustawiona na stałe na „${pc.value}” — upewnij się, że pasuje do rachunku.`,
+        message: `Waluta rozliczenia to zawsze „${pc.value}”. Upewnij się, że pasuje do rachunku.`,
       });
     }
   }
@@ -232,9 +231,9 @@ export function lintProfile(
     push({
       code: 'ticker-via-regex',
       severity: 'warning',
-      message: `Ticker wycinany z opisu operacji (${regexTickerSections
+      message: `Ticker bierzemy z opisu operacji (${regexTickerSections
         .map((k) => SECTION_LABEL_PL[k])
-        .join(', ')}) — bywa pusty albo łapie zły fragment; sprawdź na podglądzie.`,
+        .join(', ')}). Bywa pusty albo błędny, więc sprawdź go w tabeli.`,
     });
   }
 
@@ -242,7 +241,7 @@ export function lintProfile(
     push({
       code: 'needs-name-resolution',
       severity: 'info',
-      message: 'Brak ISIN w pliku — instrumenty rozpoznawane po nazwie (mniej pewne niż ISIN).',
+      message: 'Plik nie ma kodów ISIN. Papiery rozpoznamy po nazwie, a to mniej pewne.',
     });
   }
 
@@ -271,8 +270,10 @@ export function lintProfile(
         severity: 'warning',
         count: noTime,
         message:
-          `Brak godziny w ${noTime} z ${allDates.length} operacji — operacje z jednego dnia ` +
-          `mogą trafić w złej kolejności${
+          (noTime === allDates.length
+            ? 'Plik nie podaje godzin operacji. '
+            : `Brak godziny w ${noTime} z ${allDates.length} operacji. `) +
+          `Operacje z jednego dnia mogą trafić w złej kolejności${
             fxByDatetime ? ', a obie strony wymiany walut mogą się źle sparować.' : '.'
           }`,
       });
@@ -289,7 +290,7 @@ export function lintProfile(
         code: 'ticker-empty',
         severity: 'warning',
         count: empty,
-        message: `Ticker pusty w ${empty} z ${divOps.length} dywidend/kuponów — przypisanie do spółki będzie niepełne.`,
+        message: `Brak tickera w ${empty} z ${divOps.length} dywidend i kuponów. Nie przypiszemy ich do spółki.`,
       });
     }
   }
@@ -310,7 +311,7 @@ export function lintProfile(
       code: 'high-skip-rate',
       severity: 'warning',
       count: problematic.length,
-      message: `Pominięto ${problematic.length} wierszy (${pct}%) z powodów: ${breakdown} — te dane nie wejdą do portfela.`,
+      message: `Pominięte wiersze: ${problematic.length} (${pct}%). Nie wejdą do portfela, powody: ${breakdown}.`,
     });
   }
 
@@ -323,8 +324,8 @@ export function lintProfile(
       severity: 'warning',
       count: corpActions.length,
       message:
-        `Pominięto ${corpActions.length} wierszy jako akcje korporacyjne (split, transfer, ` +
-        'przydział akcji) — nie wchodzą do portfela, więc sprawdź, czy liczba akcji się zgadza.',
+        `Pominięte akcje korporacyjne: ${corpActions.length} (split, transfer, przydział akcji). ` +
+        'Nie wchodzą do portfela, więc sprawdź, czy liczba akcji się zgadza.',
     });
   }
 
@@ -358,10 +359,8 @@ export function lintProfile(
         code: 'isin-column-unused',
         severity: 'warning',
         message:
-          `Plik zawiera kolumnę z ISIN-ami (kol. ${isinCol}${colLabel(isinCol, headers)}), ale ` +
-          `„trade.isin" nie jest zmapowany — instrumenty rozpoznawane po nazwie. Zmapuj tę ` +
-          `kolumnę na ISIN: to najpewniejszy identyfikator, szczególnie dla ETF-ów i papierów ` +
-          `bez notowań w PL.`,
+          `Kolumna${colLabel(isinCol, headers) || ` ${isinCol + 1}`} zawiera kody ISIN, ale nie jest użyta. ` +
+          'Wskaż ją jako ISIN, bo rozpoznanie po nazwie jest mniej pewne, zwłaszcza dla ETF-ów.',
       });
     }
   }
@@ -401,10 +400,9 @@ export function lintProfile(
         code: 'fee-column-unused',
         severity: 'info',
         message:
-          `Plik ma kolumnę „${(headers[feeCol] ?? '').trim()}" (kol. ${feeCol}) wyglądającą na ` +
-          `prowizję/opłatę, a „trade.commission" nie jest zmapowany — jeśli to prowizja per ` +
-          `transakcja, zmapuj ją (inaczej koszty nie wejdą do portfela). Zignoruj, gdy opłaty ` +
-          `są w osobnym pliku lub osobnych wierszach.`,
+          `Kolumna „${(headers[feeCol] ?? '').trim()}” wygląda na prowizję, ale nie jest użyta. ` +
+          'Jeśli to prowizja od transakcji, wskaż ją, inaczej koszty nie wejdą do portfela. ' +
+          'Zignoruj, gdy opłaty są w osobnym pliku lub osobnych wierszach.',
       });
     }
   }
@@ -422,10 +420,9 @@ export function lintProfile(
       severity: 'warning',
       count: invalidSide + invalidQty,
       message:
-        `${invalidSide} wierszy trafiło do klasy „trade", ale kolumna strony nie ma wartości ` +
-        `kupna/sprzedaży${qtyNote} — to zwykle operacje gotówkowe (wpłaty, wypłaty, bonusy) ` +
-        `błędnie złapane zbyt ogólną regułą „trade". Dodaj dla nich reguły classify ` +
-        `(deposit/withdrawal/other), inaczej znikną z portfela.`,
+        `Wiersze bez kupna ani sprzedaży: ${invalidSide}${qtyNote}. ` +
+        'To zwykle wpłaty, wypłaty albo bonusy uznane za transakcje. Dodaj dla nich reguły, ' +
+        'inaczej nie wejdą do portfela.',
     });
   }
 
@@ -458,10 +455,9 @@ export function lintProfile(
           severity: 'warning',
           count: droppedRows,
           message:
-            `Około ${pct}% kwot z pliku (kol. „${(headers[amountCol] ?? '').trim()}") trafiło na ` +
-            `${droppedRows} wierszy ODRZUCONYCH — te pieniądze nie wejdą do portfela. Zwykle to ` +
-            `operacja gotówkowa bez pasującej reguły classify (np. wpłata). Sprawdź pominięte ` +
-            `wiersze i uzupełnij mapowanie.`,
+            `Około ${pct}% kwot z kolumny „${(headers[amountCol] ?? '').trim()}” nie wejdzie do portfela. ` +
+            `Są w pominiętych wierszach (${droppedRows}), zwykle to operacje gotówkowe bez reguły. ` +
+            'Sprawdź pominięte wiersze i uzupełnij mapowanie.',
         });
       }
     }

@@ -558,6 +558,17 @@ function hasCashRows(trade: DraftTradeMapping, sampleRows: string[][]): boolean 
   });
 }
 
+/** Czy wskazana kolumna waluty wystarcza: brak kodów, puste pola w transakcjach albo komplet. */
+export function currencyColumnState(
+  t: Pick<DraftTradeMapping, 'currencyCol' | 'quantityCol'>,
+  sampleRows: string[][],
+): 'none' | 'no-codes' | 'blanks' | 'ok' {
+  if (t.currencyCol < 0) return 'none';
+  const cell = (row: string[]) => (row[t.currencyCol] ?? '').trim();
+  if (!sampleRows.some((r) => CURRENCY_CODE.test(cell(r)))) return 'no-codes';
+  return sampleRows.some((r) => !cell(r) && looksNumeric(r[t.quantityCol] ?? '')) ? 'blanks' : 'ok';
+}
+
 /**
  * Oceń draft heurystyki na (zredagowanej) próbce: które pola wymagane udało się
  * pewnie zmapować, a o które trzeba dopytać. Sterownik UI „prowadź wynikiem":
@@ -587,15 +598,13 @@ export function scoreDraft(draft: ProfileDraft, sampleRows: string[][]): DraftSc
   // pole jest pewne dopiero, gdy użytkownik poda walutę. Dawne domyślne PLN zapisywało
   // zakup za 200 USD jako 200 PLN bez jednego pytania.
   const hasFallback = CURRENCY_CODE.test(t.currencyFallback.trim());
-  const blankCurrency = (row: string[]) =>
-    !(row[t.currencyCol] ?? '').trim() && looksNumeric(row[t.quantityCol] ?? '');
+  const columnState = currencyColumnState(t, sampleRows);
   const currencyStatus: FieldStatus =
-    t.currencyCol < 0
+    columnState === 'none'
       ? hasFallback
         ? 'ok'
         : 'missing'
-      : colVals(t.currencyCol).some((v) => CURRENCY_CODE.test(v)) &&
-          (hasFallback || !sampleRows.some(blankCurrency))
+      : columnState === 'ok' || (columnState === 'blanks' && hasFallback)
         ? 'ok'
         : 'uncertain';
 

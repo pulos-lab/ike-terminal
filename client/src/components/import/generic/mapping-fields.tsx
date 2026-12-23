@@ -60,6 +60,7 @@ interface ColumnSelectProps {
   onValue: (v: number) => void;
   allowNone?: boolean;
   placeholder?: string;
+  ariaLabel?: string;
 }
 
 export function ColumnSelect({
@@ -69,11 +70,12 @@ export function ColumnSelect({
   onValue,
   allowNone = true,
   placeholder = 'Wybierz kolumnę',
+  ariaLabel,
 }: ColumnSelectProps) {
   const example = value >= 0 ? exampleFor(sampleRows, value) : '';
   return (
     <Select value={String(value)} onValueChange={(v) => onValue(Number(v))}>
-      <SelectTrigger className={SELECT_TRIGGER}>
+      <SelectTrigger className={SELECT_TRIGGER} aria-label={ariaLabel}>
         {/*
          * Treść wybranej pozycji renderujemy sami (zamiast lustra pozycji listy), żeby
          * mogła się skracać: nazwa kolumny ma pierwszeństwo, przykład ustępuje jej miejsca.

@@ -18,16 +18,34 @@ describe('LintsPanel', () => {
       },
     ];
     render(<LintsPanel lints={lints} />);
-    expect(screen.getByText(/Do sprawdzenia przed zatwierdzeniem/)).toBeInTheDocument();
+    expect(screen.getByText('Do sprawdzenia (1)')).toBeInTheDocument();
     expect(screen.getByText(/Waluta rozliczenia przyjęta/)).toBeInTheDocument();
   });
 
-  it('przy samych info pokazuje „Uwagi do profilu"', () => {
+  it('przy samych info pokazuje „Warto wiedzieć"', () => {
     const lints: ProfileLint[] = [
       { code: 'needs-name-resolution', severity: 'info', message: 'Brak ISIN — rozpoznanie po nazwie.' },
     ];
     render(<LintsPanel lints={lints} />);
-    expect(screen.getByText('Uwagi do profilu')).toBeInTheDocument();
+    expect(screen.getByText('Warto wiedzieć')).toBeInTheDocument();
+  });
+
+  it('ostrzeżenia przed uwagami, pierwsze zdanie wyróżnione; „np." go nie kończy', () => {
+    const lints: ProfileLint[] = [
+      { code: 'needs-name-resolution', severity: 'info', message: 'Plik nie ma kodów ISIN.' },
+      {
+        code: 'payment-currency-assumed',
+        severity: 'warning',
+        message: 'Kupujesz np. akcje w USD. Wynik wyjdzie błędnie.',
+      },
+    ];
+    render(<LintsPanel lints={lints} />);
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toEqual([
+      'Kupujesz np. akcje w USD. Wynik wyjdzie błędnie.',
+      'Plik nie ma kodów ISIN.',
+    ]);
+    expect(screen.getByText('Kupujesz np. akcje w USD.')).toHaveClass('font-medium');
   });
 
   it('dokleja etykietę arkusza', () => {
