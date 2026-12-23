@@ -120,6 +120,11 @@ describe('formatWeight', () => {
 });
 
 describe('formatAxisAmount', () => {
+  it('ułamek poniżej zera to „0 zł”, nie „−0 zł”', () => {
+    expect(formatAxisAmount(-0.004)).toBe('0 zł');
+    expect(formatAxisAmount(-0.6)).toBe('\u22121 zł');
+  });
+
   it('polskie skróty na osi zamiast „275k PLN”', () => {
     expect(formatAxisAmount(275_000)).toBe('275 tys. zł');
     expect(formatAxisAmount(1_250_000)).toBe('1,3 mln zł');

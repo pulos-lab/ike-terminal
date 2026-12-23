@@ -125,7 +125,10 @@ export function HeroKPI({ history }: HeroKPIProps) {
           <span className={cn('font-medium tabular-nums', plColor(data.totalReturn))}>
             {data.totalReturn > 0 ? '+' : ''}
             {formatNumber(data.totalReturn, 0)} {currencySuffix(currency)}
-            <span className="ml-2">{formatPercent(data.totalReturnPct)}</span>
+            {/* Bez wpłat netto procent nie ma podstawy (serwer oddaje wtedy 0). */}
+            {data.totalInvested > 0 && (
+              <span className="ml-2">{formatPercent(data.totalReturnPct)}</span>
+            )}
           </span>
         </div>
       </div>

@@ -113,7 +113,7 @@ export function SellPositionDialog({ position, onClose }: Props) {
     onSuccess: () => {
       invalidatePortfolio(queryClient);
       toast.success(
-        `Sprzedano ${quantity} szt ${position ? displayOptionTicker(position.ticker) : ''} @ ${price}`,
+        `Sprzedano ${quantity} szt. ${position ? displayOptionTicker(position.ticker) : ''} po ${formatNumber(parseFloat(price))}`,
       );
       onClose();
     },

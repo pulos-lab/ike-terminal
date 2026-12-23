@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Info, Loader2 } from 'lucide-react';
 import type {
@@ -68,10 +68,26 @@ const SKIP_LABEL: Record<CorrelationSkipReason, string> = {
 /** Do tylu instrumentów komórki są powiększone. */
 const LARGE_CELLS_MAX = 8;
 /**
- * Powyżej tylu instrumentów macierz na telefonie się nie mieści (zmierzone: 7–8 pozycji
- * = 321–359 px przy ~309 px miejsca, przewijanie w bok) — zostają wnioski i listy.
+ * Powyżej tylu instrumentów pełna macierz na telefonie się nie mieści (zmierzone: 7–8
+ * pozycji = 321–359 px przy ~309 px miejsca, przewijanie w bok). Wtedy telefon pokazuje
+ * macierz tylu NAJWIĘKSZYCH pozycji — wcześniej znikała w całości i zostawały same listy.
  */
 const MAX_MOBILE_MATRIX = 6;
+const PHONE_QUERY = '(max-width: 639px)';
+
+/** Telefon = poniżej progu `sm` Tailwinda (640 px), czyli tam, gdzie macierz się nie mieści. */
+function useIsPhone(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      if (typeof window.matchMedia !== 'function') return () => {};
+      const mql = window.matchMedia(PHONE_QUERY);
+      mql.addEventListener('change', cb);
+      return () => mql.removeEventListener('change', cb);
+    },
+    () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}
 
 /** Podpis kolumny bez sufiksu giełdy (`VWCE.DE` → `VWCE`) — wąska kolumna; pełny ticker w `title` i w wierszach. */
 function shortTicker(ticker: string): string {
@@ -437,6 +453,7 @@ export function CorrelationCard({ positions }: Props) {
   const [frequency, setFrequency] = useState<CorrelationFrequency>('weekly');
   const [currency, setCurrency] = useState<CorrelationCurrencyMode>('local');
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
+  const isPhone = useIsPhone();
   const [view, setView] = useState<CorrelationView>('pairs');
 
   // Opcje (nieliniowe, krótkie) i obligacje (prawie płaska cena) nic tu nie mówią;
@@ -536,7 +553,13 @@ export function CorrelationCard({ positions }: Props) {
   // liniowo w pionie — 30 pozycji = wyższa niż ekran). Wnioski i listy liczą się
   // na pełnej macierzy (`stats`).
   const matrixView = data
-    ? limitMatrixToLargest(data.tickers, data.matrix, data.observations, weightByTicker)
+    ? limitMatrixToLargest(
+        data.tickers,
+        data.matrix,
+        data.observations,
+        weightByTicker,
+        isPhone ? MAX_MOBILE_MATRIX : HEATMAP_MAX_POSITIONS,
+      )
     : null;
   const heatmapData =
     data && matrixView
@@ -684,7 +707,6 @@ export function CorrelationCard({ positions }: Props) {
                         // min-w-0: element siatki ma domyślnie min-width:auto i szeroka macierz
                         // rozpychałaby kartę zamiast przewijać się w swoim overflow-x-auto.
                         'min-w-0 w-full max-w-[var(--heatmap-max)] @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2',
-                        viewN > MAX_MOBILE_MATRIX && 'hidden sm:block',
                       )}
                     >
                       {heatmapData && (
@@ -701,8 +723,8 @@ export function CorrelationCard({ positions }: Props) {
                         </p>
                         {matrixView && matrixView.hidden > 0 && (
                           <p className="text-[11px] text-muted-foreground">
-                            Macierz: {HEATMAP_MAX_POSITIONS} największych pozycji z {n}. Wnioski i
-                            listy obok liczone są dla wszystkich.
+                            Macierz: {viewN} największych pozycji z {n}. Wnioski i listy obok
+                            liczone są dla wszystkich.
                           </p>
                         )}
                       </div>

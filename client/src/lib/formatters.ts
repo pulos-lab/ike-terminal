@@ -57,7 +57,9 @@ export function formatAxisAmount(value: number, currency = 'PLN'): string {
   const sign = value < 0 ? MINUS : '';
   if (abs >= 1_000_000) return `${sign}${formatNumber(abs / 1_000_000, 1)} mln ${unit}`;
   if (abs >= 1_000) return `${sign}${formatNumber(abs / 1_000, 0)} tys. ${unit}`;
-  return `${sign}${formatNumber(abs, 0)} ${unit}`;
+  // Ułamek złotówki poniżej zera zaokrągla się do „0” — bez minusa, inaczej oś
+  // płaskiego wykresu pokazywała „−0 zł” pod „0 zł”.
+  return `${Math.round(abs) === 0 ? '' : sign}${formatNumber(abs, 0)} ${unit}`;
 }
 
 const SIGNED_2 = nf({

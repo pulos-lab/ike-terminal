@@ -320,7 +320,7 @@ export function AddTransactionDialog({
       toast.success(
         `Dodano ${side === 'K' ? 'kupno' : 'sprzedaż'} ${
           isOption && optParsed ? optionDisplayName(optParsed) : ticker
-        }: ${quantity} @ ${price}`,
+        }: ${quantity} szt. po ${formatNumber(parseFloat(price))}`,
       );
       if (data.id !== undefined) onCreated?.(data.id);
       onClose();
@@ -347,8 +347,8 @@ export function AddTransactionDialog({
         <DialogHeader>
           <DialogTitle>Dodaj transakcję</DialogTitle>
           <DialogDescription>
-            Ręczne dodanie transakcji (kupno lub sprzedaż). Wlicza się do MWR/XIRR. Dla sprzedaży z
-            otwartej pozycji użyj przycisku "Sprzedaj" w rzędzie pozycji.
+            Transakcja dodana ręcznie liczy się do wyniku portfela tak samo jak zaimportowana. Żeby
+            sprzedać papier, który już masz, użyj „Sprzedaj” przy jego pozycji.
           </DialogDescription>
         </DialogHeader>
 
@@ -408,8 +408,8 @@ export function AddTransactionDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="K">Kupno (K)</SelectItem>
-                <SelectItem value="S">Sprzedaż (S)</SelectItem>
+                <SelectItem value="K">Kupno</SelectItem>
+                <SelectItem value="S">Sprzedaż</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -423,7 +423,7 @@ export function AddTransactionDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="stock">Stock</SelectItem>
+                <SelectItem value="stock">Akcje</SelectItem>
                 <SelectItem value="etf">ETF</SelectItem>
                 <SelectItem value="cfd">CFD</SelectItem>
                 <SelectItem value="bond">Obligacja</SelectItem>
@@ -539,7 +539,7 @@ export function AddTransactionDialog({
               min="0"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="0.00"
+              placeholder="0,00"
               aria-invalid={!!fieldError('price')}
             />
             <FieldError error={fieldError('price')} />
@@ -585,7 +585,7 @@ export function AddTransactionDialog({
                 <SelectContent>
                   {PAYMENT_CURRENCIES.map((c) => (
                     <SelectItem key={c} value={c}>
-                      {c === 'auto' ? 'Auto (= waluta notowania)' : c}
+                      {c === 'auto' ? 'Jak waluta notowania' : c}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -598,8 +598,9 @@ export function AddTransactionDialog({
               <label className="text-xs text-muted-foreground">
                 Kurs przeliczenia {effectiveQuote}/{effectivePayment} *
                 <span className="text-[10px] ml-1 opacity-60">
-                  (live: {getLiveFxRate(effectiveQuote, effectivePayment) || '—'} — nadpisz kursem z
-                  broker'a jeśli różny)
+                  (bieżący:{' '}
+                  {getLiveFxRate(effectiveQuote, effectivePayment).replace('.', ',') || '—'} — wpisz
+                  kurs z potwierdzenia brokera, jeśli był inny)
                 </span>
               </label>
               <Input
@@ -608,7 +609,9 @@ export function AddTransactionDialog({
                 min="0"
                 value={fxRate}
                 onChange={(e) => setFxRate(e.target.value)}
-                placeholder={getLiveFxRate(effectiveQuote, effectivePayment) || '0.0000'}
+                placeholder={
+                  getLiveFxRate(effectiveQuote, effectivePayment).replace('.', ',') || '0,0000'
+                }
                 aria-invalid={!!fieldError('fxRate')}
               />
               <FieldError error={fieldError('fxRate')} />
@@ -622,9 +625,9 @@ export function AddTransactionDialog({
         </div>
 
         {spinOffWarning && (
-          <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+          <div className="rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
             <div className="flex gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
               <p>{spinOffWarning.message}</p>
             </div>
           </div>

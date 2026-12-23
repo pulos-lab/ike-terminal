@@ -121,8 +121,8 @@ export function AddDepositDialog({
           <DialogTitle>{isEdit ? 'Edytuj operację' : 'Dodaj wpłatę / wypłatę'}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? 'Zmień datę lub kwotę. Typ (wpłata/wypłata) jest niezmienny — żeby go zmienić usuń i dodaj nowy rekord.'
-              : 'Operacja zostanie dodana jako ręczna (source="manual"). Wlicza się do MWR/XIRR jako wpłata lub wypłata.'}
+              ? 'Zmień datę lub kwotę. Typu (wpłata/wypłata) nie da się zmienić — żeby go zmienić, usuń operację i dodaj nową.'
+              : 'Wpłaty i wypłaty dodane ręcznie liczą się do wpłat netto i do wyniku portfela, tak samo jak zaimportowane.'}
           </DialogDescription>
         </DialogHeader>
 
