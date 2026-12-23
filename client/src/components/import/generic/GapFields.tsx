@@ -1,29 +1,47 @@
-import { CheckCircle2 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
+import { CheckCircle2, CircleHelp } from 'lucide-react';
+import { countPl } from '@/lib/formatters';
 import {
-  currencyLikeColumn,
+  sideAssignmentOf,
+  sideColumnValues,
   type DraftScore,
   type ProfileDraft,
   type ScoredField,
 } from '@/lib/generic-profile-builder';
+import { CurrencyQuestion } from './CurrencyQuestion';
 import { ColumnSelect, DateFormatHint, DateFormatSelect, Field, FIELD_GRID } from './mapping-fields';
 import { SideMapping } from './SideMapping';
 
 /**
- * Karta „uzupełnij brakujące pola" (gałąź NEAR kreatora). Pokazuje TYLKO pola,
- * których heurystyka nie zmapowała pewnie (`score.gaps`), oraz zielone potwierdzenie
- * pól rozpoznanych — żeby nie przytłaczać pełnym formularzem. Edytuje ten sam
- * `ProfileDraft` co pełny `MappingEditor`, więc „Pokaż podgląd" działa tak samo.
+ * Karta „uzupełnij brakujące pola" (gałąź NEAR kreatora). Pyta TYLKO o pola, których
+ * heurystyka nie zmapowała pewnie (`score.gaps`), a rozpoznane wymienia w jednej linijce.
+ * Edytuje ten sam `ProfileDraft` co pełny `MappingEditor`, więc „Pokaż podgląd" działa
+ * tak samo.
+ *
+ * Zadane pytanie ZOSTAJE na ekranie po odpowiedzi: dawniej pole znikało w połowie
+ * wpisywania i nie dało się poprawić wyboru. Montować z `key` per tabela.
  */
 
-const FIELD_LABELS: Record<ScoredField, string> = {
-  date: 'Data transakcji',
-  paperName: 'Nazwa papieru / ticker',
-  quantity: 'Ilość',
-  price: 'Cena',
-  currency: 'Waluta',
-  side: 'Kupno czy sprzedaż?',
+const ORDER: ScoredField[] = ['date', 'paperName', 'quantity', 'price', 'side', 'currency'];
+
+const FIELDS: Record<ScoredField, { label: string; recognized: string; todo: string }> = {
+  date: { label: 'Data transakcji', recognized: 'data', todo: 'wskaż datę' },
+  paperName: { label: 'Nazwa papieru / ticker', recognized: 'papier', todo: 'wskaż papier' },
+  quantity: { label: 'Ilość', recognized: 'ilość', todo: 'wskaż ilość' },
+  price: { label: 'Cena', recognized: 'cena', todo: 'wskaż cenę' },
+  side: {
+    label: 'Kupno i sprzedaż',
+    recognized: 'kupno i sprzedaż',
+    todo: 'wskaż kupno i sprzedaż',
+  },
+  currency: { label: 'Waluta', recognized: 'waluta', todo: 'podaj walutę' },
 };
+
+const COLUMN_KEYS = {
+  paperName: 'paperNameCol',
+  quantity: 'quantityCol',
+  price: 'priceCol',
+} as const;
 
 interface Props {
   draft: ProfileDraft;
@@ -32,170 +50,103 @@ interface Props {
   onChange: (next: ProfileDraft) => void;
 }
 
+const sideKey = ({ trade: t }: ProfileDraft) =>
+  JSON.stringify([t.sideStrategy, t.sideCol, t.buyValues, t.sellValues]);
+
 export function GapFields({ draft, sampleRows, score, onChange }: Props) {
+  const [initial] = useState({ gaps: score.gaps, side: sideKey(draft) });
   const setTrade = (patch: Partial<ProfileDraft['trade']>) =>
     onChange({ ...draft, trade: { ...draft.trade, ...patch } });
-  const colProps = { headers: draft.headers, sampleRows };
 
-  const recognized = (
-    ['date', 'paperName', 'quantity', 'price', 'currency', 'side'] as ScoredField[]
-  )
-    .filter((f) => score.fields[f] === 'ok')
-    .map((f) =>
-      // Wpisana waluta znika z pytań po trzeciej literze — pokaż, co zostało przyjęte.
-      f === 'currency' && draft.trade.currencyCol < 0
-        ? `${FIELD_LABELS.currency}: ${draft.trade.currencyFallback.trim().toUpperCase()}`
-        : FIELD_LABELS[f],
+  // Ocena zna tylko typowe nazwy (K/S, BUY/SELL), więc „Nabycie" przypisane ręcznie
+  // zostawałoby luką na zawsze.
+  const sideAssigned =
+    sideKey(draft) !== initial.side &&
+    draft.trade.sideStrategy === 'column' &&
+    sideColumnValues(sampleRows, draft.trade.sideCol).some(
+      (v) => sideAssignmentOf(draft.trade, v) !== 'skip',
     );
+  const open = score.gaps.filter((f) => !(f === 'side' && sideAssigned));
+  const asked = ORDER.filter((f) => initial.gaps.includes(f) || score.gaps.includes(f));
+  const recognized = ORDER.filter((f) => !asked.includes(f)).map((f) => FIELDS[f].recognized);
+  const columns = asked.filter((f) => f !== 'side' && f !== 'currency');
 
   return (
-    <div className="space-y-3">
-      {recognized.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {recognized.map((label) => (
-            <span key={label} className="inline-flex items-center gap-1">
-              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-              {label}
-            </span>
-          ))}
+    <div className="space-y-4 rounded-md border border-border bg-muted/30 p-4">
+      <div className="space-y-1">
+        <p role="status" className="flex items-start gap-2 text-sm font-semibold">
+          {open.length === 0 ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+          ) : (
+            <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          )}
+          {open.length === 0
+            ? 'Wszystko gotowe, możesz pokazać podgląd'
+            : `Prawie gotowe, ${
+                open.length === 1
+                  ? FIELDS[open[0]].todo
+                  : `uzupełnij ${countPl(open.length, 'pole', 'pola', 'pól')}`
+              }`}
+        </p>
+        {recognized.length > 0 && (
+          <p className="pl-6 text-xs text-muted-foreground">Rozpoznane: {recognized.join(', ')}.</p>
+        )}
+      </div>
+
+      {columns.length > 0 && (
+        <div className={FIELD_GRID}>
+          {columns.map((field) => {
+            if (field === 'date') {
+              return (
+                <div key="date" className="contents">
+                  <Field label={FIELDS.date.label}>
+                    <ColumnSelect
+                      headers={draft.headers}
+                      sampleRows={sampleRows}
+                      value={draft.trade.dateCol}
+                      onValue={(v) => setTrade({ dateCol: v })}
+                      allowNone={false}
+                    />
+                  </Field>
+                  <Field label="Format daty">
+                    <DateFormatSelect
+                      value={draft.trade.dateFormat}
+                      onValue={(v) => setTrade({ dateFormat: v })}
+                    />
+                    <DateFormatHint
+                      sampleRows={sampleRows}
+                      col={draft.trade.dateCol}
+                      format={draft.trade.dateFormat}
+                    />
+                  </Field>
+                </div>
+              );
+            }
+            const key = COLUMN_KEYS[field as keyof typeof COLUMN_KEYS];
+            return (
+              <Field key={field} label={FIELDS[field].label}>
+                <ColumnSelect
+                  headers={draft.headers}
+                  sampleRows={sampleRows}
+                  value={draft.trade[key]}
+                  onValue={(v) => setTrade({ [key]: v })}
+                  allowNone={false}
+                />
+              </Field>
+            );
+          })}
         </div>
       )}
 
-      <div className={FIELD_GRID}>
-        {score.gaps.map((field) => {
-          if (field === 'side')
-            return (
-              <SideField key="side" draft={draft} sampleRows={sampleRows} setTrade={setTrade} />
-            );
-          if (field === 'date') {
-            return (
-              <div key="date" className="contents">
-                <Field label={FIELD_LABELS.date}>
-                  <ColumnSelect
-                    {...colProps}
-                    value={draft.trade.dateCol}
-                    onValue={(v) => setTrade({ dateCol: v })}
-                    allowNone={false}
-                  />
-                </Field>
-                <Field label="Format daty">
-                  <DateFormatSelect
-                    value={draft.trade.dateFormat}
-                    onValue={(v) => setTrade({ dateFormat: v })}
-                  />
-                  <DateFormatHint
-                    sampleRows={sampleRows}
-                    col={draft.trade.dateCol}
-                    format={draft.trade.dateFormat}
-                  />
-                </Field>
-              </div>
-            );
-          }
-          if (field === 'currency') {
-            return (
-              <CurrencyField
-                key="currency"
-                draft={draft}
-                sampleRows={sampleRows}
-                setTrade={setTrade}
-              />
-            );
-          }
-          const map: Record<'paperName' | 'quantity' | 'price', keyof ProfileDraft['trade']> = {
-            paperName: 'paperNameCol',
-            quantity: 'quantityCol',
-            price: 'priceCol',
-          };
-          const key = map[field as 'paperName' | 'quantity' | 'price'];
-          return (
-            <Field key={field} label={FIELD_LABELS[field]}>
-              <ColumnSelect
-                {...colProps}
-                value={draft.trade[key] as number}
-                onValue={(v) => setTrade({ [key]: v })}
-                allowNone={false}
-              />
-            </Field>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Waluta: kolumna z pliku albo jedna dla całego pliku. Nie podstawiamy PLN — zakup
- * w dolarach wszedłby wtedy po cichu jako złotowy.
- */
-function CurrencyField({
-  draft,
-  sampleRows,
-  setTrade,
-}: {
-  draft: ProfileDraft;
-  sampleRows: string[][];
-  setTrade: (patch: Partial<ProfileDraft['trade']>) => void;
-}) {
-  const { currencyCol, currencyFallback } = draft.trade;
-  const suggested = currencyCol < 0 ? currencyLikeColumn(draft.headers, sampleRows) : -1;
-  return (
-    <div className="space-y-3 rounded-md border border-warning/30 bg-warning/5 p-3 sm:col-span-2">
-      <p className="text-xs text-muted-foreground">
-        {currencyCol < 0
-          ? 'Nie wiemy, w jakiej walucie są ceny. Wskaż kolumnę z walutą albo wpisz jedną walutę dla całego pliku.'
-          : 'W tej kolumnie nie każda transakcja ma kod waluty. Wpisz walutę dla pustych komórek albo wskaż inną kolumnę.'}
-      </p>
-      {suggested >= 0 && (
-        <button
-          type="button"
-          onClick={() => setTrade({ currencyCol: suggested })}
-          className="text-left text-xs text-primary underline-offset-2 hover:underline"
-        >
-          Użyj kolumny „{draft.headers[suggested]}”, zawiera kody walut
-        </button>
+      {asked.includes('side') && (
+        <div className="space-y-2.5">
+          <p className="text-sm font-medium">Które wiersze to kupno, a które sprzedaż?</p>
+          <SideMapping draft={draft} sampleRows={sampleRows} setTrade={setTrade} />
+        </div>
       )}
-      <div className={FIELD_GRID}>
-        <Field label="Kolumna z walutą">
-          <ColumnSelect
-            headers={draft.headers}
-            sampleRows={sampleRows}
-            value={currencyCol}
-            onValue={(v) => setTrade({ currencyCol: v })}
-          />
-        </Field>
-        <Field label={currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}>
-          <Input
-            className="h-8 text-xs uppercase placeholder:normal-case"
-            maxLength={3}
-            placeholder="np. PLN"
-            aria-label={currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}
-            value={currencyFallback}
-            onChange={(e) => setTrade({ currencyFallback: e.target.value })}
-          />
-        </Field>
-      </div>
-    </div>
-  );
-}
-
-/** Mini-formularz strony K/S w ramce ostrzeżenia — sam formularz dzieli z pełnym edytorem. */
-function SideField({
-  draft,
-  sampleRows,
-  setTrade,
-}: {
-  draft: ProfileDraft;
-  sampleRows: string[][];
-  setTrade: (patch: Partial<ProfileDraft['trade']>) => void;
-}) {
-  return (
-    <div className="space-y-3 rounded-md border border-warning/30 bg-warning/5 p-3 sm:col-span-2">
-      <p className="text-xs text-muted-foreground">
-        Nie rozpoznaliśmy automatycznie, które wiersze to kupno, a które sprzedaż — wskaż to
-        poniżej.
-      </p>
-      <SideMapping draft={draft} sampleRows={sampleRows} setTrade={setTrade} />
+      {asked.includes('currency') && (
+        <CurrencyQuestion draft={draft} sampleRows={sampleRows} setTrade={setTrade} />
+      )}
     </div>
   );
 }

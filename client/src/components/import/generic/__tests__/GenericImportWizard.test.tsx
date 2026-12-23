@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GenericImportWizard } from '../GenericImportWizard';
 import { api } from '@/lib/api-client';
@@ -128,7 +128,7 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     expect(await screen.findByText(/Prawie gotowe/)).toBeInTheDocument();
     // Pyta tylko o stronę K/S; nie wyświetla pełnego formularza AI.
     expect(screen.getByText(/które wiersze to kupno/i)).toBeInTheDocument();
-    expect(screen.queryByText('Automatyczne mapowanie (AI)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wygeneruj mapowanie \(AI\)/ })).toBeNull();
     expect(screen.getByText(/Złożony format\?/)).toBeInTheDocument();
     // Bez auto-rozwiązania nie wołamy podglądu, dopóki user nie kliknie.
     expect(mockedApi.genericPreviewDocuments).not.toHaveBeenCalled();
@@ -149,8 +149,8 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
 
     expect(await screen.findByText(/Plik wygląda na operacje/)).toBeInTheDocument();
     // Boks AI prominentny + przełącznik pokazuje zasiane reguły.
-    expect(screen.getByText('Automatyczne mapowanie (AI)')).toBeInTheDocument();
-    expect(screen.getByText(/Edytuj reguły ręcznie/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wygeneruj mapowanie \(AI\)/ })).toBeVisible();
+    expect(screen.getByText(/Ustaw reguły ręcznie/)).toBeInTheDocument();
   });
 
   const OK_PREVIEW = {
@@ -172,14 +172,19 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     mockedApi.genericPreviewDocuments.mockResolvedValue(OK_PREVIEW);
     renderWizard();
 
-    expect(await screen.findByText(/w jakiej walucie są ceny/)).toBeInTheDocument();
+    expect(await screen.findByText('W jakiej walucie są ceny?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pokaż podgląd' }));
     expect(await screen.findByText(/podaj walutę całego pliku/)).toBeInTheDocument();
     expect(mockedApi.genericPreviewDocuments).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText('Waluta całego pliku'), { target: { value: 'usd' } });
+    fireEvent.change(screen.getByLabelText('Waluta całego pliku: inny kod'), {
+      target: { value: 'chf' },
+    });
+    // Odpowiedź czyści błąd, a pytanie zostaje, żeby dało się ją zmienić.
+    expect(screen.queryByText(/podaj walutę całego pliku/)).not.toBeInTheDocument();
     expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
-    expect(screen.getByText('Waluta: USD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+    expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Pokaż podgląd' }));
     expect(await screen.findByText(/Transakcje \(2\)/)).toBeInTheDocument();
     const [, inputs] = mockedApi.genericPreviewDocuments.mock.calls[0];
@@ -197,8 +202,45 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
       ),
     );
     renderWizard();
-    fireEvent.click(await screen.findByRole('button', { name: /Użyj kolumny „Settled in”/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Waluta z kolumny „Settled in”' }));
     expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
+    expect(screen.getByText(/a nie waluta rozliczenia/)).toBeInTheDocument();
+    // Zmiana zdania: kolumna znika, a kreator znów czeka na walutę.
+    fireEvent.click(screen.getByRole('radio', { name: 'Jedna waluta w całym pliku' }));
+    expect(screen.getByText(/Prawie gotowe, podaj walutę/)).toBeInTheDocument();
+  });
+
+  it('puste pola w kolumnie waluty → pyta o walutę tych wierszy', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(
+      csvAnalysis(
+        ['Data', 'Papier', 'K/S', 'Ilość', 'Cena', 'Waluta'],
+        [
+          ['2026-01-05', 'AAA', 'K', '2', '100,00', 'USD'],
+          ['2026-01-06', 'BBB', 'S', '1', '50,00', ''],
+        ],
+      ),
+    );
+    renderWizard();
+    const blanks = await screen.findByRole('group', { name: 'Waluta pustych komórek' });
+    fireEvent.click(within(blanks).getByRole('button', { name: 'EUR' }));
+    expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
+  });
+
+  it('ręcznie przypisane kupno i sprzedaż zamyka pytanie', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(
+      csvAnalysis(
+        ['Data', 'Papier', 'Typ transakcji', 'Ilość', 'Cena', 'Waluta'],
+        [
+          ['2026-01-05', 'PPK', 'dopłata roczna', '2', '100,00', 'PLN'],
+          ['2026-01-06', 'PPK', 'dopłata roczna', '1', '50,00', 'PLN'],
+        ],
+      ),
+    );
+    renderWizard();
+    expect(await screen.findByText(/Prawie gotowe, wskaż kupno/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Kupno' }));
+    expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
+    expect(screen.getByText(/Które wiersze to kupno/)).toBeInTheDocument();
   });
 
   const MIXED_FILE = csvAnalysis(
@@ -216,16 +258,16 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     expect(
       await screen.findByText('Plik zawiera transakcje i operacje gotówkowe'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Automatyczne mapowanie (AI)')).toBeInTheDocument();
-    expect(screen.getByText(/Edytuj reguły ręcznie \(2 zasugerowanych\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wygeneruj mapowanie \(AI\)/ })).toBeVisible();
+    expect(screen.getByText('Ustaw reguły ręcznie (2 gotowe)')).toBeInTheDocument();
     expect(mockedApi.genericPreviewDocuments).not.toHaveBeenCalled();
   });
 
   it('plik mieszany bez AI → zostają gotowe reguły do sprawdzenia', async () => {
     mockedApi.genericAnalyze.mockResolvedValue({ ...MIXED_FILE, aiService: null });
     renderWizard();
-    expect(await screen.findByText(/Sprawdź reguły ręcznie poniżej/)).toBeInTheDocument();
-    expect(screen.queryByText('Automatyczne mapowanie (AI)')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Sprawdź reguły:/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wygeneruj mapowanie \(AI\)/ })).toBeNull();
   });
 
   const CASH_FILE = csvAnalysis(
@@ -238,7 +280,7 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     mockedApi.genericGenerateProfile.mockResolvedValue({ error: 'stop' });
     renderWizard();
 
-    expect(await screen.findAllByText(/Anthropic, serwery poza UE/)).toHaveLength(2);
+    expect(await screen.findByText(/Anthropic, serwery poza UE/)).toBeInTheDocument();
     expect(screen.queryByText(/serwer w UE/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Wygeneruj mapowanie/ }));
@@ -253,15 +295,15 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
   it('serwer w UE → zgoda bez wzmianki o Anthropic', async () => {
     mockedApi.genericAnalyze.mockResolvedValue({ ...CASH_FILE, aiService: 'eu' });
     renderWizard();
-    expect(await screen.findAllByText(/serwer w UE/)).toHaveLength(2);
+    expect(await screen.findByText(/serwer w UE/)).toBeInTheDocument();
     expect(screen.queryByText(/Anthropic/)).not.toBeInTheDocument();
   });
 
   it('AI wyłączone → nie proponujemy go, zostaje ręczne mapowanie', async () => {
     mockedApi.genericAnalyze.mockResolvedValue({ ...CASH_FILE, aiService: null });
     renderWizard();
-    expect(await screen.findByText(/Zmapuj je regułami ręcznie/)).toBeInTheDocument();
-    expect(screen.queryByText('Automatyczne mapowanie (AI)')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Ustaw reguły, które wiersze/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wygeneruj mapowanie \(AI\)/ })).toBeNull();
   });
 
   it('„Wróć do mapowania" wczytuje rozpoznane mapowanie do edytora (reverse-map)', async () => {

@@ -163,9 +163,17 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
     [step, draft, current],
   );
   /** Tryb reguł = plik operacji; etykieta przełącznika edytora to sygnalizuje. */
+  const fileKind: FileKind = mixedFile ? 'mixed' : draft?.mode === 'rules' ? 'cash' : 'unknown';
+  const manualOnly = initialVerdict === 'incomplete' && !aiService;
+  const editorOpen = showAllFields || manualOnly;
+  const aiFirst = initialVerdict === 'incomplete' && !editorOpen && !editingSource;
+  const changeDraft = (next: ProfileDraft) => {
+    setDraft(next);
+    setMappingErrors([]);
+  };
   const manualToggleLabel =
     draft?.mode === 'rules' && draft.classify.length > 0
-      ? `Edytuj reguły ręcznie (${draft.classify.length} zasugerowanych)`
+      ? `Ustaw reguły ręcznie (${countPl(draft.classify.length, 'gotowa', 'gotowe', 'gotowych')})`
       : 'Edytuj wszystkie pola ręcznie';
 
   /** Plik źródłowy danej tabeli (po nazwie); fallback do pierwszego (legacy 1-plik). */
@@ -555,7 +563,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
       <DialogContent
         className={`${step === 'preview' ? 'sm:max-w-4xl' : 'sm:max-w-3xl'} max-h-[88vh] overflow-y-auto`}
       >
-        <DialogHeader>
+        <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2">
             Import uniwersalny
             <Badge variant="info">beta</Badge>
@@ -574,7 +582,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
         )}
 
         {step === 'mapping' && draft && current && (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             {multiDoc && (
               <p className="text-xs text-muted-foreground">
                 Mapujesz tabelę <span className="font-medium">„{docLabel(current.analysis)}"</span>{' '}
@@ -604,62 +612,34 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
                 />
               )}
 
-            {/* INCOMPLETE: nietypowy układ / plik operacji → prowadź AI (CTA niżej). */}
-            {!editingSource && initialVerdict === 'incomplete' && (
-              <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-1">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  {mixedFile
-                    ? 'Plik zawiera transakcje i operacje gotówkowe'
-                    : draft.mode === 'rules'
-                      ? 'Plik wygląda na operacje gotówkowe'
-                      : 'Nie rozpoznaliśmy układu automatycznie'}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {mixedFile
-                    ? 'Obok kupna i sprzedaży są w nim np. dywidendy, wpłaty albo opłaty. ' +
-                      (aiService
-                        ? 'Najpewniej rozdzieli je automat — albo sprawdź reguły ręcznie poniżej.'
-                        : 'Sprawdź reguły ręcznie poniżej.')
-                    : draft.mode === 'rules'
-                    ? 'Zawiera różne typy wierszy (dywidendy, wpłaty, opłaty…). ' +
-                      (aiService
-                        ? 'Najpewniej rozpozna je automat — albo zmapuj regułami ręcznie poniżej.'
-                        : 'Zmapuj je regułami ręcznie poniżej.')
-                    : 'Układ kolumn jest nietypowy. ' +
-                      (aiService
-                        ? 'Najszybciej rozpozna go automat — albo uzupełnij mapowanie ręcznie poniżej.'
-                        : 'Uzupełnij mapowanie ręcznie poniżej.')}
-                </p>
-              </div>
-            )}
-
             {/* NEAR: karta „uzupełnij brakujące pola" — pyta tylko o luki. */}
             {!editingSource && initialVerdict === 'near' && liveScore && (
-              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <CheckCircle className="h-4 w-4 text-success" />
-                  {liveScore.gaps.length === 0
-                    ? 'Wszystko gotowe — pokaż podgląd'
-                    : liveScore.gaps.length === 1 && liveScore.gaps[0] === 'side'
-                      ? 'Prawie gotowe — wskaż kupno i sprzedaż'
-                      : `Prawie gotowe — uzupełnij ${liveScore.gaps.length} ${pluralFields(liveScore.gaps.length)}`}
-                </div>
-                <GapFields
-                  draft={draft}
-                  sampleRows={current.analysis.sampleRows}
-                  score={liveScore}
-                  onChange={setDraft}
-                />
-              </div>
+              <GapFields
+                key={cursor}
+                draft={draft}
+                sampleRows={current.analysis.sampleRows}
+                score={liveScore}
+                onChange={changeDraft}
+              />
             )}
 
-            {/* Boks AI: prominentnie przy incomplete; przy near za cichym linkiem. */}
+            {/* INCOMPLETE: jeden komunikat — co to za plik i co dalej (AI albo ręcznie). */}
+            {!editingSource && initialVerdict === 'incomplete' && !aiService && (
+              <div className="space-y-1 rounded-md border border-border bg-muted/30 p-4">
+                <p className="text-sm font-semibold">{FILE_KIND_COPY[fileKind].title}</p>
+                <p className="text-xs text-muted-foreground">{FILE_KIND_COPY[fileKind].manual}</p>
+              </div>
+            )}
             {!editingSource && aiService && (initialVerdict === 'incomplete' || showAiBox) && (
               <AiMappingBox
+                title={
+                  initialVerdict === 'incomplete'
+                    ? FILE_KIND_COPY[fileKind].title
+                    : 'Automatyczne mapowanie (AI)'
+                }
+                lead={FILE_KIND_COPY[fileKind].ai}
                 service={aiService}
                 analysis={current.analysis}
-                multiDoc={multiDoc}
                 consent={aiConsent}
                 onConsent={setAiConsent}
                 busy={aiBusy}
@@ -669,45 +649,36 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
               />
             )}
             {!editingSource && aiService && initialVerdict === 'near' && !showAiBox && (
-              <button
-                type="button"
-                onClick={() => setShowAiBox(true)}
-                className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-              >
+              <button type="button" onClick={() => setShowAiBox(true)} className={TEXT_LINK}>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 Złożony format? Wygeneruj mapowanie przez AI
               </button>
             )}
 
             {/* Pełny edytor — domyślnie zwinięty (progresywne ujawnianie). */}
-            {!editingSource && showAllFields && (
-              <div className="space-y-2">
-                <MappingEditor
-                  draft={draft}
-                  sampleRows={current.analysis.sampleRows}
-                  onChange={setDraft}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowAllFields(false)}
-                  className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-                >
-                  Ukryj wszystkie pola
-                </button>
-              </div>
+            {!editingSource && editorOpen && (
+              <MappingEditor
+                draft={draft}
+                sampleRows={current.analysis.sampleRows}
+                onChange={changeDraft}
+              />
             )}
-            {!editingSource && !showAllFields && (
+            {!editingSource && !manualOnly && (
               <button
                 type="button"
-                onClick={() => setShowAllFields(true)}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                aria-expanded={editorOpen}
+                onClick={() => setShowAllFields(!showAllFields)}
+                className={TEXT_LINK}
               >
-                <Settings2 className="h-3.5 w-3.5" />
-                {manualToggleLabel}
+                <Settings2 className="h-3.5 w-3.5" aria-hidden />
+                {showAllFields ? 'Ukryj wszystkie pola' : manualToggleLabel}
               </button>
             )}
 
             {mappingErrors.length > 0 && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 space-y-1">
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/5 p-3 space-y-1">
                 {mappingErrors.map((e, i) => (
                   <div key={i} className="flex items-start gap-2 text-sm text-destructive">
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -723,11 +694,18 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
                   Wróć bez zmian
                 </Button>
               ) : (
-                <Button variant="outline" onClick={() => onOpenChange(false)}>
+                <Button
+                  variant={aiFirst ? 'ghost' : 'outline'}
+                  onClick={() => onOpenChange(false)}
+                >
                   Anuluj
                 </Button>
               )}
-              <Button onClick={handleSheetMapped}>
+              {/* Gdy na pierwszym planie jest AI, to jego przycisk jest głównym krokiem. */}
+              <Button
+                variant={aiFirst ? 'outline' : 'default'}
+                onClick={handleSheetMapped}
+              >
                 {multiDoc && cursor < sheets.length - 1
                   ? `Dalej — tabela ${cursor + 2}/${sheets.length}`
                   : 'Pokaż podgląd'}
@@ -737,7 +715,7 @@ export function GenericImportWizard({ files, open, onOpenChange, onKnownBroker }
         )}
 
         {step === 'preview' && preview && (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <MessagesList messages={messages} />
             {preview.sheetSummaries && preview.sheetSummaries.length > 1 && (
               <div className="rounded-md border border-border bg-muted/20 p-2.5 text-xs space-y-1">
@@ -809,13 +787,28 @@ function toSheetInputs(works: SheetWork[]): GenericSheetProfileInput[] {
     }));
 }
 
-/** Polska odmiana rzeczownika „pole" wg liczby (1 pole / 2–4 pola / 5+ pól). */
-function pluralFields(n: number): string {
-  if (n === 1) return 'pole';
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  return mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20) ? 'pola' : 'pól';
-}
+const TEXT_LINK =
+  'flex items-center gap-1.5 rounded-sm py-1 text-left text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+
+/** Czego nie dało się rozpoznać od razu — jeden komunikat na rodzaj pliku. */
+type FileKind = 'mixed' | 'cash' | 'unknown';
+const FILE_KIND_COPY: Record<FileKind, { title: string; ai: string; manual: string }> = {
+  mixed: {
+    title: 'Plik zawiera transakcje i operacje gotówkowe',
+    ai: 'AI oddzieli kupna i sprzedaże od dywidend, wpłat i opłat.',
+    manual: 'Obok kupna i sprzedaży są w nim np. dywidendy, wpłaty albo opłaty. Sprawdź reguły:',
+  },
+  cash: {
+    title: 'Plik wygląda na operacje gotówkowe',
+    ai: 'AI rozpozna, które wiersze to dywidendy, wpłaty, wypłaty i opłaty.',
+    manual: 'Ustaw reguły, które wiersze to dywidendy, wpłaty, wypłaty i opłaty:',
+  },
+  unknown: {
+    title: 'Nie rozpoznaliśmy układu pliku',
+    ai: 'AI dopasuje kolumny z pliku do daty, papieru, ilości, ceny i pozostałych pól.',
+    manual: 'Wskaż, w których kolumnach są data, papier, ilość i cena:',
+  },
+};
 
 /** Baner nad edytorem przy wczytaniu istniejącego mapowania (reverse-map). */
 function EditingSourceBanner({ lossy }: { lossy: string[] }) {
@@ -890,9 +883,10 @@ function SuggestionsBox({
 
 /** Boks generacji mapowania przez AI (zgoda + zredagowana próbka + przycisk). */
 function AiMappingBox({
+  title,
+  lead,
   service,
   analysis,
-  multiDoc,
   consent,
   onConsent,
   busy,
@@ -900,9 +894,10 @@ function AiMappingBox({
   error,
   onGenerate,
 }: {
+  title: string;
+  lead: string;
   service: AiService;
   analysis: GenericSheetAnalysis;
-  multiDoc: boolean;
   consent: boolean;
   onConsent: (v: boolean) => void;
   busy: boolean;
@@ -911,76 +906,71 @@ function AiMappingBox({
   onGenerate: () => void;
 }) {
   return (
-    <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2.5">
-      <div className="flex items-center gap-2 text-sm font-semibold">
-        <Sparkles className="h-4 w-4 text-primary" />
-        Automatyczne mapowanie (AI)
+    <div className="space-y-3 rounded-md border border-primary/40 bg-primary/5 p-4">
+      <div className="space-y-1">
+        <p className="flex items-start gap-2 text-sm font-semibold">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          {title}
+        </p>
+        <p className="text-sm text-muted-foreground">{lead} Wynik sprawdzisz przed importem.</p>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Zamiast mapować ręcznie, możesz wygenerować mapowanie automatycznie. Do usługi AI{' '}
-        {`(${AI_SERVICE_LABEL[service]})`} trafią{' '}
-        <span className="font-medium">
-          wyłącznie zredagowane fragmenty {multiDoc ? 'tej tabeli' : 'pliku'}: nazwy kolumn,
-          poniższa próbka, listy unikalnych wartości kolumn (np. typy operacji) oraz pojedyncze
-          wiersze potrzebne do poprawy mapowania — wszystko po tej samej redakcji
-        </span>{' '}
-        — nigdy cały plik ani dane osobowe (numery rachunków, nazwiska i e-maile są maskowane).
-      </p>
-      <details className="text-xs">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-          Zobacz dokładnie, co zostanie wysłane
-        </summary>
-        <pre className="mt-2 max-h-40 overflow-auto rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
-          {[
-            analysis.headers.join(analysis.delimiter),
-            ...analysis.sampleRows.map((r) => r.join(analysis.delimiter)),
-          ].join('\n')}
-        </pre>
-      </details>
-      <label className="flex items-start gap-2 text-xs">
+      <div className="space-y-1.5 text-xs text-muted-foreground">
+        <p className="max-w-[75ch]">
+          Wyślemy nazwy kolumn, wybrane wiersze i listy wartości z kolumn, nigdy cały plik. Numery
+          rachunków, nazwiska i e-maile są maskowane.
+        </p>
+        <details>
+          <summary className="cursor-pointer py-0.5 hover:text-foreground">
+            Zobacz, co zostanie wysłane
+          </summary>
+          <pre className="mt-2 max-h-40 overflow-auto rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed text-foreground">
+            {[
+              analysis.headers.join(analysis.delimiter),
+              ...analysis.sampleRows.map((r) => r.join(analysis.delimiter)),
+            ].join('\n')}
+          </pre>
+          <p className="mt-2 max-w-[75ch]">
+            Do tego listy unikalnych wartości z kolumn (np. typy operacji) i pojedyncze wiersze
+            potrzebne do poprawy mapowania, zamaskowane tak samo.
+          </p>
+        </details>
+      </div>
+      <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
-          className="mt-0.5"
+          className="mt-0.5 size-4 shrink-0 accent-primary dark:[color-scheme:dark]"
           checked={consent}
+          disabled={busy}
           onChange={(e) => onConsent(e.target.checked)}
         />
         <span>
-          Zgadzam się na wysłanie powyższej zredagowanej próbki do usługi AI{' '}
-          {`(${AI_SERVICE_LABEL[service]})`} w celu wygenerowania mapowania.
+          Zgadzam się na wysłanie tych danych do usługi AI{' '}
+          {`(${AI_SERVICE_LABEL[service]})`}.
         </span>
       </label>
-      <div className="flex items-center gap-3">
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 text-xs"
-          disabled={!consent || busy}
-          onClick={onGenerate}
-        >
-          {busy ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-              Generowanie… {elapsed}s
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-              Wygeneruj mapowanie (AI)
-            </>
-          )}
-        </Button>
-        {error && (
-          <span className="text-xs text-warning flex items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            {error}
-          </span>
+      <Button className="w-full sm:w-auto" disabled={!consent || busy} onClick={onGenerate}>
+        {busy ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Generowanie… {elapsed}s
+          </>
+        ) : (
+          <>
+            <Sparkles className="h-4 w-4" aria-hidden />
+            Wygeneruj mapowanie (AI)
+          </>
         )}
-      </div>
+      </Button>
+      {error && (
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          {error}
+        </p>
+      )}
       {busy && (
-        <p className="text-xs text-muted-foreground">
-          AI analizuje strukturę i sprawdza wynik na realnej próbce. Zwykle trwa to do minuty; przy
-          złożonych formatach model dostaje feedback i poprawia mapowanie — to może potrwać do
-          kilku minut. Możesz nie zamykać tego okna i poczekać.
+        <p className="max-w-[75ch] text-xs text-muted-foreground">
+          AI układa mapowanie i sprawdza je na Twoim pliku. Zwykle trwa to do minuty, przy złożonych
+          plikach do kilku minut. Nie zamykaj tego okna.
         </p>
       )}
     </div>

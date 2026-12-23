@@ -28,6 +28,8 @@ interface Props {
   result: GenericPreviewResult;
 }
 
+const TAB = 'px-1 text-xs sm:px-2 sm:text-sm';
+
 export function PreviewTable({ result }: Props) {
   const txTotal = result.transactions?.total ?? 0;
   const opsTotal = result.operations?.total ?? 0;
@@ -46,15 +48,16 @@ export function PreviewTable({ result }: Props) {
     <div className="space-y-3">
       <LintsPanel lints={result.lints} />
       <Tabs value={tab} onValueChange={setTab}>
-      <TabsList>
-        <TabsTrigger value="tx">Transakcje ({txTotal})</TabsTrigger>
-        <TabsTrigger value="ops">Operacje ({opsTotal})</TabsTrigger>
-        <TabsTrigger value="skipped">Pominięte ({skipped.length})</TabsTrigger>
+      {/* Na telefonie trzy zakładki muszą się zmieścić w oknie. */}
+      <TabsList className="w-full sm:w-fit">
+        <TabsTrigger value="tx" className={TAB}>Transakcje ({txTotal})</TabsTrigger>
+        <TabsTrigger value="ops" className={TAB}>Operacje ({opsTotal})</TabsTrigger>
+        <TabsTrigger value="skipped" className={TAB}>Pominięte ({skipped.length})</TabsTrigger>
       </TabsList>
 
       <TabsContent value="tx">
         {txRows.length === 0 ? (
-          <EmptyNote text="Profil nie wyemitował żadnych transakcji." />
+          <EmptyNote text="Nie odczytaliśmy żadnych transakcji." />
         ) : (
           <ScrollBox>
             <Table>
@@ -104,7 +107,7 @@ export function PreviewTable({ result }: Props) {
 
       <TabsContent value="ops">
         {opsRows.length === 0 ? (
-          <EmptyNote text="Profil nie wyemitował żadnych operacji gotówkowych." />
+          <EmptyNote text="Nie odczytaliśmy żadnych operacji gotówkowych." />
         ) : (
           <ScrollBox>
             <Table>
@@ -176,7 +179,7 @@ export function PreviewTable({ result }: Props) {
 }
 
 function ScrollBox({ children }: { children: React.ReactNode }) {
-  return <div className="max-h-72 overflow-y-auto rounded-md border">{children}</div>;
+  return <div className="max-h-72 min-w-0 overflow-y-auto rounded-md border">{children}</div>;
 }
 
 function EmptyNote({ text }: { text: string }) {
