@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { computeCashBalances } from '../../services/portfolio-engine.js';
 import { isPkoFormat, parsePkoTransactions } from '../pko-transactions.js';
 
 /**
@@ -155,7 +156,59 @@ describe('parsePkoTransactions — waluty i kontrola kwot', () => {
       currency: 'USD',
       paymentCurrency: 'PLN',
       fxRate: 4, // 8000 PLN / (10 × 200 USD)
+      // Kwoty w walucie notowania — silnik sam mnoży total przez fxRate.
+      value: 2000,
+      commission: 5, // 20 PLN / 4
+      total: 2005,
     });
+    expect(result.warnings).toBeUndefined();
+    expect(result.layout?.amountGaps).toEqual([]);
+    expect(result.layout?.status).toBe('ok');
+  });
+
+  describe('saldo gotówki przy papierze w USD rozliczonym w PLN', () => {
+    const BUY_USD =
+      '02-02-2026 15:00:00;AAPL;NYSE;USD;Kupno;7;180,00;USD;5040,00;PLN;26,00;PLN;' +
+      'Z2603300000003;Zrealizowane;04-02-2026;25500003;;PLN;';
+    const SELL_USD =
+      '02-03-2026 15:00:00;AAPL;NYSE;USD;Sprzedaż;7;200,00;USD;5740,00;PLN;20,50;PLN;' +
+      'Z2606100000001;Zrealizowane;04-03-2026;25500004;;PLN;';
+
+    it('kupno obciąża konto kwotą z pliku i prowizją, bez drugiego mnożenia przez kurs', () => {
+      const { data } = parsePkoTransactions(csv(HEADER_2026, BUY_USD), 'b');
+      expect(computeCashBalances(data, [])).toEqual({ PLN: -5066 });
+    });
+
+    it('sprzedaż uznaje konto kwotą z pliku pomniejszoną o prowizję', () => {
+      const { data } = parsePkoTransactions(csv(HEADER_2026, SELL_USD), 'b');
+      expect(computeCashBalances(data, [])).toEqual({ PLN: 5719.5 });
+    });
+
+    it('kupno i sprzedaż po różnych kursach zostawiają wynik w PLN', () => {
+      const { data } = parsePkoTransactions(csv(HEADER_2026, BUY_USD, SELL_USD), 'b');
+      expect(data.map((t) => t.fxRate)).toEqual([4, 4.1]);
+      const balances = computeCashBalances(data, []);
+      expect(Object.keys(balances)).toEqual(['PLN']);
+      expect(balances.PLN).toBeCloseTo(653.5, 2);
+    });
+  });
+
+  it('brak kwoty rozliczenia → bez kursu i z ostrzeżeniem, a nie kurs 1', () => {
+    const row =
+      '02-02-2026 15:00:00;AAPL;NYSE;USD;Kupno;10;200,00;USD;;PLN;20,00;PLN;' +
+      'Z2603300000004;Zrealizowane;04-02-2026;25500005;;PLN;0,25';
+    const result = parsePkoTransactions(csv(HEADER_2026, row), 'b');
+    expect(result.data[0]).toMatchObject({ value: 2000, commission: 0, total: 2000 });
+    expect(result.data[0].fxRate).toBeUndefined();
+    expect(result.warnings?.join(' ')).toMatch(/bez kwoty rozliczenia.*pominięto prowizję/s);
+  });
+
+  it('prowizja w walucie notowania zostaje bez przeliczania', () => {
+    const row =
+      '02-02-2026 15:00:00;AAPL;NYSE;USD;Kupno;10;200,00;USD;8000,00;PLN;5,00;USD;' +
+      'Z2603300000005;Zrealizowane;04-02-2026;25500006;;PLN;';
+    const result = parsePkoTransactions(csv(HEADER_2026, row), 'b');
+    expect(result.data[0]).toMatchObject({ commission: 5, total: 2005, fxRate: 4 });
     expect(result.warnings).toBeUndefined();
   });
 

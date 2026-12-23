@@ -58,6 +58,8 @@ import { unknownSideRow } from './alias-ops.js';
  * z niego odczytać. Dlatego przy rozjeździe walut kurs liczymy Z KWOT
  * (`Wartość` / (ilość × `Kurs`) — konwencja payment-per-quote, jak w mBanku),
  * a kolumna z pliku służy tylko do kontroli: rozjazd > 2% idzie w ostrzeżenie.
+ * `value`, `commission` i `total` takiej transakcji są w walucie NOTOWANIA —
+ * silnik liczy przepływ gotówki jako total × fxRate.
  */
 
 /** Nazwy kolumn obu pokoleń eksportu — po `normalizeForDetect`. */
@@ -185,6 +187,10 @@ export function parsePkoTransactions(
   /** Wiersze, w których „Wartość" ≠ ilość × kurs (± tolerancja). */
   /** Wiersze, w których kolumna „Kurs przewalutowania" ≠ kurs z kwot. */
   let fxRateMismatches = 0;
+  /** Wiersze rozliczone w innej walucie niż notowanie, bez kwoty do wyliczenia kursu. */
+  let fxUnavailable = 0;
+  /** Wiersze, w których prowizji nie dało się przeliczyć na walutę notowania. */
+  let commissionDropped = 0;
 
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const row = rows[i] ?? [];
@@ -279,13 +285,17 @@ export function parsePkoTransactions(
     }
     const commission = parseNumber(commissionStr);
     const expectedValue = roundTo2(quantity * price);
-    const value = valueStr ? parseNumber(valueStr) : expectedValue;
+    const fileValue = parseNumber(valueStr);
 
     const exchange = normalizeForDetect(at(colMap.exchange));
     const quoteCurrency = at(colMap.quoteCurrency) || at(colMap.priceCurrency);
     const currency = quoteCurrency || EXCHANGE_CURRENCY[exchange] || 'PLN';
     if (!quoteCurrency && exchange && !EXCHANGE_CURRENCY[exchange]) unknownExchanges.add(exchange);
     const paymentCurrency = at(colMap.valueCurrency) || currency;
+    const foreignSettlement = paymentCurrency !== currency;
+    // „Wartość" jest w walucie rozliczenia, a rekord trzyma kwoty w walucie notowania:
+    // bierzemy ją wprost tylko wtedy, gdy obie są tą samą walutą.
+    const value = foreignSettlement || !valueStr ? expectedValue : roundTo2(fileValue);
 
     // Kontrola spójności kwot — TYLKO w jednej walucie: przy rozliczeniu w innej
     // walucie niż notowanie „Wartość" z definicji nie równa się ilość × kurs
@@ -293,7 +303,7 @@ export function parsePkoTransactions(
     evidence.trade({
       quantity,
       price,
-      value: paymentCurrency === currency && !isBondInstrument(paper) ? value : undefined,
+      value: !foreignSettlement && !isBondInstrument(paper) ? value : undefined,
       row: rowNum,
       currency,
     });
@@ -301,14 +311,26 @@ export function parsePkoTransactions(
     // Kurs bierzemy Z KWOT (payment-per-quote), a nie z kolumny pliku — jej
     // konwencji nie potwierdza żaden realny plik. Kolumna służy do kontroli.
     let fxRate: number | undefined;
-    if (paymentCurrency !== currency) {
-      const implied = expectedValue > 0 ? roundFxRate(value / expectedValue) : 0;
-      const fromFile = parseNumber(at(colMap.fxRate));
-      if (implied > 0) {
-        fxRate = implied;
-        if (fromFile > 0 && Math.abs(fromFile - implied) / implied > 0.02) fxRateMismatches++;
-      } else if (fromFile > 0) {
-        fxRate = fromFile;
+    if (foreignSettlement) {
+      if (fileValue > 0 && expectedValue > 0) {
+        fxRate = roundFxRate(fileValue / expectedValue);
+        const fromFile = parseNumber(at(colMap.fxRate));
+        if (fromFile > 0 && Math.abs(fromFile - fxRate) / fxRate > 0.02) fxRateMismatches++;
+      } else {
+        fxUnavailable++;
+      }
+    }
+
+    // Prowizja w walucie rozliczenia → waluta notowania, żeby `total` był w jednej
+    // walucie. Kurs z kwot dotyczy tylko tej pary; innej waluty nie zgadujemy.
+    const commissionCurrency = at(colMap.commissionCurrency) || paymentCurrency;
+    let commissionQuote = commission;
+    if (commission !== 0 && commissionCurrency !== currency) {
+      if (fxRate && commissionCurrency === paymentCurrency) {
+        commissionQuote = roundTo2(commission / fxRate);
+      } else {
+        commissionQuote = 0;
+        commissionDropped++;
       }
     }
 
@@ -323,9 +345,9 @@ export function parsePkoTransactions(
       quantity: Math.round(quantity),
       side: side as 'K' | 'S',
       price,
-      value: roundTo2(value),
-      commission,
-      total: computeTotal(side as 'K' | 'S', roundTo2(value), commission),
+      value,
+      commission: commissionQuote,
+      total: computeTotal(side as 'K' | 'S', value, commissionQuote),
       currency,
       paymentCurrency,
       fxRate,
@@ -356,6 +378,18 @@ export function parsePkoTransactions(
       `PKO: w ${fxRateMismatches} wierszach „Kurs przewalutowania" z pliku różni się o >2% od ` +
         `kursu wyliczonego z kwot — użyto kursu z kwot. Zgłoś ten plik, żebyśmy ustalili ` +
         `konwencję kolumny.`,
+    );
+  }
+  if (fxUnavailable > 0) {
+    warnings.push(
+      `PKO: ${fxUnavailable} transakcji w walucie obcej bez kwoty rozliczenia w pliku — kurs ` +
+        `przewalutowania nie został wyliczony. Sprawdź te transakcje i saldo gotówki.`,
+    );
+  }
+  if (commissionDropped > 0) {
+    warnings.push(
+      `PKO: w ${commissionDropped} transakcjach pominięto prowizję — jest podana w innej walucie ` +
+        `niż kurs papieru i nie da się jej przeliczyć z kwot w pliku.`,
     );
   }
 
