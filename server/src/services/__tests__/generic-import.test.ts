@@ -153,6 +153,17 @@ describe('generic-import-service — analyze → preview → commit → reimport
     expect(sample.join('|')).not.toContain('109010140000');
   });
 
+  it('analyze: rodzaj wiersza z końca długiego pliku jest w próbce', async () => {
+    const late = '2025-09-01|KGHM|PLKGHM000017|DIVIDEND|||PLN|PL61109010140000071219812874';
+    const result = await svc.analyzeGenericFile({
+      buffer: csvBuffer([...Array.from({ length: 60 }, () => ROW_CDR), ROW_KGH, late]),
+      originalname: 'dlugi.csv',
+    });
+    const kinds = new Set(result.sampleRows!.map((r) => r[3]));
+    expect(kinds).toEqual(new Set(['BUY', 'SELL', 'DIVIDEND']));
+    expect(JSON.stringify(result.sampleRows)).not.toContain('6110901014');
+  });
+
   it('preview: poprawny profil → wynik bez zapisu do bazy', async () => {
     const result = svc.previewGeneric({ buffer: csvBuffer([ROW_CDR, ROW_KGH]) }, PROFILE);
 

@@ -3,9 +3,11 @@ import {
   adoptProfileForDocument,
   assignSideValue,
   buildProfileFromDraft,
+  currencyLikeColumn,
   detectDateFormat,
   draftFromProfile,
   scoreDraft,
+  seedRulesDraft,
   sideAssignmentOf,
   sideColumnValues,
   suggestDraft,
@@ -121,14 +123,21 @@ describe('plik funduszu z saldem i własnymi nazwami operacji', () => {
     expect(draft.trade.sideCol).toBe(2);
     expect(draft.trade.buyValues).toBe('');
     expect(draft.trade.sellValues).toBe('');
-    expect(scoreDraft(draft, FUND_SAMPLE).gaps).toEqual(['side']);
+    const score = scoreDraft(draft, FUND_SAMPLE);
+    expect(score.gaps).toEqual(['side', 'currency']);
+    // „wpłata pracownika" z ilością i ceną to zakup jednostek, nie wpłata gotówki.
+    expect(score.mixed).toBe(false);
+    expect(score.verdict).toBe('near');
   });
 
   it('wartości kolumny do przypisania kliknięciem → profil z samymi kupnami', () => {
     const values = sideColumnValues(FUND_SAMPLE, draft.trade.sideCol);
     expect(values).toEqual(['dopłata roczna', 'wpłata pracownika', 'wpłata pracodawcy']);
 
-    const trade = values.reduce((t, v) => ({ ...t, ...assignSideValue(t, v, 'buy') }), draft.trade);
+    const trade = values.reduce((t, v) => ({ ...t, ...assignSideValue(t, v, 'buy') }), {
+      ...draft.trade,
+      currencyFallback: 'PLN',
+    });
     const { ok, profile } = buildProfileFromDraft({ ...draft, trade });
 
     expect(ok).toBe(true);
@@ -243,6 +252,123 @@ describe('scoreDraft — skan pewności mapowania', () => {
     const draft = suggestDraft(headers, sample, { delimiter: ';', headerRowIndex: 0 });
     expect(scoreDraft(draft, sample).verdict).toBe('incomplete');
     expect(scoreDraft(draft, sample).fields.date).toBe('missing');
+  });
+});
+
+describe('scoreDraft — waluta nie jest zgadywana', () => {
+  const META = { delimiter: ';', headerRowIndex: 0 };
+  const TRADES = ['Data', 'Papier', 'K/S', 'Ilość', 'Cena'];
+  const rows = (...extra: string[][]) => [
+    ['2026-01-05', 'AAA', 'K', '2', '100,00', ...(extra[0] ?? [])],
+    ['2026-01-06', 'BBB', 'S', '1', '50,00', ...(extra[1] ?? [])],
+  ];
+
+  it('brak kolumny waluty → pytanie, a bez odpowiedzi profil nie powstaje', () => {
+    const draft = suggestDraft(TRADES, rows(), META);
+    const score = scoreDraft(draft, rows());
+    expect(score.verdict).toBe('near');
+    expect(score.gaps).toEqual(['currency']);
+    expect(buildProfileFromDraft(draft).errors?.join()).toMatch(/walut/);
+
+    draft.trade.currencyFallback = 'usd';
+    expect(scoreDraft(draft, rows()).gaps).toEqual([]);
+    const built = buildProfileFromDraft(draft);
+    expect(built.ok).toBe(true);
+    expect((built.profile as { trade: { currency: unknown } }).trade.currency).toEqual({
+      kind: 'const',
+      value: 'USD',
+    });
+  });
+
+  it('niedokończony kod waluty nie jest odpowiedzią', () => {
+    const draft = suggestDraft(TRADES, rows(), META);
+    draft.trade.currencyFallback = 'US';
+    expect(scoreDraft(draft, rows()).gaps).toEqual(['currency']);
+    expect(buildProfileFromDraft(draft).ok).toBe(false);
+  });
+
+  it('nietypowa nazwa kolumny → podpowiedź, nie cichy wybór', () => {
+    const headers = [...TRADES, 'Settled in'];
+    const sample = rows(['USD'], ['EUR']);
+    const draft = suggestDraft(headers, sample, META);
+    expect(draft.trade.currencyCol).toBe(-1);
+    expect(scoreDraft(draft, sample).gaps).toEqual(['currency']);
+    expect(currencyLikeColumn(headers, sample)).toBe(5);
+
+    draft.trade.currencyCol = 5;
+    expect(scoreDraft(draft, sample).verdict).toBe('complete');
+  });
+
+  it('trzyliterowe tickery nie wyglądają na walutę, a dwie kolumny walut = brak podpowiedzi', () => {
+    expect(currencyLikeColumn(['Symbol'], [['CDR'], ['KGH']])).toBe(-1);
+    expect(currencyLikeColumn(['A', 'B'], [['USD', 'PLN']])).toBe(-1);
+  });
+
+  it('pusta waluta w wierszu transakcji → pytanie o walutę pustych komórek', () => {
+    const headers = [...TRADES, 'Waluta'];
+    const sample = rows(['USD'], ['']);
+    const draft = suggestDraft(headers, sample, META);
+    expect(scoreDraft(draft, sample).fields.currency).toBe('uncertain');
+    draft.trade.currencyFallback = 'USD';
+    expect(scoreDraft(draft, sample).fields.currency).toBe('ok');
+  });
+});
+
+describe('plik mieszany: transakcje i operacje gotówkowe w jednej tabeli', () => {
+  const META = { delimiter: ';', headerRowIndex: 0 };
+  const HEAD = ['Date', 'Symbol', 'Type', 'Shares', 'Price', 'Amount', 'Currency'];
+  const TRADE_ROWS = [
+    ['2026-01-05', 'AAA', 'BUY', '10', '5.00', '-50.00', 'USD'],
+    ['2026-01-06', 'AAA', 'SELL', '4', '6.00', '24.00', 'USD'],
+  ];
+
+  it.each([
+    ['typ nazywa operację', ['2026-01-07', 'AAA', 'DIVIDEND', '', '', '3.00', 'USD']],
+    [
+      'dywidenda z liczbą akcji i stawką',
+      ['2026-01-07', 'AAA', 'Dividend', '6', '0.5', '3', 'USD'],
+    ],
+    ['nieznany typ bez ilości i ceny', ['2026-01-07', '', 'JRNL', '', '0', '500.00', 'USD']],
+  ])('%s → incomplete + mixed', (_name, row) => {
+    const sample = [...TRADE_ROWS, row];
+    const score = scoreDraft(suggestDraft(HEAD, sample, META), sample);
+    expect(score.mixed).toBe(true);
+    expect(score.verdict).toBe('incomplete');
+  });
+
+  it.each([
+    ['stopka sum bez daty', ['Razem', '', '', '', '', '-26.00', '']],
+    [
+      'nazwa papieru ze słowem kluczowym',
+      ['2026-01-07', 'Dividend ETF', 'BUY', '1', '2', '-2', 'USD'],
+    ],
+    ['zlecenie bez ceny', ['2026-01-07', 'AAA', 'BUY', '3', '', '0', 'USD']],
+  ])('%s → to nadal same transakcje', (_name, row) => {
+    const sample = [...TRADE_ROWS, row];
+    expect(scoreDraft(suggestDraft(HEAD, sample, META), sample).mixed).toBe(false);
+  });
+
+  it('edytor startuje z regułami dla obu rodzajów wierszy i daje poprawny profil', () => {
+    const sample = [
+      ...TRADE_ROWS,
+      ['2026-01-07', 'AAA', 'DIVIDEND', '', '', '3.00', 'USD'],
+      ['2026-01-08', '', 'DEPOSIT', '', '', '500.00', 'USD'],
+    ];
+    const draft = suggestDraft(HEAD, sample, META);
+    const seeded = seedRulesDraft(draft, scoreDraft(draft, sample), sample);
+    expect(seeded.mode).toBe('rules');
+    expect(seeded.classify.map((r) => [r.colIndex, r.values, r.emit])).toEqual([
+      [2, 'DIVIDEND', 'dividend'],
+      [2, 'DEPOSIT', 'deposit'],
+      [2, 'BUY, SELL', 'trade'],
+    ]);
+    expect(seeded.cash.tickerCol).toBe(1);
+    expect(buildProfileFromDraft(seeded).ok).toBe(true);
+  });
+
+  it('plik samych transakcji zostaje w trybie transakcji', () => {
+    const draft = suggestDraft(HEAD, TRADE_ROWS, META);
+    expect(seedRulesDraft(draft, scoreDraft(draft, TRADE_ROWS), TRADE_ROWS)).toBe(draft);
   });
 });
 

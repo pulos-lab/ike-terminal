@@ -137,7 +137,12 @@ const TRADE_FIELDS: FieldSpec[] = [
     reasons: ['invalid_price', 'value_mismatch'],
     getVs: (m) => m.price as ValueSourceLike,
   },
-  { label: 'Waluta', required: true, reasons: [], getVs: (m) => m.currency as ValueSourceLike },
+  {
+    label: 'Waluta',
+    required: true,
+    reasons: ['missing_currency'],
+    getVs: (m) => m.currency as ValueSourceLike,
+  },
   {
     label: 'Strona (K/S)',
     required: true,
@@ -163,7 +168,12 @@ const CASH_FIELDS: FieldSpec[] = [
     reasons: ['zero_amount'],
     getVs: (m) => m.amount as ValueSourceLike,
   },
-  { label: 'Waluta', required: true, reasons: [], getVs: (m) => m.currency as ValueSourceLike },
+  {
+    label: 'Waluta',
+    required: true,
+    reasons: ['missing_currency'],
+    getVs: (m) => m.currency as ValueSourceLike,
+  },
   { label: 'Ticker', required: false, reasons: [], getVs: (m) => m.ticker as ValueSourceLike },
   { label: 'Opis', required: false, reasons: [], getVs: (m) => m.description as ValueSourceLike },
 ];

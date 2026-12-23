@@ -468,6 +468,7 @@ const LOSS_LABELS: Partial<Record<SkipReason, string>> = {
   missing_date: 'brak daty',
   missing_isin: 'brak ISIN',
   missing_name: 'brak nazwy papieru',
+  missing_currency: 'brak waluty',
   missing_description: 'brak opisu',
   invalid_date: 'nieznany zapis daty',
   invalid_quantity: 'nieprawidłowa ilość',

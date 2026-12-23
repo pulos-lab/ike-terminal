@@ -301,7 +301,7 @@ export function MappingEditor({ draft, sampleRows, onChange }: Props) {
                 onValue={(v) => setTrade({ currencyCol: v })}
               />
             </Field>
-            <Field label="Waluta domyślna (gdy komórka pusta)">
+            <Field label={draft.trade.currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}>
               <Input
                 className="h-8 text-xs uppercase"
                 maxLength={3}
@@ -379,7 +379,7 @@ export function MappingEditor({ draft, sampleRows, onChange }: Props) {
                 onValue={(v) => setCash({ tickerCol: v })}
               />
             </Field>
-            <Field label="Waluta domyślna (gdy komórka pusta)">
+            <Field label={draft.cash.currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}>
               <Input
                 className="h-8 text-xs uppercase"
                 maxLength={3}

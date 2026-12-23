@@ -153,6 +153,81 @@ describe('GenericImportWizard — gałęzie progresywnego mapowania', () => {
     expect(screen.getByText(/Edytuj reguły ręcznie/)).toBeInTheDocument();
   });
 
+  const OK_PREVIEW = {
+    ok: true,
+    transactions: { total: 2, sample: [], skipped: [] },
+    operations: { total: 0, sample: [], skipped: [] },
+  };
+
+  it('brak kolumny waluty → pyta zamiast przyjąć PLN; wpisana waluta trafia do profilu', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(
+      csvAnalysis(
+        ['Data', 'Papier', 'K/S', 'Ilość', 'Cena'],
+        [
+          ['2026-01-05', 'AAA', 'K', '2', '100,00'],
+          ['2026-01-06', 'BBB', 'S', '1', '50,00'],
+        ],
+      ),
+    );
+    mockedApi.genericPreviewDocuments.mockResolvedValue(OK_PREVIEW);
+    renderWizard();
+
+    expect(await screen.findByText(/w jakiej walucie są ceny/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pokaż podgląd' }));
+    expect(await screen.findByText(/podaj walutę całego pliku/)).toBeInTheDocument();
+    expect(mockedApi.genericPreviewDocuments).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Waluta całego pliku'), { target: { value: 'usd' } });
+    expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
+    expect(screen.getByText('Waluta: USD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pokaż podgląd' }));
+    expect(await screen.findByText(/Transakcje \(2\)/)).toBeInTheDocument();
+    const [, inputs] = mockedApi.genericPreviewDocuments.mock.calls[0];
+    expect(inputs[0].profileJson.trade.currency).toEqual({ kind: 'const', value: 'USD' });
+  });
+
+  it('kolumna walut o nietypowej nazwie → propozycja jednym kliknięciem', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(
+      csvAnalysis(
+        ['Data', 'Papier', 'K/S', 'Ilość', 'Cena', 'Settled in'],
+        [
+          ['2026-01-05', 'AAA', 'K', '2', '100,00', 'USD'],
+          ['2026-01-06', 'BBB', 'S', '1', '50,00', 'EUR'],
+        ],
+      ),
+    );
+    renderWizard();
+    fireEvent.click(await screen.findByRole('button', { name: /Użyj kolumny „Settled in”/ }));
+    expect(screen.getByText(/Wszystko gotowe/)).toBeInTheDocument();
+  });
+
+  const MIXED_FILE = csvAnalysis(
+    ['Date', 'Symbol', 'Type', 'Shares', 'Price', 'Amount', 'Currency'],
+    [
+      ['2026-01-05', 'AAA', 'BUY', '10', '5.00', '-50.00', 'USD'],
+      ['2026-01-06', 'AAA', 'SELL', '4', '6.00', '24.00', 'USD'],
+      ['2026-01-07', 'AAA', 'DIVIDEND', '', '', '3.00', 'USD'],
+    ],
+  );
+
+  it('transakcje i dywidendy w jednym pliku → proponuje AI zamiast cichego pominięcia', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue(MIXED_FILE);
+    renderWizard();
+    expect(
+      await screen.findByText('Plik zawiera transakcje i operacje gotówkowe'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Automatyczne mapowanie (AI)')).toBeInTheDocument();
+    expect(screen.getByText(/Edytuj reguły ręcznie \(2 zasugerowanych\)/)).toBeInTheDocument();
+    expect(mockedApi.genericPreviewDocuments).not.toHaveBeenCalled();
+  });
+
+  it('plik mieszany bez AI → zostają gotowe reguły do sprawdzenia', async () => {
+    mockedApi.genericAnalyze.mockResolvedValue({ ...MIXED_FILE, aiService: null });
+    renderWizard();
+    expect(await screen.findByText(/Sprawdź reguły ręcznie poniżej/)).toBeInTheDocument();
+    expect(screen.queryByText('Automatyczne mapowanie (AI)')).not.toBeInTheDocument();
+  });
+
   const CASH_FILE = csvAnalysis(
     ['Data', 'Tytuł operacji', 'Kwota', 'Waluta'],
     [['2025-01-10', 'Dywidenda KGHM', '12,50', 'PLN']],

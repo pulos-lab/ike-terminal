@@ -11,6 +11,7 @@ export const SKIP_REASON_LABELS: Record<SkipReason, string> = {
   continuation_row: 'dalszy ciąg opisu z poprzedniego wiersza',
   missing_isin: 'brak ISIN',
   missing_name: 'brak nazwy',
+  missing_currency: 'brak waluty',
   invalid_side: 'nieznany rodzaj transakcji (ani kupno, ani sprzedaż)',
   invalid_quantity: 'nieprawidłowa ilość',
   invalid_price: 'nieprawidłowa cena',

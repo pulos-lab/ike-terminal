@@ -60,6 +60,15 @@ describe('parseWithProfile — transakcje', () => {
     });
   });
 
+  it('pusta waluta bez waluty zapasowej → wiersz pominięty z powodem, nie zapis z pustą walutą', () => {
+    const profile = tradeProfile();
+    profile.trade!.currency = { kind: 'column', col: { name: 'waluta' } };
+    const csv = `${TRADE_HEADER}\n01.03.2026;AAPL;US0378331005;K;5;195,30;\n02.03.2026;AAPL;US0378331005;K;1;190;USD`;
+    const out = parseWithProfile(csv, profile, BATCH);
+    expect(out.transactions.data).toHaveLength(1);
+    expect(out.transactions.skipped).toMatchObject([{ row: 2, reason: 'missing_currency' }]);
+  });
+
   it('paymentCurrency domyślnie = waluta instrumentu, gdy profil go nie mapuje', () => {
     // Konto jednowalutowe: rozliczenie w walucie instrumentu. Jawna wartość
     // (zamiast undefined) pasuje do parserów wbudowanych i konsumentów `|| currency`.

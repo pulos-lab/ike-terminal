@@ -1,5 +1,11 @@
 import { CheckCircle2 } from 'lucide-react';
-import type { DraftScore, ProfileDraft, ScoredField } from '@/lib/generic-profile-builder';
+import { Input } from '@/components/ui/input';
+import {
+  currencyLikeColumn,
+  type DraftScore,
+  type ProfileDraft,
+  type ScoredField,
+} from '@/lib/generic-profile-builder';
 import { ColumnSelect, DateFormatHint, DateFormatSelect, Field, FIELD_GRID } from './mapping-fields';
 import { SideMapping } from './SideMapping';
 
@@ -35,7 +41,12 @@ export function GapFields({ draft, sampleRows, score, onChange }: Props) {
     ['date', 'paperName', 'quantity', 'price', 'currency', 'side'] as ScoredField[]
   )
     .filter((f) => score.fields[f] === 'ok')
-    .map((f) => FIELD_LABELS[f]);
+    .map((f) =>
+      // Wpisana waluta znika z pytań po trzeciej literze — pokaż, co zostało przyjęte.
+      f === 'currency' && draft.trade.currencyCol < 0
+        ? `${FIELD_LABELS.currency}: ${draft.trade.currencyFallback.trim().toUpperCase()}`
+        : FIELD_LABELS[f],
+    );
 
   return (
     <div className="space-y-3">
@@ -83,13 +94,12 @@ export function GapFields({ draft, sampleRows, score, onChange }: Props) {
           }
           if (field === 'currency') {
             return (
-              <Field key="currency" label={FIELD_LABELS.currency}>
-                <ColumnSelect
-                  {...colProps}
-                  value={draft.trade.currencyCol}
-                  onValue={(v) => setTrade({ currencyCol: v })}
-                />
-              </Field>
+              <CurrencyField
+                key="currency"
+                draft={draft}
+                sampleRows={sampleRows}
+                setTrade={setTrade}
+              />
             );
           }
           const map: Record<'paperName' | 'quantity' | 'price', keyof ProfileDraft['trade']> = {
@@ -109,6 +119,61 @@ export function GapFields({ draft, sampleRows, score, onChange }: Props) {
             </Field>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Waluta: kolumna z pliku albo jedna dla całego pliku. Nie podstawiamy PLN — zakup
+ * w dolarach wszedłby wtedy po cichu jako złotowy.
+ */
+function CurrencyField({
+  draft,
+  sampleRows,
+  setTrade,
+}: {
+  draft: ProfileDraft;
+  sampleRows: string[][];
+  setTrade: (patch: Partial<ProfileDraft['trade']>) => void;
+}) {
+  const { currencyCol, currencyFallback } = draft.trade;
+  const suggested = currencyCol < 0 ? currencyLikeColumn(draft.headers, sampleRows) : -1;
+  return (
+    <div className="space-y-3 rounded-md border border-warning/30 bg-warning/5 p-3 sm:col-span-2">
+      <p className="text-xs text-muted-foreground">
+        {currencyCol < 0
+          ? 'Nie wiemy, w jakiej walucie są ceny. Wskaż kolumnę z walutą albo wpisz jedną walutę dla całego pliku.'
+          : 'W tej kolumnie nie każda transakcja ma kod waluty. Wpisz walutę dla pustych komórek albo wskaż inną kolumnę.'}
+      </p>
+      {suggested >= 0 && (
+        <button
+          type="button"
+          onClick={() => setTrade({ currencyCol: suggested })}
+          className="text-left text-xs text-primary underline-offset-2 hover:underline"
+        >
+          Użyj kolumny „{draft.headers[suggested]}”, zawiera kody walut
+        </button>
+      )}
+      <div className={FIELD_GRID}>
+        <Field label="Kolumna z walutą">
+          <ColumnSelect
+            headers={draft.headers}
+            sampleRows={sampleRows}
+            value={currencyCol}
+            onValue={(v) => setTrade({ currencyCol: v })}
+          />
+        </Field>
+        <Field label={currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}>
+          <Input
+            className="h-8 text-xs uppercase placeholder:normal-case"
+            maxLength={3}
+            placeholder="np. PLN"
+            aria-label={currencyCol < 0 ? 'Waluta całego pliku' : 'Waluta pustych komórek'}
+            value={currencyFallback}
+            onChange={(e) => setTrade({ currencyFallback: e.target.value })}
+          />
+        </Field>
       </div>
     </div>
   );

@@ -638,6 +638,7 @@ function buildTransaction(
 
   // Waluta + wbudowana obsługa GBX (ceny w pensach → GBP, ÷100).
   const currencyNorm = normalizeCurrency(resolveValueSource(trade.currency, row, resolver));
+  if (!currencyNorm) return skip('missing_currency');
   const isGbx = currencyNorm === 'GBX';
   const currency = isGbx ? 'GBP' : currencyNorm;
 
@@ -854,6 +855,7 @@ function buildPendingCash(
   if (amount === 0) return skip('zero_amount');
 
   const currency = normalizeCurrency(resolveValueSource(mapping.currency, row, resolver));
+  if (!currency) return skip('missing_currency');
 
   let rate = 0;
   if (cls === 'fx_leg' && profile.pairing.fxLegs?.rateSource) {

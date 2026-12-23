@@ -820,6 +820,7 @@ export type SkipReason =
   | 'continuation_row' // DEGIRO — dalszy ciąg opisu z poprzedniego wiersza (bez daty i kwoty)
   | 'missing_isin'
   | 'missing_name'
+  | 'missing_currency' // import generyczny — pusta waluta wiersza, a profil nie ma waluty zapasowej
   | 'invalid_side'
   | 'invalid_quantity'
   | 'invalid_price'
