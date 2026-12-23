@@ -334,6 +334,8 @@ export interface GpwDividendCalendarServiceOptions {
 
 export interface GpwDividendCalendarService {
   getCalendar(): Promise<GpwCalendarMaps>;
+  /** Czeka na trwające odświeżenie w tle (testy). */
+  settle(): Promise<void>;
   close(): void;
 }
 
@@ -543,9 +545,17 @@ export function createGpwDividendCalendarService(
       const canAttempt = lastAttempt === null || nowMs - lastAttempt > RETRY_INTERVAL_MS;
 
       if (isStale && canAttempt) {
-        await refresh();
+        // Pierwsze użycie (pusta tabela) czeka — bez tego pozycje GPW nie miałyby
+        // żadnych danych. Przy STARYCH danych odświeżamy w tle: kalendarz zmienia
+        // się raz na kilka dni, a 3 strony z przerwami grzecznościowymi to ~2 s,
+        // które dawniej raz na dobę płacił pierwszy otwierający dashboard.
+        if (lastSuccess === null) await refresh();
+        else void refresh().catch(() => {});
       }
       return loadMaps();
+    },
+    async settle(): Promise<void> {
+      await inFlightRefresh?.catch(() => {});
     },
     close(): void {
       db?.close();

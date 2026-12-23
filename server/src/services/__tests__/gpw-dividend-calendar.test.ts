@@ -389,8 +389,38 @@ describe('createGpwDividendCalendarService', () => {
     expect(cal.byTicker.size).toBeGreaterThan(0);
 
     clock.now = new Date(NOW.getTime() + 25 * 60 * 60 * 1000);
-    await service.getCalendar();
+    await service.getCalendar(); // stare dane od razu, odświeżenie w tle
+    await service.settle();
     expect(fetchCalls).toHaveLength(6);
+    service.close();
+  });
+
+  it('nieaktualne dane: odpowiedź NIE czeka na sieć, odświeżenie idzie w tle', async () => {
+    const clock = { now: new Date(NOW) };
+    let release: () => void = () => {};
+    let hold = false;
+    const gate = () => (hold ? new Promise<void>((r) => (release = r)) : Promise.resolve());
+    const fetchFn = vi.fn(async (input: string | URL | Request) => {
+      await gate();
+      const html = String(input).includes('stockwatch') ? stockwatchHtml : biznesradarHtml;
+      return new Response(html, { status: 200 });
+    }) as unknown as typeof fetch;
+    const service = createGpwDividendCalendarService({
+      fetchFn,
+      dbFile: ':memory:',
+      now: () => clock.now,
+      politenessDelayMs: 0,
+      guard: makeGuard(),
+    });
+    await service.getCalendar(); // pierwsze użycie czeka (pusta tabela)
+
+    clock.now = new Date(NOW.getTime() + 25 * 60 * 60 * 1000);
+    hold = true; // sieć „wisi"
+    const cal = await service.getCalendar();
+    expect(cal.byTicker.get('STF')?.exDate).toBe('2026-08-18'); // stare dane od razu
+    release();
+    hold = false;
+    await service.settle();
     service.close();
   });
 
@@ -413,7 +443,8 @@ describe('createGpwDividendCalendarService', () => {
     failing = true;
 
     clock.now = new Date(NOW.getTime() + 25 * 60 * 60 * 1000);
-    const stale = await service.getCalendar(); // próba (3 fetche, wszystkie padają)
+    const stale = await service.getCalendar(); // próba w tle (3 fetche, wszystkie padają)
+    await service.settle();
     expect(fetchCalls).toHaveLength(6);
     expect(stale.byTicker.get('STF')?.exDate).toBe('2026-08-18'); // stare dane serwowane
 
@@ -423,6 +454,7 @@ describe('createGpwDividendCalendarService', () => {
 
     clock.now = new Date(NOW.getTime() + 26.5 * 60 * 60 * 1000);
     await service.getCalendar(); // > 1h od ostatniej próby → retry
+    await service.settle();
     expect(fetchCalls).toHaveLength(9);
     expect(warn).toHaveBeenCalled();
     service.close();

@@ -48,14 +48,8 @@ import type {
   UpcomingDividend,
   ImpliedFxFlow,
 } from 'shared';
-import {
-  fetchYahooPrice,
-  fetchFxRate,
-  fetchDividendCalendar,
-  fetchYahooDividendEvents,
-  fetchYahooHistory,
-} from '../services/yahoo-finance.js';
-import { estimateDividendPerShare, assumedPayoutsPerYear } from '../services/dividend-estimate.js';
+import { fetchYahooPrice, fetchFxRate, fetchYahooHistory } from '../services/yahoo-finance.js';
+import { getDividendInfoService, upcomingFromYahooInfo } from '../services/yahoo-dividend-info.js';
 import {
   computeOpenPositions,
   computeClosedTrades,
@@ -328,10 +322,15 @@ router.get(
       console.warn('[dividends/upcoming] Kalendarz GPW niedostępny — fallback Yahoo:', err);
     }
 
+    // Pozycje do Yahoo zbieramy, a pytamy RÓWNOLEGLE (limit współbieżności
+    // pilnuje sam klient Yahoo) — dawniej pętla czekała na każdą po kolei.
+    const yahooPositions: typeof positions = [];
     for (const pos of positions) {
       if (pos.shares <= 0) continue;
       // Obligacje Catalyst: kupony nie są dywidendami — Yahoo i kalendarz GPW ich nie znają.
       if (pos.category === 'bond' || pos.exchange === 'CATALYST') continue;
+      // Opcje nie wypłacają dywidend (kalendarz Yahoo dla tickera OCC jest pusty).
+      if (pos.category === 'option') continue;
 
       if (pos.exchange === 'GPW' || pos.exchange === 'NC') {
         const base = pos.ticker.replace(/\.WA$/i, '').toUpperCase();
@@ -344,52 +343,19 @@ router.get(
         // NewConnect nie istnieje w Yahoo — miss kalendarza kończy temat.
         if (pos.exchange === 'NC') continue;
       }
-
-      try {
-        const cal = await fetchDividendCalendar(pos.ticker);
-        if (!cal?.exDividendDate) continue;
-
-        // Include if ex-date is upcoming OR payment is still pending
-        const isUpcoming = cal.exDividendDate >= today;
-        const isPendingPayment =
-          cal.paymentDate && cal.paymentDate >= today && cal.exDividendDate < today;
-
-        if (!isUpcoming && !isPendingPayment) continue;
-
-        // Estymata per-share: kwota ostatniej realnej dywidendy z ~roku wstecz
-        // (fetch cache'owany 12h, więc per-pozycja w pętli jest akceptowalny);
-        // fallback annualRate / 4 (kwartalnie — najczęstszy schemat w US).
-        const annualRate = cal.dividendRate ?? 0;
-        const yearAgo = new Date();
-        yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-        const events = await fetchYahooDividendEvents(
-          pos.ticker,
-          yearAgo.toISOString().split('T')[0],
-        );
-        const perShare = estimateDividendPerShare(
-          events,
-          annualRate,
-          assumedPayoutsPerYear(pos.ticker),
-        );
-
-        upcoming.push({
-          ticker: pos.ticker,
-          name: pos.paperName,
-          exDividendDate: cal.exDividendDate,
-          paymentDate: cal.paymentDate,
-          estimatedAmount: perShare ? Math.round(perShare * pos.shares * 100) / 100 : 0,
-          currency: pos.currency,
-          shares: pos.shares,
-          dividendPerShare: perShare,
-          // Yahoo zwraca yield jako ułamek (0.042); kalendarz GPW jako procent (4.2).
-          // Normalizujemy do procentów — jednostka zadeklarowana w typie UpcomingDividend.
-          dividendYield: cal.dividendYield !== null ? cal.dividendYield * 100 : null,
-          source: 'yahoo',
-        });
-      } catch (err) {
-        // Skip ticker on error
-      }
+      yahooPositions.push(pos);
     }
+
+    // Trwały magazyn (yahoo-dividend-info.ts): po restarcie bez sieci, nieaktualne
+    // wpisy odświeżają się w tle.
+    const dividendInfo = getDividendInfoService();
+    const fromYahoo = await Promise.all(
+      yahooPositions.map(async (pos) => {
+        const info = await dividendInfo.get(pos.ticker);
+        return info ? upcomingFromYahooInfo(info, pos, today) : null;
+      }),
+    );
+    for (const entry of fromYahoo) if (entry) upcoming.push(entry);
 
     upcoming.sort((a, b) => a.exDividendDate.localeCompare(b.exDividendDate));
     res.json({ upcoming });
