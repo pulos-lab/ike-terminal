@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
-import type { DetectResult } from 'shared';
+import { BROKER_LABELS, type BrokerType, type DetectResult } from 'shared';
 import { classifyFile, bulkImport, requiresOperationsFile } from '../services/import-service.js';
 import {
   getTransactionsCount,
@@ -9,6 +9,7 @@ import {
   getLastImportDate,
 } from '../db/transactions-repo.js';
 import { getOperationsCount, clearImportedOperations } from '../db/operations-repo.js';
+import { recordLayoutChanges } from '../services/layout-changes.js';
 import { asyncHandler } from '../middleware/async-handler.js';
 import importGenericRouter from './import-generic.js';
 import importQuarantineRouter from './import-quarantine.js';
@@ -84,6 +85,12 @@ router.post(
   }),
 );
 
+function parseBroker(value: unknown): BrokerType | undefined {
+  return typeof value === 'string' && Object.hasOwn(BROKER_LABELS, value)
+    ? (value as BrokerType)
+    : undefined;
+}
+
 /**
  * POST /api/import/bulk
  * Atomowy import — przyjmuje jeden lub wiele plików transakcji (`transactions`)
@@ -113,8 +120,10 @@ router.post(
     const result = await bulkImport({
       transactionsFiles: txFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
       operationsFiles: opsFiles.map((f) => ({ buffer: f.buffer, originalname: f.originalname })),
+      requestedBroker: parseBroker(req.body?.broker),
       portfolioId: req.portfolioId,
     });
+    recordLayoutChanges(result.layoutChanges ?? [], req.userId!);
 
     if (!result.success) {
       return res.status(400).json({ ...result, error: result.errors.join('; ') });

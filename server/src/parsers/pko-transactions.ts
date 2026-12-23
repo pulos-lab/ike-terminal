@@ -61,7 +61,7 @@ import { unknownSideRow } from './alias-ops.js';
  */
 
 /** Nazwy kolumn obu pokoleń eksportu — po `normalizeForDetect`. */
-const PKO_TX_SPEC = {
+export const PKO_TX_SPEC = {
   broker: 'PKO BP',
   columns: {
     date: { label: 'Czas zawarcia', names: ['czas zawarcia'], role: 'critical' },

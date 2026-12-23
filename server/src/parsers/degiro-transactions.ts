@@ -51,7 +51,7 @@ import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
  *   - Liczba < 0 → SELL (S) (includes short sells)
  */
 
-const DEGIRO_TX_SPEC = {
+export const DEGIRO_TX_SPEC = {
   broker: 'DEGIRO',
   columns: {
     date: { label: 'Data', names: ['data'], role: 'critical' },

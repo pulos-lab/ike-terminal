@@ -1,5 +1,6 @@
 import { getAuthDb } from '../auth.js';
 import { config, isProduction } from '../config.js';
+import { BROKER_LABELS, type BrokerLayoutReport } from 'shared';
 import type { ImportProfileRow } from '../db/import-profiles-repo.js';
 import type { SourceGuardAlert } from './source-guard.js';
 import { escapeHtml, sendEmail } from './email.js';
@@ -145,6 +146,62 @@ export async function notifyNewUnknownTypeReport(
     });
   } catch (err) {
     console.error('[admin-notifications] notifyNewUnknownTypeReport failed:', err);
+  }
+}
+
+const LAYOUT_SUBJECTS: Record<BrokerLayoutReport['kind'], string> = {
+  critical: 'Zmiana formatu pliku',
+  data_loss: 'Nieodczytane wiersze w pliku',
+  // Bywa, że ktoś wgrał po prostu nie ten plik.
+  unrecognized: 'Nierozpoznany plik',
+  extra: 'Nowe kolumny w eksporcie',
+};
+
+const LAYOUT_KIND_LABELS: Record<BrokerLayoutReport['kind'], string> = {
+  critical: 'import zatrzymany, zmienił się układ pliku',
+  data_loss: 'import zatrzymany, nie udało się odczytać wielu wierszy',
+  unrecognized: 'pliku nie rozpoznano',
+  extra: 'import przeszedł, w pliku są nowe kolumny lub nazwy',
+};
+
+/**
+ * Nowy układ eksportu u znanego brokera. Wołane przy pierwszym wystąpieniu zmiany albo gdy
+ * wraca po oznaczeniu jako załatwiona — kolejne importy tylko podbijają licznik.
+ */
+export async function notifyLayoutChange(
+  report: BrokerLayoutReport,
+  reporterUserId: string,
+): Promise<void> {
+  try {
+    if (!isAdminNotificationsEnabled()) return;
+    const admin = getAdminRecipient();
+    if (!admin || reporterUserId === admin.id) return; // skip-own
+
+    const broker = BROKER_LABELS[report.broker];
+    const line = (label: string, values: string[]) =>
+      values.length > 0 ? `<li>${label}: <b>${escapeHtml(values.join(', '))}</b></li>` : '';
+    await sendEmail({
+      to: admin.email,
+      subject: `${LAYOUT_SUBJECTS[report.kind]}: ${broker}`,
+      html: emailShell(
+        'Zmiana w eksporcie brokera',
+        `<ul style="margin:0; padding-left:18px;">
+        <li>Broker: <b>${escapeHtml(broker)}</b></li>
+        <li>Skutek: ${LAYOUT_KIND_LABELS[report.kind]}</li>
+        ${line('Brakuje', report.missing)}
+        ${line('Nowe w pliku', report.extra)}
+        ${line(
+          'Zmienione nazwy',
+          report.renamed.map((r) => `${r.from} → ${r.to}`),
+        )}
+        ${line('Szczegóły', report.details)}
+      </ul>`,
+        '/app/admin/layout-reports',
+        'Otwórz listę zmian formatów',
+      ),
+    });
+  } catch (err) {
+    console.error('[admin-notifications] notifyLayoutChange failed:', err);
   }
 }
 

@@ -20,6 +20,7 @@ import importRouter from './routes/import.js';
 import bugReportsRouter from './routes/bug-reports.js';
 import adminImportProfilesRouter from './routes/admin-import-profiles.js';
 import adminTypeAliasesRouter from './routes/admin-type-aliases.js';
+import adminLayoutReportsRouter from './routes/admin-layout-reports.js';
 import { requireAdmin } from './middleware/require-admin.js';
 import { purgeAllRawFiles } from './db/import-profiles-repo.js';
 import shareRouter from './routes/share.js';
@@ -259,6 +260,7 @@ app.get('/api/admin/cache-stats', requireAuth, requireAdmin, (_req, res) => {
 
 app.use('/api/admin/import-profiles', requireAuth, requireAdmin, adminImportProfilesRouter);
 app.use('/api/admin/type-aliases', requireAuth, requireAdmin, adminTypeAliasesRouter);
+app.use('/api/admin/layout-reports', requireAuth, requireAdmin, adminLayoutReportsRouter);
 app.use('/api/share', requireAuth, portfolioMiddleware, shareRouter);
 
 // ── Public share endpoints (NO auth — dostęp przez kryptograficzny token) ────

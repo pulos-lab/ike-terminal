@@ -26,12 +26,14 @@ import {
   type SkipReason,
   type OrphanedSell,
   type DetectResult,
+  type LayoutChange,
   BROKER_LABELS,
   QUARANTINE_REASONS,
 } from 'shared';
 import { GenericImportWizard } from './generic/GenericImportWizard';
 import { GenericBatchesSection } from './generic/GenericBatchesSection';
 import { createSpinoffBuy } from './OrphanedSellsSection';
+import { LayoutChangeNotice } from './LayoutChangeNotice';
 import { SKIP_REASON_LABELS } from '@/lib/import-labels';
 import {
   BROKER_IMPORT_CONFIG,
@@ -72,6 +74,8 @@ export function ImportDialog({ open, onOpenChange }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [orphanedSells, setOrphanedSells] = useState<OrphanedSell[]>([]);
   const [resolving, setResolving] = useState<string | null>(null);
+  /** Pliki, których układ zatrzymał import — ich opis zastępuje formularz. */
+  const [layoutChanges, setLayoutChanges] = useState<LayoutChange[]>([]);
   /** Pliki dla importu uniwersalnego (ekran „Inny broker") — 1..N, scalane w jeden import. */
   const [genericFiles, setGenericFiles] = useState<File[]>([]);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -86,6 +90,7 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     setFilesByRole({ transactions: [], operations: [] });
     setMessages([]);
     setOrphanedSells([]);
+    setLayoutChanges([]);
     setGenericFiles([]);
     setWizardOpen(false);
   }, []);
@@ -152,7 +157,11 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     }
     setUploading(true);
     try {
-      const result = await api.bulkImport(filesByRole.transactions, filesByRole.operations);
+      const result = await api.bulkImport(
+        filesByRole.transactions,
+        filesByRole.operations,
+        screen as KnownBroker,
+      );
 
       if (result.success) {
         const txCount = result.transactionsImported || 0;
@@ -285,6 +294,8 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         // Pola plików czyścimy po sukcesie — komunikaty zostają na ekranie.
         setFilesByRole({ transactions: [], operations: [] });
         queryClient.invalidateQueries();
+      } else if (result.layoutChanges?.some((c) => c.kind !== 'extra')) {
+        setLayoutChanges(result.layoutChanges.filter((c) => c.kind !== 'extra'));
       } else {
         addMessage({
           kind: 'error',
@@ -296,7 +307,7 @@ export function ImportDialog({ open, onOpenChange }: Props) {
     } finally {
       setUploading(false);
     }
-  }, [uploading, knownConfig, filesByRole, queryClient, addMessage]);
+  }, [uploading, knownConfig, filesByRole, screen, queryClient, addMessage]);
 
   /**
    * Kreator uniwersalny wykrył znany format (jeden plik). Przejmujemy sterowanie:
@@ -400,9 +411,11 @@ export function ImportDialog({ open, onOpenChange }: Props) {
               ? 'Wybierz swojego brokera, a powiemy dokładnie, jaki plik wgrać.'
               : screen === 'generic'
                 ? 'Wgraj plik CSV lub XLSX z dowolnego brokera — sami rozpoznamy kolumny.'
-                : knownConfig && knownConfig.files.length === 1 && !knownConfig.files[0].multiple
-                  ? 'Pobierz plik od brokera według kroków poniżej i wgraj go tutaj.'
-                  : 'Pobierz pliki od brokera według kroków poniżej i wgraj je tutaj.'}
+                : layoutChanges.length > 0
+                  ? 'Nic nie zostało zapisane, Twój portfel się nie zmienił.'
+                  : knownConfig && knownConfig.files.length === 1 && !knownConfig.files[0].multiple
+                    ? 'Pobierz plik od brokera według kroków poniżej i wgraj go tutaj.'
+                    : 'Pobierz pliki od brokera według kroków poniżej i wgraj je tutaj.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -434,7 +447,18 @@ export function ImportDialog({ open, onOpenChange }: Props) {
         )}
 
         {/* ── Ekran 2A: znany broker ── */}
-        {knownConfig && (
+        {knownConfig && layoutChanges.length > 0 && (
+          <LayoutChangeNotice
+            broker={BROKER_LABELS[screen as BrokerType]}
+            changes={layoutChanges}
+            onRetry={clearUploadState}
+            onClose={() => {
+              resetState();
+              onOpenChange(false);
+            }}
+          />
+        )}
+        {knownConfig && layoutChanges.length === 0 && (
           <div className="space-y-4">
             <ol className="space-y-1.5 text-sm list-decimal list-inside marker:text-muted-foreground">
               {knownConfig.exportSteps.map((step, i) => (

@@ -27,6 +27,7 @@ import type {
   BondAllocationMarker,
   CapitalReturnMarker,
   ParseResult,
+  LayoutChange,
 } from 'shared';
 import { findBondByTicker, findBondByName, inferBondNominal, ISIN_ALIASES_MAP } from 'shared';
 import { decodeCSVBuffer } from '../parsers/encoding.js';
@@ -36,10 +37,12 @@ import {
   detectCombinedBroker,
   isCombinedExtension,
   PARSER_REGISTRY,
+  type BrokerParser,
   type CombinedParseOutput,
   type OperationsParseResult,
 } from '../parsers/registry.js';
 import { dataLossError, layoutError, layoutWarning } from '../parsers/layout-guard.js';
+import { layoutChangeOf, unrecognizedChange } from './layout-changes.js';
 import { amountGapsWarning, balanceWarning } from '../parsers/balance-check.js';
 import { computeCashBalances } from './portfolio-engine.js';
 import type { TransactionTax } from '../parsers/degiro-operations.js';
@@ -194,11 +197,22 @@ export interface BulkInput {
   operationsFiles?: Array<{ buffer: Buffer; originalname: string }>;
   /** Zgodność wsteczna: pojedynczy plik operacji (równoważny operationsFiles o długości 1). */
   operationsFile?: { buffer: Buffer; originalname: string };
+  /** Broker wybrany przez użytkownika — do diagnozy plików, których nie rozpoznaliśmy. */
   requestedBroker?: BrokerType;
   portfolioId: string;
 }
 
 export async function bulkImport(input: BulkInput): Promise<ImportResult> {
+  const layoutChanges: LayoutChange[] = [];
+  const result = await runBulkImport(input, layoutChanges);
+  return layoutChanges.length > 0 ? { ...result, layoutChanges } : result;
+}
+
+/** `layoutChanges` zbiera pliki o układzie innym niż znany, niezależnie od wyniku importu. */
+async function runBulkImport(
+  input: BulkInput,
+  layoutChanges: LayoutChange[],
+): Promise<ImportResult> {
   const { portfolioId: pid, transactionsFiles = [] } = input;
   const operationsFiles =
     input.operationsFiles ?? (input.operationsFile ? [input.operationsFile] : []);
@@ -211,6 +225,14 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   // Klasyfikacja każdego pliku osobno
   const txFiles = await Promise.all(transactionsFiles.map((f) => classifyFile(f)));
   const opsFiles = await Promise.all(operationsFiles.map((f) => classifyFile(f)));
+
+  if (input.requestedBroker) {
+    for (const file of [...txFiles, ...opsFiles].filter((f) => f.role === 'unknown')) {
+      layoutChanges.push(
+        await unrecognizedChange(input.requestedBroker, file.originalName, file.buffer),
+      );
+    }
+  }
 
   // Walidacja ról
   for (const tx of txFiles) {
@@ -259,7 +281,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   // Pliki combined (XTB XLSX single-file, IBKR HTML multi-file): transakcje +
   // operacje + markery reconciliation z jednego parsera, atomowo.
   if (txFiles.length > 0 && txFiles[0].isBinary) {
-    return await importCombinedFiles(txFiles, importBatch, pid);
+    return await importCombinedFiles(txFiles, importBatch, pid, layoutChanges);
   }
 
   // CSV flow: parsujemy oba pliki, potem wsadzamy w jednej db.transaction()
@@ -281,7 +303,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
   // Zmiany układu eksportu — zbieramy ze WSZYSTKICH plików, żeby użytkownik dostał pełną listę.
   const layoutErrors: string[] = [];
   const checkLayout = (
-    label: string,
+    { id, label }: BrokerParser,
     fileName: string,
     parsed: ParseResult<Transaction> | OperationsParseResult,
   ) => {
@@ -289,6 +311,8 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
     // Zmieniony układ jest przyczyną utraty wierszy, więc jego komunikat ma pierwszeństwo.
     const error = layoutError(label, fileName, layout) ?? dataLossError(label, fileName, parsed);
     if (error) layoutErrors.push(error);
+    const change = layoutChangeOf(id, fileName, layout, [parsed]);
+    if (change) layoutChanges.push(change);
     // Pliki operacji nie zawierają transakcji — te stoją w osobnym pliku i sald nie dotyczą.
     const operations = parsed.cashFromBalances ? (parsed as OperationsParseResult).data : [];
     parserWarnings.push(
@@ -343,7 +367,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
         typeAliases: getApprovedAliasesForBroker(parser.id),
       });
       txParserId = parser.id;
-      checkLayout(parser.label, file.originalName, parsed);
+      checkLayout(parser, file.originalName, parsed);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
 
       // Name resolution (mBank: paperName → ISIN z ticker_map)
@@ -375,7 +399,7 @@ export async function bulkImport(input: BulkInput): Promise<ImportResult> {
         typeAliases: getApprovedAliasesForBroker(opsParser.id),
       });
       parsedOpsFiles.push(parsed);
-      checkLayout(opsParser.label, file.originalName, parsed);
+      checkLayout(opsParser, file.originalName, parsed);
       if (parsed.warnings?.length) parserWarnings.push(...parsed.warnings);
     }
     opsParserId = opsParser.id;
@@ -840,6 +864,7 @@ async function importCombinedFiles(
   files: ClassifiedFile[],
   importBatch: string,
   pid: string,
+  layoutChanges: LayoutChange[],
 ): Promise<ImportResult> {
   const parser = await detectCombinedBroker(files[0].buffer, files[0].originalName);
   if (!parser) {
@@ -867,6 +892,11 @@ async function importCombinedFiles(
       dataLossError(parser.label, file.originalName, output.transactions) ??
       dataLossError(parser.label, file.originalName, output.operations);
     if (error) layoutErrors.push(error);
+    const change = layoutChangeOf(parser.id, file.originalName, output.layout, [
+      output.transactions,
+      output.operations,
+    ]);
+    if (change) layoutChanges.push(change);
     parserWarnings.push(
       ...[
         layoutWarning(parser.label, file.originalName, output.layout),

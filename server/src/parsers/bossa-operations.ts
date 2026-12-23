@@ -28,7 +28,7 @@ import type { ParserContext } from './registry.js';
 import { operationTypeKey, routeUnknownOperation } from './alias-ops.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 
-const BOSSA_OPS_SPEC = {
+export const BOSSA_OPS_SPEC = {
   broker: 'Bossa',
   columns: {
     date: { label: 'data', names: ['data'], role: 'critical' },

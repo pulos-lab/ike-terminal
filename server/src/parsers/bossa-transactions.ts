@@ -18,7 +18,7 @@ import type { ParserContext } from './registry.js';
 import { unknownSideRow } from './alias-ops.js';
 
 /** Kolumny hisPW.csv — wszystkie obecne w każdym znanym eksporcie. */
-const BOSSA_TX_SPEC = {
+export const BOSSA_TX_SPEC = {
   broker: 'Bossa',
   columns: {
     date: { label: 'data', names: ['data'], role: 'critical' },

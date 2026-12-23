@@ -175,6 +175,7 @@ async function uploadFile<T>(endpoint: string, formData: FormData): Promise<T> {
       success: false,
       error: err.error || `HTTP ${response.status}`,
       skipped: err.skipped,
+      layoutChanges: err.layoutChanges,
     } as unknown as T;
   }
   return response.json();
@@ -633,6 +634,17 @@ export const api = {
       body: JSON.stringify({ note }),
     }),
 
+  // ── Admin: zmiany formatów u znanych brokerów ───────────────────────────────
+  adminListLayoutReports: (status?: import('shared').LayoutReportStatus) =>
+    request<{ reports: import('shared').BrokerLayoutReport[] }>(
+      `/admin/layout-reports${status ? `?status=${status}` : ''}`,
+    ),
+  adminSetLayoutReportStatus: (id: number, status: import('shared').LayoutReportStatus) =>
+    request<{ success: boolean }>(`/admin/layout-reports/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
   /**
    * Klasyfikacja pliku — zwraca wykryty broker + rolę (transactions/operations).
    * UI używa tego żeby zdecydować, czy drugie pole (operacje) jest potrzebne.
@@ -649,8 +661,14 @@ export const api = {
    * `transactionsFiles` może mieć 1-N plików (np. Bossa eksportuje osobno
    * per waluta: hisPW-PLN.csv + hisPW-USD.csv + hisPW-EUR.csv).
    */
-  bulkImport: (transactionsFiles: File[], operationsFiles: File[]) => {
+  bulkImport: (
+    transactionsFiles: File[],
+    operationsFiles: File[],
+    /** Wybrany kafelek — serwer wyjaśni, co się zmieniło w pliku, którego nie rozpoznał. */
+    broker?: import('shared').BrokerType,
+  ) => {
     const formData = new FormData();
+    if (broker) formData.append('broker', broker);
     for (const file of transactionsFiles) {
       formData.append('transactions', file);
     }

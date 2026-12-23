@@ -13,7 +13,7 @@ import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
 import type { ParserContext } from './registry.js';
 import { operationTypeKey, routeUnknownOperation } from './alias-ops.js';
 
-const MBANK_OPS_SPEC = {
+export const MBANK_OPS_SPEC = {
   broker: 'mBank eMakler',
   columns: {
     date: { label: 'Data', names: ['data'], role: 'critical' },

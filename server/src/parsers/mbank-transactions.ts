@@ -19,7 +19,7 @@ import type { ParserContext } from './registry.js';
 import { unknownSideRow } from './alias-ops.js';
 
 /** „Waluta" występuje trzy razy — każda musi stać bezpośrednio za swoją kwotą. */
-const MBANK_TX_SPEC = {
+export const MBANK_TX_SPEC = {
   broker: 'mBank eMakler',
   columns: {
     date: { label: 'Czas transakcji', names: ['czas transakcji', 'czas'], role: 'critical' },

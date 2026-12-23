@@ -915,6 +915,47 @@ export interface LayoutReport {
   headers: string[];
 }
 
+/**
+ * - `critical` — zmieniona kolumna, sekcja lub arkusz zatrzymały import,
+ * - `data_loss` — układ znany, ale zbyt wielu wierszy nie dało się odczytać (import stop),
+ * - `unrecognized` — plik wgrany jako eksport brokera nie wygląda na żaden jego format,
+ * - `extra` — nowa kolumna lub nazwa, import poszedł dalej.
+ */
+export type LayoutChangeKind = 'critical' | 'data_loss' | 'unrecognized' | 'extra';
+
+/** Różnica między wgranym plikiem a znanym formatem brokera. */
+export interface LayoutChange {
+  broker: BrokerType;
+  fileName: string;
+  kind: LayoutChangeKind;
+  /** Powody zatrzymania (PL) — do pokazania użytkownikowi. */
+  problems: string[];
+  missing: string[];
+  extra: string[];
+  renamed: LayoutReport['renamed'];
+  /** Nazwy kolumn lub sekcji z pliku. */
+  headers: string[];
+}
+
+export type LayoutReportStatus = 'open' | 'resolved' | 'ignored';
+
+/** Zgłoszenie nowego układu — agregat z importów wszystkich użytkowników, bez danych z wierszy. */
+export interface BrokerLayoutReport {
+  id: number;
+  broker: BrokerType;
+  kind: LayoutChangeKind;
+  missing: string[];
+  extra: string[];
+  renamed: LayoutReport['renamed'];
+  details: string[];
+  headers: string[];
+  reporterCount: number;
+  occurrenceCount: number;
+  status: LayoutReportStatus;
+  firstReportedAt: string;
+  lastReportedAt: string;
+}
+
 export interface ParseResult<T> {
   data: T[];
   skipped: SkippedRow[];
@@ -1693,6 +1734,8 @@ export interface ImportResult {
   detectedOperationsSource?: string;
   /** Liczba wierszy NOWO dodanych do skrzynki "Do wyjaśnienia" w tym imporcie. */
   quarantined?: number;
+  /** Pliki o układzie innym niż znany — także te, które mimo to zaimportowano (`extra`). */
+  layoutChanges?: LayoutChange[];
 }
 
 // ============ Import Quarantine ("Do wyjaśnienia") ============
