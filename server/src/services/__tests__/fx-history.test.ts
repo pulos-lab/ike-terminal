@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   buildFxToPlnLookup,
   convertClosedTradesToPln,
+  fetchPlnRatesForDates,
   summarizeDividendsByCurrency,
   type FxToPlnLookup,
 } from '../fx-history.js';
@@ -456,5 +457,50 @@ describe('convertClosedTradesToPln — mieszane waluty nóg', () => {
     const lookup = await buildFxToPlnLookup(['USD'], '2024-01-10');
     expect(lookup('USD', '2024-01-10')).toBe(4.0);
     expect(lookup('PLN', '2024-06-10')).toBe(1);
+  });
+});
+
+describe('fetchPlnRatesForDates (kursy dla „Wpływu walut”)', () => {
+  beforeEach(() => {
+    yahooMock.series = {};
+    yahooMock.calls = [];
+  });
+
+  /** Dni robocze z zakresu ze stałym kursem. */
+  function weekdays(from: string, to: string, close: number) {
+    const out: Array<{ date: string; close: number }> = [];
+    for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) {
+      const day = new Date(t).getUTCDay();
+      if (day !== 0 && day !== 6) {
+        out.push({ date: new Date(t).toISOString().slice(0, 10), close });
+      }
+    }
+    return out;
+  }
+
+  it('waluta bez historii do PLN (NOK) dostaje kurs przez USD', async () => {
+    yahooMock.series = {
+      'NOKUSD=X': weekdays('2023-05-20', '2023-06-07', 0.09),
+      'USDPLN=X': weekdays('2023-05-20', '2023-06-07', 4.2),
+    };
+    const rates = await fetchPlnRatesForDates(new Map([['NOK', new Set(['2023-06-07'])]]));
+    expect(rates.get('2023-06-07')?.get('NOK')).toBeCloseTo(0.378, 10);
+  });
+
+  it('pierwsza operacja w niedzielę bierze kurs z piątku', async () => {
+    yahooMock.series = { 'EURPLN=X': weekdays('2023-02-26', '2023-03-10', 4.7) };
+    const rates = await fetchPlnRatesForDates(new Map([['EUR', new Set(['2023-03-12'])]]));
+    expect(rates.get('2023-03-12')?.get('EUR')).toBe(4.7);
+  });
+
+  it('waluta bez żadnego kursu nie ma wpisu i nie psuje pozostałych', async () => {
+    yahooMock.series = { 'EURPLN=X': weekdays('2023-02-20', '2023-03-10', 4.7) };
+    const rates = await fetchPlnRatesForDates(
+      new Map([
+        ['XXX', new Set(['2023-03-10'])],
+        ['EUR', new Set(['2023-03-10'])],
+      ]),
+    );
+    expect([...rates.get('2023-03-10')!]).toEqual([['EUR', 4.7]]);
   });
 });

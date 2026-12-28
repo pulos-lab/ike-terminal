@@ -80,6 +80,7 @@ import {
   annotateClosedTradesPln,
   buildDividendFxLookup,
   summarizeDividendsByCurrency,
+  fetchPlnRatesForDates,
 } from '../services/fx-history.js';
 import {
   annotateDividendRecords,
@@ -1428,40 +1429,10 @@ router.get(
 
     // Fetch historii: kursy X→PLN (zakres per waluta) + ceny natywne tickerów
     // toru A — równolegle, wspólny Promise.all.
-    const historicalPlnRates = new Map<string, Map<string, number>>();
-    await Promise.all([
-      ...[...histRateDatesByCurrency.entries()].map(async ([cur, dates]) => {
-        const sortedDates = [...dates].sort();
-        const start = sortedDates[0];
-        const end = sortedDates[sortedDates.length - 1];
-        try {
-          const history = await fetchYahooHistory(`${cur}PLN=X`, start, end);
-          const dateToRate = new Map<string, number>();
-          for (const d of history) dateToRate.set(d.date, d.close);
-          for (const date of dates) {
-            let rate = dateToRate.get(date);
-            // Weekend/holiday fallback — najbliższa wcześniejsza data
-            if (!rate) {
-              const earlier = [...dateToRate.keys()]
-                .filter((d) => d <= date)
-                .sort()
-                .pop();
-              if (earlier) rate = dateToRate.get(earlier);
-            }
-            if (rate && rate > 0) {
-              let dateMap = historicalPlnRates.get(date);
-              if (!dateMap) {
-                dateMap = new Map();
-                historicalPlnRates.set(date, dateMap);
-              }
-              dateMap.set(cur, rate);
-            }
-          }
-        } catch {
-          // Brak historii → zdarzenia tej waluty bez kursu (silnik księguje
-          // neutralnie po bieżącej średniej / pomija realized).
-        }
-      }),
+    // Brak kursu → zdarzenie bez kursu (silnik księguje neutralnie po bieżącej
+    // średniej / pomija realized).
+    const [historicalPlnRates] = await Promise.all([
+      fetchPlnRatesForDates(histRateDatesByCurrency),
       ...[...impliedTxsByTicker.entries()].map(async ([ticker, bucket]) => {
         const sortedDates = [...bucket.dates].sort();
         const start = sortedDates[0];
