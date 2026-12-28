@@ -76,6 +76,29 @@ export function getPresetStartDate(range: string): string | undefined {
   return d.toISOString().split('T')[0];
 }
 
+/** Różnica niewidoczna przy jednym miejscu po przecinku. */
+const FX_EFFECT_VISIBLE_PP = 0.05;
+
+/**
+ * Zwrot za widoczny okres bez wpływu walut. `null`, gdy kursy w tym okresie nic nie
+ * zmieniły (portfel w jednej walucie) — ta sama liczba dwa razy to szum.
+ */
+export function fxNeutralReturn(
+  points: Pick<
+    PortfolioHistoryPoint,
+    'returnPct' | 'twrPct' | 'returnPctFxNeutral' | 'twrPctFxNeutral'
+  >[],
+  mode: 'mwr' | 'twr',
+): number | null {
+  const field = mode === 'twr' ? 'twrPct' : 'returnPct';
+  const neutralField = mode === 'twr' ? 'twrPctFxNeutral' : 'returnPctFxNeutral';
+  const visible = points.some((p) => {
+    const neutral = p[neutralField];
+    return neutral !== undefined && Math.abs(neutral - p[field]) >= FX_EFFECT_VISIBLE_PP;
+  });
+  return visible ? (points[points.length - 1][neutralField] ?? null) : null;
+}
+
 /**
  * Filtruje historię do zakresu dat i rebase'uje, żeby pierwszy widoczny punkt = 0%.
  * Rebase chain-linkingiem — skumulowane procenty nie składają się addytywnie,
@@ -101,9 +124,19 @@ export function filterAndRebaseHistory(
   if (!startDate && !endDate) return filtered; // ALL — no rebase needed
 
   const base = filtered[0];
+  // Punkt sprzed pierwszej waluty obcej nie ma pól „bez walut” — kursy jeszcze nic
+  // nie zmieniły, więc bazą jest wtedy zwykły zwrot.
+  const baseReturnFxNeutral = base.returnPctFxNeutral ?? base.returnPct;
+  const baseTwrFxNeutral = base.twrPctFxNeutral ?? base.twrPct;
 
   return filtered.map((p) => ({
     ...p,
+    ...(p.returnPctFxNeutral !== undefined && {
+      returnPctFxNeutral: chainLinkPct(p.returnPctFxNeutral, baseReturnFxNeutral),
+    }),
+    ...(p.twrPctFxNeutral !== undefined && {
+      twrPctFxNeutral: chainLinkPct(p.twrPctFxNeutral, baseTwrFxNeutral),
+    }),
     returnPct: chainLinkPct(p.returnPct, base.returnPct),
     benchmarkReturnPct: chainLinkPct(p.benchmarkReturnPct, base.benchmarkReturnPct),
     twrPct: chainLinkPct(p.twrPct, base.twrPct),

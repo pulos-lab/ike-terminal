@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { chainLinkPct, computeBetaAlpha, computeDrawdownSeries } from '../returns';
+import type { PortfolioHistoryPoint } from 'shared';
+import {
+  chainLinkPct,
+  computeBetaAlpha,
+  computeDrawdownSeries,
+  filterAndRebaseHistory,
+  fxNeutralReturn,
+} from '../returns';
 
 describe('chainLinkPct', () => {
   it('portfel +100% → +110% to +5% w okresie (nie +10 p.p.)', () => {
@@ -121,5 +128,51 @@ describe('computeBetaAlpha', () => {
     expect(computeBetaAlpha([[0.01, 0.01]], 5)).toBeNull();
     const flat: Array<[number, number]> = Array.from({ length: 60 }, () => [0.01, 0]);
     expect(computeBetaAlpha(flat, 5)).toBeNull();
+  });
+});
+
+describe('zwrot bez wpływu walut', () => {
+  const pt = (
+    date: string,
+    returnPct: number,
+    returnPctFxNeutral?: number,
+  ): PortfolioHistoryPoint => ({
+    date,
+    portfolioValue: 0,
+    returnPct,
+    twrPct: returnPct,
+    ...(returnPctFxNeutral !== undefined && {
+      returnPctFxNeutral,
+      twrPctFxNeutral: returnPctFxNeutral,
+    }),
+    benchmarkValue: 0,
+    benchmarkReturnPct: 0,
+    benchmarkTwrPct: 0,
+    investedCumulative: 0,
+    cumulativeDepositsPln: 0,
+    cumulativeWithdrawalsPln: 0,
+  });
+
+  it('zakres dat przelicza też wynik bez walut', () => {
+    const rows = filterAndRebaseHistory(
+      [pt('2024-01-01', 0, 0), pt('2024-02-01', 50, 20), pt('2024-03-01', 80, 32)],
+      '2024-02-01',
+    );
+    expect(fxNeutralReturn(rows, 'mwr')).toBeCloseTo(10, 10); // 1,32 / 1,20
+    expect(fxNeutralReturn(rows, 'twr')).toBeCloseTo(10, 10);
+  });
+
+  it('zakres zaczęty przed pierwszą walutą obcą liczy od zwykłego zwrotu', () => {
+    const rows = filterAndRebaseHistory(
+      [pt('2024-01-01', 0), pt('2024-02-01', 10), pt('2024-03-01', 43, 21)],
+      '2024-02-01',
+    );
+    expect(fxNeutralReturn(rows, 'mwr')).toBeCloseTo(10, 10); // 1,21 / 1,10
+  });
+
+  it('bez różnicy w okresie i bez danych zwraca null', () => {
+    expect(fxNeutralReturn([pt('2024-01-01', 0), pt('2024-02-01', 10)], 'mwr')).toBeNull();
+    expect(fxNeutralReturn([pt('2024-01-01', 0, 0), pt('2024-02-01', 10, 10)], 'mwr')).toBeNull();
+    expect(fxNeutralReturn([], 'twr')).toBeNull();
   });
 });

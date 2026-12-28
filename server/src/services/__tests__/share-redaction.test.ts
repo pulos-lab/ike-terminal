@@ -90,6 +90,18 @@ describe('toPublicHistory', () => {
     }
   });
 
+  it('zwrot bez walut nie trafia do widoku publicznego', () => {
+    const response = {
+      ...RESPONSE,
+      history: [point({ returnPctFxNeutral: 3, twrPctFxNeutral: 4 })],
+    };
+    for (const showAmounts of [true, false]) {
+      const [first] = toPublicHistory(response, showAmounts).history;
+      expect(first).not.toHaveProperty('returnPctFxNeutral');
+      expect(first).not.toHaveProperty('twrPctFxNeutral');
+    }
+  });
+
   it('showAmounts=false: normalizuje kwoty (ostatnia wartość = 1000), % nietknięte', () => {
     const pub = toPublicHistory(RESPONSE, false);
     const last = pub.history[pub.history.length - 1];

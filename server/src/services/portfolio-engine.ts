@@ -1985,6 +1985,25 @@ function benchmarkCurrencyFromTicker(ticker: string): string {
   return 'USD';
 }
 
+/**
+ * O ile zmieniła się dziś wartość portfela od samych kursów walut: wczorajsza
+ * ekspozycja (akcje + gotówka) × zmiana kursu. Ekspozycja z WCZORAJ, bo zakup lub
+ * wymiana z dziś idzie po dzisiejszym kursie i nie zdążyła na nim zarobić.
+ */
+function fxRevaluation(
+  prevExposure: Map<string, number>,
+  prevRates: Map<string, number>,
+  rates: Map<string, number>,
+): number {
+  let effect = 0;
+  for (const [cur, amount] of prevExposure) {
+    const before = prevRates.get(cur);
+    const now = rates.get(cur);
+    if (before !== undefined && now !== undefined) effect += amount * (now - before);
+  }
+  return effect;
+}
+
 export async function computePortfolioHistory(
   transactions: Transaction[],
   operations: CashOperation[],
@@ -2719,6 +2738,12 @@ export async function computePortfolioHistory(
   // TWR tracking: chain daily sub-period returns
   let twrCumulative = 1; // product of (1 + daily return)
   let prevTotalValue = 0; // previous day's total value
+  // Wynik bez wpływu walut: ta sama pętla pomniejszona o efekt kursów (fxRevaluation).
+  let twrCumulativeFxNeutral = 1;
+  let fxEffectCumulative = 0;
+  let prevExposure = new Map<string, number>(); // currency -> native value (stocks + cash)
+  let prevFxRates = new Map<string, number>();
+  let hadForeignExposure = false;
   let prevBenchValue = 0;
   let peakTotalValue = 0; // highest portfolio value seen (for liquidation detection)
   let firstBenchPrice = 0; // first available benchmark price (for pure TWR calculation)
@@ -2817,6 +2842,10 @@ export async function computePortfolioHistory(
 
     // Compute stock value in baseCurrency
     let stockValueBase = 0;
+    const exposure = new Map<string, number>();
+    const addExposure = (cur: string, amount: number) => {
+      exposure.set(cur, (exposure.get(cur) ?? 0) + amount);
+    };
 
     for (const [isin, shares] of holdings) {
       // Pomijamy tylko pozycje PŁASKIE. Pozycje krótkie (shares < 0) MUSZĄ być wyceniane —
@@ -2849,8 +2878,10 @@ export async function computePortfolioHistory(
         price = price / 100;
       }
 
-      const fx = fxRates.get(currencyBucket(upperCur)) ?? 1;
-      stockValueBase += shares * price * (bondMultByIsin.get(isin) ?? 1) * fx;
+      const stockCur = currencyBucket(upperCur);
+      const valueNative = shares * price * (bondMultByIsin.get(isin) ?? 1);
+      stockValueBase += valueNative * (fxRates.get(stockCur) ?? 1);
+      addExposure(stockCur, valueNative);
     }
 
     // Total cash in baseCurrency (convert all foreign currency balances)
@@ -2858,6 +2889,7 @@ export async function computePortfolioHistory(
     for (const [cur, balance] of cashByCurrency) {
       const fx = fxRates.get(cur) ?? 1;
       totalCashBase += balance * fx;
+      addExposure(cur, balance);
     }
 
     const totalValue = stockValueBase + totalCashBase;
@@ -2897,6 +2929,14 @@ export async function computePortfolioHistory(
     }
     const benchValue = benchShares * benchPrice;
 
+    const fxEffect = fxRevaluation(prevExposure, prevFxRates, fxRates);
+    fxEffectCumulative += fxEffect;
+    hadForeignExposure ||= [...exposure].some(
+      ([cur, amount]) => cur !== baseCur && Math.abs(amount) > EPSILON,
+    );
+    prevExposure = exposure;
+    prevFxRates = fxRates;
+
     // MWR: use total deposited (not net) as the base for return calculation.
     // This avoids the formula breaking when withdrawals exceed deposits.
     const returnPct =
@@ -2927,9 +2967,11 @@ export async function computePortfolioHistory(
       twrDenominator > MEANINGFUL_VALUE
     ) {
       twrCumulative *= totalValue / twrDenominator;
+      twrCumulativeFxNeutral *= (totalValue - fxEffect) / twrDenominator;
     } else if (totalValue > 0 && prevTotalValue === 0) {
       // First day with value — TWR starts at 1 (0%)
       twrCumulative = 1;
+      twrCumulativeFxNeutral = 1;
     }
 
     if (totalValue > peakTotalValue) peakTotalValue = totalValue;
@@ -2949,6 +2991,11 @@ export async function computePortfolioHistory(
       portfolioValue: totalValue,
       returnPct,
       twrPct,
+      ...(hadForeignExposure && {
+        returnPctFxNeutral:
+          totalDeposited > 0 ? returnPct - (fxEffectCumulative / totalDeposited) * 100 : 0,
+        twrPctFxNeutral: (twrCumulativeFxNeutral - 1) * 100,
+      }),
       benchmarkValue: benchValue,
       benchmarkReturnPct: benchReturnPct,
       benchmarkTwrPct,
