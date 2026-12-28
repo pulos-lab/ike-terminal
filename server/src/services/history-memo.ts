@@ -69,8 +69,9 @@ const MAX_MEMO_ENTRIES = 24;
  * v11: gotówka z CFD = wynik netto brokera, nie różnica cen obu nóg (cfd-cash.ts).
  * v12: kursy walut z uzupełnieniem przez USD (CAD, NOK, SEK, CZK bez historii do PLN),
  *     kurs waluty portfela i benchmarku pobierany zawsze, start od pierwszego kursu.
+ * v13: zwrot bez wpływu walut (returnPctFxNeutral, twrPctFxNeutral).
  */
-const ENGINE_VERSION = 12;
+const ENGINE_VERSION = 13;
 
 const memo = new Map<string, Promise<HistoryResult>>();
 

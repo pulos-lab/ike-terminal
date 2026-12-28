@@ -39,6 +39,11 @@ function scaleHistory(history: PortfolioHistoryPoint[]): PortfolioHistoryPoint[]
   }));
 }
 
+/** Zwrot bez walut zostaje u właściciela: razem ze zwykłym zdradza udział walut w portfelu. */
+function withoutFxNeutral(history: PortfolioHistoryPoint[]): PortfolioHistoryPoint[] {
+  return history.map(({ returnPctFxNeutral: _mwr, twrPctFxNeutral: _twr, ...point }) => point);
+}
+
 export function toPublicHistory(
   view: PortfolioHistoryResponse,
   showAmounts: boolean,
@@ -52,7 +57,7 @@ export function toPublicHistory(
     totalDividends: showAmounts ? view.metrics.totalDividends : null,
   };
   return {
-    history: showAmounts ? view.history : scaleHistory(view.history),
+    history: showAmounts ? withoutFxNeutral(view.history) : scaleHistory(view.history),
     metrics,
     baseCurrency: view.baseCurrency,
     // Rynkowa stopa (UST 1Y) — nie jest daną portfela, przechodzi bez redakcji.

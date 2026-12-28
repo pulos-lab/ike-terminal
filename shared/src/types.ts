@@ -534,6 +534,11 @@ export interface PortfolioHistoryPoint {
   portfolioValue: number;
   returnPct: number;
   twrPct: number;
+  /** `returnPct` / `twrPct` bez wpływu walut: tak, jakby kursy stały w miejscu.
+   *  Brak pól = portfel nigdy nie miał niczego poza walutą bazową. Liczy się waluta
+   *  NOTOWANIA, nie skład funduszu (ETF w EUR z akcjami USA = tylko EUR). */
+  returnPctFxNeutral?: number;
+  twrPctFxNeutral?: number;
   benchmarkValue: number;
   benchmarkReturnPct: number;
   benchmarkTwrPct: number;

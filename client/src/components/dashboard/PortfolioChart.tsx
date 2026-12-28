@@ -1,4 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Info } from 'lucide-react';
+import { InfoPopover } from '@/components/ui/info-popover';
+import { fxNeutralReturn } from '@/lib/returns';
 import {
   ACTIVE_SERIES_COLOR,
   BENCHMARK_COLOR,
@@ -22,6 +25,8 @@ interface ChartDataPoint {
   portfolioValue: number;
   returnPct: number;
   twrPct: number;
+  returnPctFxNeutral?: number;
+  twrPctFxNeutral?: number;
   benchmarkValue: number;
   benchmarkReturnPct: number;
   benchmarkTwrPct: number;
@@ -45,10 +50,13 @@ interface Props {
  */
 function ChartLegend({
   portfolioPct,
+  fxNeutralPct,
   benchmarkPct,
   benchmarkLabel,
 }: {
   portfolioPct: number;
+  /** Zwrot portfela bez wpływu walut; `null` = kursy nic nie zmieniły, nie pokazuj. */
+  fxNeutralPct: number | null;
   benchmarkPct: number | null;
   benchmarkLabel: string;
 }) {
@@ -60,6 +68,28 @@ function ChartLegend({
         <span className="text-muted-foreground">portfel</span>
         <span className="font-medium text-primary">{pfmt(portfolioPct)}</span>
       </span>
+      {fxNeutralPct !== null && (
+        <span className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">fx neutral</span>
+          <span className="font-medium">{pfmt(fxNeutralPct)}</span>
+          <InfoPopover
+            label="Zwrot bez wpływu walut — wyjaśnienie"
+            // Legenda przepuszcza mysz do wykresu; ikona musi ją odzyskać.
+            triggerClassName="pointer-events-auto -m-1.5 inline-flex p-1.5"
+            trigger={
+              <Info
+                className="h-3 w-3 text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+                aria-hidden
+              />
+            }
+          >
+            <div className="max-w-56 space-y-0.5 text-left font-normal">
+              <p className="font-semibold">Zwrot bez wpływu walut</p>
+              <p>Tak, jakby kursy walut stały w miejscu.</p>
+            </div>
+          </InfoPopover>
+        </span>
+      )}
       {benchmarkPct !== null && (
         <span className="flex items-center gap-1.5">
           <span
@@ -96,6 +126,7 @@ export function PortfolioChart({
   const benchmarkField = isTwr ? 'benchmarkTwrPct' : 'benchmarkReturnPct';
   const hasBenchmarkData = showBenchmark && data.some((d) => d[benchmarkField] !== 0);
   const last = data.length > 1 ? data[data.length - 1] : null;
+  const fxNeutralPct = useMemo(() => fxNeutralReturn(data, mode), [data, mode]);
 
   useEffect(() => {
     if (!containerRef.current || !data.length) return;
@@ -198,6 +229,7 @@ export function PortfolioChart({
       {last && (
         <ChartLegend
           portfolioPct={isTwr ? last.twrPct : last.returnPct}
+          fxNeutralPct={fxNeutralPct}
           benchmarkPct={hasBenchmarkData ? last[benchmarkField] : null}
           benchmarkLabel={benchmarkLabel}
         />
