@@ -47,6 +47,7 @@ import {
 import { expireOptions, resolveOptionExpirySettlements } from './option-expiry-transform.js';
 import { computePositionDayChange } from './day-change.js';
 import { settleCfdCash } from './cfd-cash.js';
+import { fetchFxToPlnSeries } from './fx-history.js';
 import { getDb } from '../db/connection.js';
 import {
   BENCHMARKS,
@@ -2265,17 +2266,19 @@ export async function computePortfolioHistory(
   for (const entry of tickerMap.values()) {
     if (entry.currency) allCurrencies.add(normalizeCurrency(entry.currency));
   }
+  // Waluta portfela i benchmarku bywa nieobecna w samych danych (portfel tylko w PLN
+  // z S&P 500) — bez jej kursu przeliczenie szłoby po stałej DEFAULT_FX_PLN.
+  allCurrencies.add(baseCur);
+  if (benchmarkSource !== 'none') {
+    allCurrencies.add(benchmarkCurrencyFromTicker(benchmarkTicker));
+  }
   allCurrencies.delete('PLN'); // PLN doesn't need FX rate
 
   // Fetch FX rates for all currencies
   for (const cur of allCurrencies) {
-    const fxTicker = `${cur}PLN=X`;
     fetchPromises.push(
       (async () => {
-        const data = await fetchYahooHistory(fxTicker, start, end);
-        const priceMap = new Map<string, number>();
-        for (const d of data) priceMap.set(d.date, d.close);
-        historicalPrices.set(fxTicker, priceMap);
+        historicalPrices.set(`${cur}PLN=X`, await fetchFxToPlnSeries(cur, start, end));
       })(),
     );
   }
@@ -2722,6 +2725,12 @@ export async function computePortfolioHistory(
 
   // Track previous prices for forward-fill
   const prevPrices = new Map<string, number>();
+  // Portfel założony w weekend lub święto nie ma jeszcze kursu: bierzemy pierwszy
+  // znany, nie stałą DEFAULT_FX_PLN — ta dawała skok wyceny w pierwszym dniu notowań.
+  for (const cur of allCurrencies) {
+    const firstRate = historicalPrices.get(`${cur}PLN=X`)?.values().next().value;
+    if (firstRate) prevPrices.set(`${cur}PLN=X`, firstRate);
+  }
 
   // Snapshot of per-day FX rates (used post-loop for XIRR / totalDividends
   // PLN conversion — avoids re-fetching). Map: date → currency → PLN rate.

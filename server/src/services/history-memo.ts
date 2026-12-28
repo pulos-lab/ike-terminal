@@ -67,8 +67,10 @@ const MAX_MEMO_ENTRIES = 24;
  *     transakcji zamiast twardego zera (koniec startu wykresu od −50% i skoków
  *     przy sprzedaży) + metadane unpricedInstruments.
  * v11: gotówka z CFD = wynik netto brokera, nie różnica cen obu nóg (cfd-cash.ts).
+ * v12: kursy walut z uzupełnieniem przez USD (CAD, NOK, SEK, CZK bez historii do PLN),
+ *     kurs waluty portfela i benchmarku pobierany zawsze, start od pierwszego kursu.
  */
-const ENGINE_VERSION = 11;
+const ENGINE_VERSION = 12;
 
 const memo = new Map<string, Promise<HistoryResult>>();
 

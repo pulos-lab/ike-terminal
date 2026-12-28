@@ -47,9 +47,13 @@ function rateAt(byDate: Map<string, number> | undefined, date: string): number |
 }
 
 /** Seria z fetchYahooHistory → mapa data→close (tylko dodatnie); null gdy pusta/błąd. */
-async function fetchRateSeries(symbol: string, start: string): Promise<Map<string, number> | null> {
+async function fetchRateSeries(
+  symbol: string,
+  start: string,
+  end?: string,
+): Promise<Map<string, number> | null> {
   try {
-    const data = await fetchYahooHistory(symbol, start);
+    const data = await fetchYahooHistory(symbol, start, end);
     const byDate = new Map<string, number>();
     for (const d of data) {
       if (d.close > 0) byDate.set(d.date, d.close);
@@ -71,6 +75,45 @@ function needsCrossRate(direct: Map<string, number> | null, fromDate: string): b
     if (key < earliest) earliest = key;
   }
   return earliest > shiftDays(fromDate, 14);
+}
+
+/** Poniżej tego udziału dni roboczych seria jest dziurawa, a nie „z paroma świętami”. */
+const MIN_SERIES_DENSITY = 0.5;
+
+/** Seria ma punkty, ale tak rzadkie, że między nimi obowiązywałby stary kurs
+ *  (CADPLN=X w trwałym cache'u: 4 punkty na 8 miesięcy). */
+function isSparse(series: Map<string, number>, from: string, to: string): boolean {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+  return series.size < ((days * 5) / 7) * MIN_SERIES_DENSITY;
+}
+
+/**
+ * Dzienna seria waluta→PLN (data → kurs, rosnąco po dacie) dla wykresu portfela.
+ *
+ * Yahoo nie ma historii części par ze złotym (CAD, NOK, SEK, CZK: zero punktów).
+ * Dni bez kursu bezpośredniego uzupełnia wtedy `xxxUSD=X × USDPLN=X`; punkty
+ * bezpośrednie mają pierwszeństwo. Pusta mapa = brak kursu z obu źródeł.
+ */
+export async function fetchFxToPlnSeries(
+  currency: string,
+  start: string,
+  end: string,
+): Promise<Map<string, number>> {
+  const direct = await fetchRateSeries(`${currency}PLN=X`, start, end);
+  if (currency === 'USD') return direct ?? new Map();
+  if (direct && !needsCrossRate(direct, start) && !isSparse(direct, start, end)) return direct;
+
+  const [toUsd, usdPln] = await Promise.all([
+    fetchRateSeries(`${currency}USD=X`, start, end),
+    fetchRateSeries('USDPLN=X', start, end),
+  ]);
+  const merged = new Map(direct ?? []);
+  for (const [date, rate] of toUsd ?? []) {
+    if (merged.has(date)) continue;
+    const usd = rateAt(usdPln ?? undefined, date);
+    if (usd !== null) merged.set(date, rate * usd);
+  }
+  return new Map([...merged].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**
