@@ -95,6 +95,41 @@ function NavItem({
   );
 }
 
+/** Przełącznik motywu: sama ikona, w stopce rozwiniętego i zwiniętego sidebara. */
+function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
+  const { isDark, toggleTheme } = useTheme();
+  const label = isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw';
+  const Icon = isDark ? Sun : Moon;
+
+  const button = (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      title={collapsed ? undefined : label}
+      className={cn(
+        'flex flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors',
+        collapsed ? 'h-10 w-10 rounded-lg' : 'h-7 w-7 rounded-md',
+      )}
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  );
+
+  if (!collapsed) return button;
+
+  return (
+    <TooltipProvider delayDuration={0}>
+      <Tooltip>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent side="right" className="text-xs">
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 function NavContent({
   onNavigate,
   collapsed = false,
@@ -210,51 +245,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
         <NavContent collapsed={collapsed} />
-        {!collapsed && (
-          <div className="p-3 space-y-2">
+        {collapsed ? (
+          <div className="flex justify-center px-2 pb-2">
+            <ThemeToggle collapsed />
+          </div>
+        ) : (
+          <div className="px-3 pb-3">
             {/* Wgrywanie mieszka na hubie /app/import (pozycja "Import" na dole nav);
-                stopka zostaje dla ustawień sesyjnych: motyw + menu użytkownika. */}
-            <button
-              onClick={toggleTheme}
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-card border border-border hover:border-border-hover hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              {dark ? 'Jasny motyw' : 'Ciemny motyw'}
-            </button>
-            {session?.user && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="w-full flex items-center justify-between pt-2 border-t border-border text-xs text-muted-foreground hover:text-foreground transition-colors group">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[9px] font-semibold text-foreground flex-shrink-0">
-                        {session.user.email?.[0]?.toUpperCase() ?? '?'}
+                stopka zostaje dla ustawień sesyjnych: menu użytkownika + motyw.
+                Gość w demo nie ma menu konta — zostaje mu sama ikona motywu. */}
+            <div className="flex items-center justify-end gap-1 border-t border-border pt-2">
+              {session?.user && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="flex h-7 min-w-0 flex-1 items-center justify-between text-xs text-muted-foreground hover:text-foreground transition-colors group">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[9px] font-semibold text-foreground flex-shrink-0">
+                          {session.user.email?.[0]?.toUpperCase() ?? '?'}
+                        </span>
+                        <span className="truncate">{session.user.email}</span>
                       </span>
-                      <span className="truncate">{session.user.email}</span>
-                    </span>
-                    <ChevronUp className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" side="top" className="w-52">
-                  <DropdownMenuLabel className="text-xs text-muted-foreground font-normal truncate">
-                    {session.user.email}
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setChangePasswordOpen(true)}>
-                    <KeyRound className="h-4 w-4" />
-                    Zmień hasło
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setBugReportOpen(true)}>
-                    <Bug className="h-4 w-4" />
-                    Zgłoś błąd
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={handleLogout} variant="destructive">
-                    <LogOut className="h-4 w-4" />
-                    Wyloguj
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+                      <ChevronUp className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" side="top" className="w-52">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground font-normal truncate">
+                      {session.user.email}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setChangePasswordOpen(true)}>
+                      <KeyRound className="h-4 w-4" />
+                      Zmień hasło
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setBugReportOpen(true)}>
+                      <Bug className="h-4 w-4" />
+                      Zgłoś błąd
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={handleLogout} variant="destructive">
+                      <LogOut className="h-4 w-4" />
+                      Wyloguj
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <ThemeToggle />
+            </div>
           </div>
         )}
       </aside>
