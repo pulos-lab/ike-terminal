@@ -117,6 +117,33 @@ export async function fetchFxToPlnSeries(
 }
 
 /**
+ * Kursy waluta→PLN dla konkretnych dni: data → waluta → kurs. Weekend i święto biorą
+ * ostatnie notowanie. Dzień bez kursu nie ma wpisu; błąd jednej waluty nie psuje reszty.
+ */
+export async function fetchPlnRatesForDates(
+  datesByCurrency: Map<string, Set<string>>,
+): Promise<Map<string, Map<string, number>>> {
+  const result = new Map<string, Map<string, number>>();
+  await Promise.all(
+    [...datesByCurrency].map(async ([currency, dates]) => {
+      const sorted = [...dates].sort();
+      if (sorted.length === 0) return;
+      // Zapas na początku: pierwsza operacja może wypaść w weekend.
+      const start = shiftDays(sorted[0], -(MAX_LOOKBACK_DAYS * 2));
+      const series = await fetchFxToPlnSeries(currency, start, sorted[sorted.length - 1]);
+      for (const date of sorted) {
+        const rate = rateAt(series, date);
+        if (rate === null) continue;
+        const byCurrency = result.get(date) ?? new Map<string, number>();
+        byCurrency.set(currency, rate);
+        result.set(date, byCurrency);
+      }
+    }),
+  );
+  return result;
+}
+
+/**
  * Buduje lookup kursów dziennych dla podanych walut od `fromDate`.
  * Brak pary / błąd sieci nie rzuca — lookup zwraca null dla tej waluty,
  * a wywołujący zostawia pola PLN niewypełnione.
