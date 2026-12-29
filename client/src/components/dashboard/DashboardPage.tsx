@@ -117,6 +117,9 @@ export function DashboardPage() {
     queryFn: () => api.postHistory({ benchmark }),
     staleTime: 60 * 60 * 1000,
   });
+  const [sawSkeleton, setSawSkeleton] = useState(isLoading);
+  if (isLoading && !sawSkeleton) setSawSkeleton(true);
+  const softEntry = sawSkeleton ? 'fade-in-soft' : undefined;
 
   // Filter by date range and rebase so first visible point = 0%
   const filteredHistory = useMemo(
@@ -637,38 +640,47 @@ export function DashboardPage() {
 
           {isLoading ? (
             <ChartSkeleton />
-          ) : isError && !data ? (
-            // Nieudane żądanie to nie „pusty portfel” — bez tej gałęzi awaria sieci
-            // kończyła się zachętą do importu transakcji.
-            <QueryErrorState
-              className="h-80 justify-center"
-              title="Nie udało się wczytać historii portfela"
-              error={error}
-              onRetry={() => refetch()}
-              retrying={isFetching}
-            />
-          ) : compareMode ? (
-            chartSeries.length ? (
-              <ComparisonChart series={chartSeries} mode={chartMode} benchmark={compareBenchmark} />
-            ) : (
-              <div className="flex items-center justify-center h-80 text-muted-foreground">
-                Brak danych w wybranym zakresie dat.
-              </div>
-            )
-          ) : filteredHistory.length ? (
-            <PortfolioChart
-              data={filteredHistory}
-              benchmarkLabel={benchmarkLabel}
-              mode={chartMode}
-              showBenchmark={showBenchmark}
-            />
           ) : (
-            <EmptyState
-              className="h-80 justify-center"
-              icon={LineChart}
-              message="Brak danych. Zaimportuj historię transakcji lub dodaj transakcje ręcznie."
-              action={{ label: 'Przejdź do importu', onClick: () => navigate('/app/import') }}
-            />
+            // Miękkie wejście tylko w miejsce szkieletu; dane z pamięci pokazują się od razu.
+            <div className={softEntry}>
+              {isError && !data ? (
+                // Nieudane żądanie to nie „pusty portfel” — bez tej gałęzi awaria sieci
+                // kończyła się zachętą do importu transakcji.
+                <QueryErrorState
+                  className="h-80 justify-center"
+                  title="Nie udało się wczytać historii portfela"
+                  error={error}
+                  onRetry={() => refetch()}
+                  retrying={isFetching}
+                />
+              ) : compareMode ? (
+                chartSeries.length ? (
+                  <ComparisonChart
+                    series={chartSeries}
+                    mode={chartMode}
+                    benchmark={compareBenchmark}
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-80 text-muted-foreground">
+                    Brak danych w wybranym zakresie dat.
+                  </div>
+                )
+              ) : filteredHistory.length ? (
+                <PortfolioChart
+                  data={filteredHistory}
+                  benchmarkLabel={benchmarkLabel}
+                  mode={chartMode}
+                  showBenchmark={showBenchmark}
+                />
+              ) : (
+                <EmptyState
+                  className="h-80 justify-center"
+                  icon={LineChart}
+                  message="Brak danych. Zaimportuj historię transakcji lub dodaj transakcje ręcznie."
+                  action={{ label: 'Przejdź do importu', onClick: () => navigate('/app/import') }}
+                />
+              )}
+            </div>
           )}
 
           {compareMode && startDatesDiffer && (
@@ -719,7 +731,10 @@ export function DashboardPage() {
         (compareMode
           ? compareSeries.some((s) => s.points.length > 1)
           : filteredHistory.length > 1) && (
-          <section aria-labelledby="period-analysis-heading" className="space-y-3 pt-4">
+          <section
+            aria-labelledby="period-analysis-heading"
+            className={cn('space-y-3 pt-4', softEntry)}
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
               <h2 id="period-analysis-heading" className="text-base font-semibold">
                 Wybrany okres

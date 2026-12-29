@@ -1,3 +1,4 @@
+import { ChangeFlash, LiveNumber } from '@/components/ui/live-number';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import type { Position, UpcomingEarnings } from 'shared';
 import { ExportCsvButton } from '@/components/shared/ExportCsvButton';
@@ -222,6 +223,8 @@ export function PortfolioPage() {
   // (currentValue, profitLoss) zamiast PLN-konwersji.
   const baseCurrency: string = data?.baseCurrency || 'PLN';
   const useNativeCcy = baseCurrency !== 'PLN';
+  const formatValue = (v: number) =>
+    useNativeCcy ? formatCurrency(v, baseCurrency) : formatPLN(v);
 
   // Opcje mają własną kartę (inne kolumny: strike/expiry/DTE, możliwe ujemne
   // ilości i wartości dla pozycji krótkich) — główna tabela pokazuje resztę.
@@ -396,9 +399,10 @@ export function PortfolioPage() {
                 <span className="ml-2 text-muted-foreground font-normal">
                   {regularPositions.length}{' '}
                   {pluralPl(regularPositions.length, 'pozycja', 'pozycje', 'pozycji')} ·{' '}
-                  {useNativeCcy
-                    ? formatCurrency(totals?.totalValue ?? 0, baseCurrency)
-                    : formatPLN(totals?.totalValuePln ?? 0)}
+                  <LiveNumber
+                    value={(useNativeCcy ? totals?.totalValue : totals?.totalValuePln) ?? 0}
+                    format={formatValue}
+                  />
                 </span>
               )}
               {data?.quotes && <QuoteFreshnessLabel className="ml-2" quotes={data.quotes} />}
@@ -641,9 +645,14 @@ export function PortfolioPage() {
                             {formatNumber(pos.avgBuyPrice)}
                           </TableCell>
                         )}
-                        <TableCell className="text-right">
+                        <TableCell className="relative text-right">
+                          <ChangeFlash value={pos.currentPrice} />
                           <span className="tabular-nums">
-                            {pos.currentPrice ? formatNumber(pos.currentPrice) : '—'}
+                            {pos.currentPrice ? (
+                              <LiveNumber value={pos.currentPrice} format={formatNumber} />
+                            ) : (
+                              '—'
+                            )}
                           </span>
                           <CcyChip ccy={pos.currency} className="ml-1.5" />
                           {pos.priceManual && (
@@ -665,7 +674,7 @@ export function PortfolioPage() {
                                   <PLBadge value={pos.dailyChangePct} muted />
                                 </span>
                               ) : (
-                                <PLBadge value={pos.dailyChangePct} />
+                                <PLBadge value={pos.dailyChangePct} live />
                               )
                             ) : (
                               '—'
@@ -673,9 +682,10 @@ export function PortfolioPage() {
                           </TableCell>
                         )}
                         <TableCell className="text-right font-medium">
-                          {useNativeCcy
-                            ? formatCurrency(pos.currentValue ?? 0, baseCurrency)
-                            : formatPLN(pos.currentValuePln)}
+                          <LiveNumber
+                            value={useNativeCcy ? (pos.currentValue ?? 0) : pos.currentValuePln}
+                            format={formatValue}
+                          />
                         </TableCell>
                         {showResult && (
                           <TableCell className="text-right font-medium">
@@ -683,6 +693,7 @@ export function PortfolioPage() {
                               amount={pos.profitLoss}
                               currency={pos.currency}
                               pct={pos.profitLossPct}
+                              live
                               showAmount={colVis.pl}
                               showPct={colVis.plPct}
                             />
@@ -702,9 +713,10 @@ export function PortfolioPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          {useNativeCcy
-                            ? formatCurrency(totals.totalValue, baseCurrency)
-                            : formatPLN(totals.totalValuePln)}
+                          <LiveNumber
+                            value={useNativeCcy ? totals.totalValue : totals.totalValuePln}
+                            format={formatValue}
+                          />
                         </TableCell>
                         {showResult && (
                           <TableCell className="text-right">
@@ -712,6 +724,7 @@ export function PortfolioPage() {
                               amount={totals.totalProfitLoss}
                               currency={baseCurrency}
                               pct={totals.totalProfitLossPct}
+                              live
                               showAmount={colVis.pl}
                               showPct={colVis.plPct}
                             />

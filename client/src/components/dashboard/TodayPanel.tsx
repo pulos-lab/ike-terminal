@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useSeen } from '@/lib/use-seen';
+import { LiveNumber } from '@/components/ui/live-number';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
@@ -153,14 +155,14 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
                 className="text-2xl font-semibold tracking-tight tabular-nums"
                 style={dayView.pct === null ? { color: directionColor(dayView.amount) } : undefined}
               >
-                {signed(dayView.amount, dayView.currency)}
+                <LiveNumber value={dayView.amount} format={(v) => signed(v, dayView.currency)} />
               </span>
               {dayView.pct !== null && (
                 <span
                   className="text-base font-medium tabular-nums"
                   style={{ color: directionColor(dayView.pct) }}
                 >
-                  {formatDayPct(dayView.pct)}
+                  <LiveNumber value={dayView.pct} format={formatDayPct} />
                 </span>
               )}
             </div>
@@ -437,6 +439,11 @@ function DayWaterfall({
   baseCurrency: string;
 }) {
   const { steps, min, max } = buildWaterfall(rows, rest);
+  const plotRef = useRef<HTMLDivElement>(null);
+  const seen = useSeen(plotRef);
+  // Budowanie tylko raz, po wejściu: przy odświeżeniu kursów kolumny zmieniają kolejność,
+  // a przestawiony w DOM element zaczynałby animację od nowa.
+  const [building, setBuilding] = useState(true);
   // Cały wynik z jednej pozycji: kaskada byłaby kolumną i jej kopią — linijka mówi to samo.
   const [first] = steps;
   if (steps.length === 2 && first.kind === 'position') {
@@ -454,13 +461,24 @@ function DayWaterfall({
           <li key={step.key}>{describeStep(step, totalPct, baseCurrency)}</li>
         ))}
       </ul>
-      <div className="relative" style={{ height: PLOT_HEIGHT }} aria-hidden>
+      <div
+        ref={plotRef}
+        className={cn('relative', building && 'waterfall-build')}
+        data-visible={seen}
+        onAnimationEnd={(e) => {
+          if (e.target instanceof HTMLElement && e.target.dataset.last === 'true')
+            setBuilding(false);
+        }}
+        style={{ height: PLOT_HEIGHT }}
+        aria-hidden
+      >
         <div className="absolute inset-x-0 border-t border-border" style={{ top: y(0) }} />
         <div className="absolute inset-0 grid" style={columns}>
           {steps.map((step, index) => (
             <WaterfallColumn
               key={step.key}
               step={step}
+              index={index}
               y={y}
               totalPct={totalPct}
               baseCurrency={baseCurrency}
@@ -518,12 +536,14 @@ function stepColor(step: WaterfallStep): string {
 
 function WaterfallColumn({
   step,
+  index,
   y,
   totalPct,
   baseCurrency,
   connectNext,
 }: {
   step: WaterfallStep;
+  index: number;
   y: (value: number) => number;
   totalPct: number | null;
   baseCurrency: string;
@@ -541,11 +561,11 @@ function WaterfallColumn({
     step.kind === 'rest' || pct === null ? undefined : directionColor(step.end - step.start);
 
   return (
-    <div className="relative">
+    <div className="relative" style={{ '--step': index } as CSSProperties}>
       {connectNext && (
         // Kreska do następnej kolumny na poziomie sumy narastającej.
         <span
-          className="absolute border-t border-dashed border-muted-foreground/40"
+          className="waterfall-label absolute border-t border-dashed border-muted-foreground/40"
           style={{ top: y(step.end), left: '78%', width: '44%' }}
         />
       )}
@@ -555,7 +575,10 @@ function WaterfallColumn({
         trigger={
           <>
             <span
-              className="absolute inset-x-[22%] rounded-[3px] transition-opacity hover:opacity-80"
+              className={cn(
+                'absolute inset-x-[22%] rounded-[3px] transition-opacity hover:opacity-80',
+                up ? 'waterfall-up' : 'waterfall-down',
+              )}
               style={{
                 top,
                 height: Math.max(2, bottom - top),
@@ -563,8 +586,9 @@ function WaterfallColumn({
               }}
             />
             <span
+              data-last={!connectNext}
               className={cn(
-                'absolute inset-x-0 text-center text-[11px] font-semibold leading-none tabular-nums',
+                'waterfall-label absolute inset-x-0 text-center text-[11px] font-semibold leading-none tabular-nums',
                 labelColor === undefined && 'font-medium text-muted-foreground',
               )}
               style={{ top: up ? top - 15 : bottom + 4, color: labelColor }}

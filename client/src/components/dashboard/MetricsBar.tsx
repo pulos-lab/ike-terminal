@@ -1,3 +1,4 @@
+import { LiveNumber } from '@/components/ui/live-number';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useMetricsQuery } from '@/lib/use-metrics-query';
 import { plColor } from '@/components/ui/pl-badge';
@@ -33,9 +34,13 @@ function ResultValue({
   return (
     <span className="flex items-baseline gap-2 tabular-nums">
       <span className={cn('font-medium', pct === null && plColor(amount))}>
-        {formatCurrencyShort(amount, currency, true)}
+        <LiveNumber value={amount} format={(v) => formatCurrencyShort(v, currency, true)} />
       </span>
-      {pct !== null && <span className={plColor(pct)}>{formatPercent(pct)}</span>}
+      {pct !== null && (
+        <span className={plColor(pct)}>
+          <LiveNumber value={pct} format={formatPercent} />
+        </span>
+      )}
     </span>
   );
 }
@@ -97,7 +102,7 @@ export function MetricsBar() {
         <div className={METRIC}>
           <span className={METRIC_LABEL}>Wartość</span>
           <span className="font-semibold tabular-nums">
-            {formatCurrencyShort(data.currentValue, ccy)}
+            <LiveNumber value={data.currentValue} format={(v) => formatCurrencyShort(v, ccy)} />
           </span>
         </div>
         <DayChangeSlot
