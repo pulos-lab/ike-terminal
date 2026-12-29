@@ -36,6 +36,7 @@ import { getBiznesradarGuard } from './services/biznesradar-guard.js';
 import { getOpenFigiGuard } from './services/openfigi.js';
 import { getYahooGuard } from './services/yahoo-guard.js';
 import { getCacheStats } from './services/price-cache.js';
+import { runWeeklyPriceReview } from './services/price-review.js';
 import { getHistoryMemoSize } from './services/history-memo.js';
 import { getPositionsMemoSize } from './services/positions-memo.js';
 
@@ -448,6 +449,18 @@ setInterval(
   },
   6 * 60 * 60 * 1000,
 );
+
+// ── Cotygodniowy przegląd zamknięć GPW ─────────────────────────────────────
+// Co godzinę pytamy, czy przegląd z tego tygodnia jest zrobiony (stan w bazie).
+// Tylko produkcja: każdy lokalny podgląd odpytywałby BiznesRadar o te same spółki.
+if (isProduction) {
+  setInterval(
+    () => {
+      runWeeklyPriceReview().catch((err) => console.error('GPW price review failed:', err));
+    },
+    60 * 60 * 1000,
+  );
+}
 
 // ── Katalog obligacji: wczytaj on-demand dograne serie do rejestru runtime (Etap 2 #167) ──
 try {

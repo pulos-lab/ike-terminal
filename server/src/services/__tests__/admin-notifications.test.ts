@@ -15,6 +15,7 @@ import {
   notifyLayoutChange,
   notifyNewImportProfile,
   notifyNewBugReport,
+  notifyPriceReview,
   notifySourceGuardAlert,
 } from '../admin-notifications.js';
 import { sendEmail } from '../email.js';
@@ -228,6 +229,48 @@ describe('notifySourceGuardAlert', () => {
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error('boom'));
     await expect(
       notifySourceGuardAlert({ source: 'biznesradar', kind: 'blocked' }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('notifyPriceReview', () => {
+  const day = (date: string) => ({ date, ours: 73.68, biznesradar: 67.02 });
+
+  it('lista spółek z kursami; długa seria skrócona do ostatnich dni', async () => {
+    await notifyPriceReview({
+      completed: true,
+      checked: 118,
+      issues: [
+        {
+          ticker: 'AAA.WA',
+          days: ['2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22'].map(day),
+        },
+        { ticker: 'BBB.WA', days: [{ date: '2026-12-22', ours: null, biznesradar: 5 }] },
+      ],
+      unchecked: ['CCC.WA'],
+    });
+    const { to, subject, html } = vi.mocked(sendEmail).mock.calls[0][0];
+    expect(to).toBe(ADMIN.email);
+    expect(subject).toBe('Kursy GPW do sprawdzenia: 2');
+    expect(html).toContain('dni: 4');
+    expect(html).toContain('2026-12-22: u nas 73,68, BiznesRadar 67,02');
+    expect(html).not.toContain('2026-12-17');
+    expect(html).toContain('u nas brak');
+    expect(html).toContain('CCC.WA');
+  });
+
+  it('nieudany przegląd ma osobny temat', async () => {
+    await notifyPriceReview({ completed: false, checked: 0, issues: [], unchecked: ['AAA.WA'] });
+    const { subject, html } = vi.mocked(sendEmail).mock.calls[0][0];
+    expect(subject).toBe('Przegląd kursów GPW się nie udaje');
+    expect(html).toContain('nie udało się dokończyć');
+  });
+
+  it('błąd wysyłki nie wychodzi na zewnątrz', async () => {
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error('Resend'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    await expect(
+      notifyPriceReview({ completed: false, checked: 0, issues: [], unchecked: [] }),
     ).resolves.toBeUndefined();
   });
 });

@@ -2,6 +2,7 @@ import { getAuthDb } from '../auth.js';
 import { config, isProduction } from '../config.js';
 import { BROKER_LABELS, type BrokerLayoutReport } from 'shared';
 import type { ImportProfileRow } from '../db/import-profiles-repo.js';
+import type { PriceReview } from './price-review.js';
 import type { SourceGuardAlert } from './source-guard.js';
 import { escapeHtml, sendEmail } from './email.js';
 
@@ -264,6 +265,64 @@ export async function notifySourceGuardAlert(alert: SourceGuardAlert): Promise<v
     });
   } catch (err) {
     console.error('[admin-notifications] notifySourceGuardAlert failed:', err);
+  }
+}
+
+/** Mail ma być listą do przejrzenia, nie zrzutem — reszta trafia do licznika. */
+const REVIEW_MAX_TICKERS = 40;
+const REVIEW_MAX_DAYS = 3;
+
+/**
+ * Wynik cotygodniowego przeglądu zamknięć GPW (`price-review.ts`). Wołane tylko,
+ * gdy są rozjazdy albo przegląd nie udaje się od doby. Nigdy nie rzuca.
+ */
+export async function notifyPriceReview(review: PriceReview): Promise<void> {
+  try {
+    if (!isAdminNotificationsEnabled()) return;
+    const admin = getAdminRecipient();
+    if (!admin) return;
+
+    const price = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 4 });
+    const rows = review.issues.slice(0, REVIEW_MAX_TICKERS).map(({ ticker, days }) => {
+      const shown = days
+        .slice(-REVIEW_MAX_DAYS)
+        .map(
+          (d) =>
+            `${d.date}: u nas ${d.ours === null ? 'brak' : price(d.ours)}, BiznesRadar ${price(d.biznesradar)}`,
+        )
+        .join('<br>');
+      return `<li><b>${escapeHtml(ticker)}</b> — dni: ${days.length}<br>${shown}</li>`;
+    });
+    const hidden = review.issues.length - rows.length;
+    const count = review.issues.length;
+    const issues =
+      count > 0
+        ? `<p style="margin:0 0 8px;">Zapisane kursy różnią się od BiznesRadar o ponad 1% albo brakuje sesji (ostatnie dni każdej spółki):</p>
+      <ul style="margin:0 0 8px; padding-left:18px;">${rows.join('')}</ul>
+      ${hidden > 0 ? `<p style="margin:0 0 8px;">…i jeszcze ${hidden} spółek.</p>` : ''}
+      <p style="margin:0 0 8px;">Nic nie zostało zmienione. Gdy kurs stał w miejscu, pomaga <code>npm run fix:yahoo-frozen-closes -w server</code> (najpierw podgląd).</p>`
+        : '';
+    const failure = review.completed
+      ? ''
+      : `<p style="margin:0 0 8px;">Przeglądu nie udało się dokończyć od doby, bo BiznesRadar nie odpowiada albo nie oddaje kursów. Ponawiamy co godzinę.</p>`;
+    const unchecked =
+      review.completed && review.unchecked.length > 0
+        ? `<p style="margin:0 0 8px;">Niesprawdzone: ${escapeHtml(review.unchecked.join(', '))}</p>`
+        : '';
+    await sendEmail({
+      to: admin.email,
+      subject: review.completed
+        ? `Kursy GPW do sprawdzenia: ${count}`
+        : 'Przegląd kursów GPW się nie udaje',
+      html: emailShell(
+        'Cotygodniowy przegląd kursów GPW',
+        `${failure}${issues}<p style="margin:0 0 8px;">Sprawdzone spółki: ${review.checked}.</p>${unchecked}`,
+        '/api/health',
+        'Stan źródeł na żywo (/api/health)',
+      ),
+    });
+  } catch (err) {
+    console.error('[admin-notifications] notifyPriceReview failed:', err);
   }
 }
 
