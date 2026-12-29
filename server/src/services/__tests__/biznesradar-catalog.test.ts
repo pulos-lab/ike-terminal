@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -876,6 +876,51 @@ describe('warmUp — czekanie na katalog poza ścieżką interaktywną', () => {
 
     await expect(svc.warmUp()).resolves.toBeUndefined();
     expect(await svc.findByName('AITON')).toBeNull();
+    svc.close();
+  });
+});
+
+// ── Wyłącznik sieci ─────────────────────────────────────────────────────────
+
+describe('createBrCatalogService — wyłącznik BR_CATALOG', () => {
+  const prev = process.env.BR_CATALOG;
+
+  afterEach(() => {
+    process.env.BR_CATALOG = prev;
+    vi.unstubAllGlobals();
+  });
+
+  /** Serwis jak na produkcji (bez wstrzykniętego fetcha), z podstawionym globalnym. */
+  function serviceOnGlobalFetch() {
+    const { fn } = makeFetch({ catalog: [makePayload()] });
+    const fetchMock = vi.fn(fn);
+    vi.stubGlobal('fetch', fetchMock);
+    const svc = createBrCatalogService({
+      guard: makeGuard(),
+      dbFile: ':memory:',
+      politenessDelayMs: 0,
+    });
+    return { svc, fetchMock };
+  }
+
+  it('off → zero ruchu sieciowego, wyszukiwarka schodzi na statyczną mapę NC', async () => {
+    process.env.BR_CATALOG = 'off';
+    const { svc, fetchMock } = serviceOnGlobalFetch();
+
+    await svc.warmUp();
+    expect(await svc.findByTicker('KGH')).toBeNull();
+    expect(await svc.search('AITON')).toEqual(searchNcStatic('AITON'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    svc.close();
+  });
+
+  it('bez zmiennej (produkcja) → katalog pobierany jak dotąd', async () => {
+    delete process.env.BR_CATALOG;
+    const { svc, fetchMock } = serviceOnGlobalFetch();
+
+    await svc.warmUp();
+    expect(fetchMock).toHaveBeenCalled();
+    expect((await svc.findByTicker('KGH'))?.symbol).toBe('KGH.WA');
     svc.close();
   });
 });

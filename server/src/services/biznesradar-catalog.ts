@@ -400,6 +400,10 @@ export function createBrCatalogService(options: BrCatalogServiceOptions = {}): B
 
   /** Single-flight: równoległe wyszukiwania współdzielą jeden fetch. */
   function refreshIfDue(): Promise<void> | null {
+    // BR_CATALOG=off — wyłącznik sieci (ustawiony w konfiguracji vitest): zostaje
+    // katalog z bazy albo statyczna mapa NC. Wstrzyknięty fetch siecią nie jest,
+    // więc testy samego katalogu działają bez włączania czegokolwiek.
+    if (!options.fetchFn && process.env.BR_CATALOG === 'off') return null;
     if (inFlightRefresh) return inFlightRefresh;
     const nowMs = now().getTime();
     const lastSuccess = getStateMs('last_success');
