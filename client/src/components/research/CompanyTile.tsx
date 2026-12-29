@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { describeError } from '@/lib/error-toast';
 import { formatNumber } from '@/lib/formatters';
-import { formatChange, WATCHLIST_COLUMNS } from '@/lib/research-metrics';
+import { WATCHLIST_COLUMNS } from '@/lib/research-metrics';
 import { cn } from '@/lib/utils';
 import { CompanyDetails } from './CompanyDetails';
 import { MetricValue } from './MetricValue';
@@ -69,21 +69,9 @@ export function CompanyTile({
         </span>
       </span>
       {company && (
-        <span className="shrink-0 text-right tabular-nums">
-          <span className="block text-[15px] font-semibold">
-            {formatNumber(company.price)}{' '}
-            <span className="text-xs font-normal text-muted-foreground">
-              {company.priceCurrency}
-            </span>
-          </span>
-          <span
-            className={cn(
-              'block text-[13px] font-medium',
-              company.dayChange && (company.dayChange > 0 ? 'text-gain' : 'text-loss'),
-            )}
-          >
-            {formatChange(company.dayChange, 2)}
-          </span>
+        <span className="shrink-0 text-right text-[15px] font-semibold tabular-nums">
+          {formatNumber(company.price)}{' '}
+          <span className="text-xs font-normal text-muted-foreground">{company.priceCurrency}</span>
         </span>
       )}
     </span>

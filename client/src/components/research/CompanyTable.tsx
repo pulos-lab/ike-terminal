@@ -33,8 +33,8 @@ const COLUMNS: [WatchlistColumnId, string][] = [
 const CHART = 'hidden lg:table-cell';
 /** Na telefonie miejsce potrzebne jest na nazwę, a usuwa się w otwartej spółce. */
 const REMOVE = 'hidden sm:table-cell';
-/** Spółka, kurs, dziś, wykres, usuwanie. */
-const COLUMN_COUNT = COLUMNS.length + 5;
+/** Spółka, kurs, wykres, usuwanie. */
+const COLUMN_COUNT = COLUMNS.length + 4;
 
 export function CompanyTable({
   rows,
@@ -67,7 +67,6 @@ export function CompanyTable({
           <TableRow className="hover:bg-transparent">
             {head('name', 'Spółka', 'pl-4')}
             <TableHead className="text-right">Kurs</TableHead>
-            {head('day', WATCHLIST_COLUMNS.day.label)}
             <TableHead className={cn('text-center', CHART)}>Ostatni rok</TableHead>
             {COLUMNS.map(([id, className]) => head(id, WATCHLIST_COLUMNS[id].label, className))}
             <TableHead className={REMOVE}>
@@ -183,9 +182,6 @@ function CompanyRow({
             <span className="text-xs font-normal text-muted-foreground">
               {company.priceCurrency}
             </span>
-          </TableCell>
-          <TableCell className="text-right">
-            <MetricValue cell={WATCHLIST_COLUMNS.day.cell(company)} />
           </TableCell>
           <TableCell className={CHART}>
             <Sparkline points={company.spark} className="h-8 w-28" />

@@ -31,7 +31,6 @@ const company = (
   currency: 'USD',
   reportingCurrency: 'USD',
   price: 100,
-  dayChange: 0.012,
   priceDate: '2026-12-28',
   isFinancial: false,
   valuation: {
@@ -187,6 +186,15 @@ describe('WatchlistPage', () => {
 
     // Kafle nie mają nagłówków, więc zawsze stoją po nazwie.
     fireEvent.click(screen.getByRole('button', { name: 'Kafle' }));
+    expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
+  });
+
+  it('sortowanie zapisane po usuniętej kolumnie wraca do kolejności alfabetycznej', async () => {
+    localStorage.setItem('watchlist-view', JSON.stringify('list'));
+    localStorage.setItem('watchlist-list-sort', JSON.stringify({ by: 'day', dir: 'desc' }));
+    renderPage();
+    await screen.findByText('strata');
+    expect(screen.queryByRole('columnheader', { name: 'Dziś' })).toBeNull();
     expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
   });
 

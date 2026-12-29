@@ -192,12 +192,6 @@ export interface WatchlistColumn {
 }
 
 export const WATCHLIST_COLUMNS = {
-  day: {
-    label: 'Dziś',
-    cell: (c) => change(c.dayChange, 2),
-    value: (c) => c.dayChange,
-    first: 'desc',
-  },
   pe: { label: 'P/E', cell: peCell, value: (c) => c.valuation.pe.value, first: 'asc' },
   forwardPe: {
     label: 'Forward P/E',
@@ -243,8 +237,9 @@ interface Sortable {
 export function compareCompanies({ by, dir }: WatchlistSort): (a: Sortable, b: Sortable) => number {
   const sign = dir === 'asc' ? 1 : -1;
   const byName = (a: Sortable, b: Sortable) => a.name.localeCompare(b.name, 'pl');
+  if (by === 'name') return (a, b) => sign * byName(a, b);
   // Kolumna zapisana w przeglądarce mogła zniknąć w nowszej wersji.
-  if (by === 'name' || !(by in WATCHLIST_COLUMNS)) return (a, b) => sign * byName(a, b);
+  if (!(by in WATCHLIST_COLUMNS)) return byName;
   const value = ({ company }: Sortable) => (company ? WATCHLIST_COLUMNS[by].value(company) : null);
   return (a, b) => {
     const [x, y] = [value(a), value(b)];
