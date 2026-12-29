@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { usePortfolio } from '@/lib/portfolio-context';
@@ -6,13 +6,12 @@ import { api } from '@/lib/api-client';
 import { describeError, errorToast } from '@/lib/error-toast';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  SelectSeparator,
-} from '@/components/ui/select';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -24,10 +23,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { Plus, Settings, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Plus, Settings, Trash2 } from 'lucide-react';
 import type { PortfolioSettings, FreeCashInterestRate } from 'shared';
-
-const NEW_PORTFOLIO_VALUE = '__new__';
 
 export function PortfolioSelector() {
   const {
@@ -42,6 +39,13 @@ export function PortfolioSelector() {
     updateSettings,
     updateName,
   } = usePortfolio();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Okno otwarte z menu nie ma dokąd oddać fokusu (pozycja menu już nie istnieje),
+  // więc bez tego klawiatura po zamknięciu wraca na początek strony.
+  const focusTrigger = (e: Event) => {
+    e.preventDefault();
+    triggerRef.current?.focus();
+  };
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -99,14 +103,6 @@ export function PortfolioSelector() {
   const ikeIkzeDisabledReason = !isPlnPortfolio
     ? `Portfel w walucie ${portfolioBaseCurrency} — IKE/IKZE są kontami rozliczanymi w PLN.`
     : '';
-
-  const handleValueChange = (value: string) => {
-    if (value === NEW_PORTFOLIO_VALUE) {
-      setCreateDialogOpen(true);
-      return;
-    }
-    switchPortfolio(value);
-  };
 
   const [createError, setCreateError] = useState('');
 
@@ -171,38 +167,52 @@ export function PortfolioSelector() {
 
   return (
     <>
-      <div className="flex items-center gap-1 min-w-0">
-        <Select value={activeId} onValueChange={handleValueChange}>
-          <SelectTrigger className="w-full min-w-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {portfolios.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name}
-              </SelectItem>
-            ))}
-            <SelectSeparator />
-            <SelectItem value={NEW_PORTFOLIO_VALUE}>
-              <Plus className="h-3 w-3" />
-              Nowy portfel
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0 h-9 w-9"
-          onClick={openSettings}
-          aria-label="Ustawienia portfela"
+      {/* Menu zamiast listy wyboru z zębatką obok: ustawienia dotyczą aktywnego
+          portfela, więc stoją w tym samym menu i mówią, którego portfela dotyczą. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          ref={triggerRef}
+          aria-label={`Portfel: ${activeName}`}
+          className="flex h-9 w-full min-w-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors hover:bg-accent data-[state=open]:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <Settings className="h-4 w-4" />
-        </Button>
-      </div>
+          <span className="truncate">{activeName}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className="w-(--radix-dropdown-menu-trigger-width) min-w-52"
+        >
+          {portfolios.map((p) => {
+            const isActive = p.id === activeId;
+            return (
+              <DropdownMenuItem
+                key={p.id}
+                role="menuitemradio"
+                aria-checked={isActive}
+                onSelect={() => {
+                  if (!isActive) switchPortfolio(p.id);
+                }}
+              >
+                <Check className={isActive ? 'text-primary' : 'invisible'} aria-hidden />
+                <span className="truncate">{p.name}</span>
+              </DropdownMenuItem>
+            );
+          })}
+          {portfolios.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem onSelect={openSettings}>
+            <Settings aria-hidden />
+            <span className="truncate">Ustawienia: {activeName}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setCreateDialogOpen(true)}>
+            <Plus aria-hidden />
+            Nowy portfel
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {/* Create dialog */}
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={focusTrigger}>
           <DialogHeader>
             <DialogTitle>Nowy portfel</DialogTitle>
           </DialogHeader>
@@ -230,7 +240,7 @@ export function PortfolioSelector() {
 
       {/* Settings dialog */}
       <Dialog open={settingsDialogOpen} onOpenChange={setSettingsDialogOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={focusTrigger}>
           <DialogHeader>
             <DialogTitle>Ustawienia portfela</DialogTitle>
             <DialogDescription>
