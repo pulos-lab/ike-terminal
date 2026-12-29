@@ -374,7 +374,7 @@ setTimeout(() => {
   })();
 }, 15_000);
 
-// ── Benchmark price updater (fetch latest from Stooq every 6h) ─────────────
+// ── Benchmark price updater (zamknięcia indeksów GPW, co 6 h) ─────────────
 setTimeout(() => {
   updateBenchmarkPrices().catch((err) => console.error('Initial benchmark update failed:', err));
 }, 10_000);

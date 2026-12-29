@@ -8,7 +8,6 @@ import {
 import { config } from '../config.js';
 import {
   STOOQ_USER_AGENT,
-  BENCHMARK_YAHOO_FALLBACK,
   isStooqBlocked,
   parseStooqCsvHeaders,
   parseStooqLiveCsv,
@@ -16,7 +15,7 @@ import {
 } from './stooq-utils.js';
 import { createConcurrencyLimiter } from './concurrency.js';
 import { lastWeekdayIso, pickPreviousClose } from './day-change.js';
-import { detectYahooBlock, getYahooGuard, withYahooLimit } from './yahoo-guard.js';
+import { isGpwIndex, refreshIndexCloses } from './benchmark-updater.js';
 import { getHistoryTailStatus, noteHistoryTailChecked } from './history-tail-freshness.js';
 
 const withStooqLimit = createConcurrencyLimiter(3);
@@ -155,10 +154,7 @@ export async function fetchStooqPreviousClose(ticker: string): Promise<number | 
   });
 }
 
-/**
- * Try to fetch today's close via Stooq live API, falling back to Yahoo.
- * Used when Stooq historical API is blocked but we need the latest data point.
- */
+/** Ostatnie notowanie ze Stooqa, gdy jego historia jest zablokowana. */
 async function fetchLiveClose(
   stooqTicker: string,
 ): Promise<{ date: string; close: number } | null> {
@@ -168,42 +164,8 @@ async function fetchLiveClose(
       headers: { 'User-Agent': STOOQ_USER_AGENT },
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     });
-    if (!response.ok) throw new Error(`Stooq HTTP ${response.status}`);
-    const text = await response.text();
-    const result = parseStooqLiveCsv(text);
-    if (result) return result;
-  } catch {
-    /* fall through to Yahoo */
-  }
-
-  // Fallback: Yahoo Finance live
-  const yahooTicker = BENCHMARK_YAHOO_FALLBACK[stooqTicker];
-  if (!yahooTicker) return null;
-
-  try {
-    // Wspólny limiter/bezpiecznik Yahoo — limit jest per IP, nie per moduł.
-    if (getYahooGuard().isBlocked()) return null;
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooTicker)}?interval=1d&range=1d`;
-    const response = await withYahooLimit(() =>
-      fetch(url, {
-        headers: { 'User-Agent': STOOQ_USER_AGENT },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT),
-      }),
-    );
-    if (!response.ok) {
-      const body = await response.text().catch(() => '');
-      if (detectYahooBlock(response.status, body)) getYahooGuard().registerBlock();
-      return null;
-    }
-    const json = (await response.json()) as any;
-    const chartResult = json.chart?.result?.[0];
-    if (!chartResult?.timestamp?.length) return null;
-    const lastIdx = chartResult.timestamp.length - 1;
-    const ts = chartResult.timestamp[lastIdx];
-    const close = chartResult.indicators?.quote?.[0]?.close?.[lastIdx];
-    if (!ts || close == null || isNaN(close)) return null;
-    const date = new Date(ts * 1000).toISOString().split('T')[0];
-    return { date, close };
+    if (!response.ok) return null;
+    return parseStooqLiveCsv(await response.text());
   } catch {
     return null;
   }
@@ -218,6 +180,11 @@ export async function fetchStooqHistory(
 ): Promise<Array<{ date: string; close: number }>> {
   const stooqTicker = resolveStooqTicker(ticker);
   if (!stooqTicker) return [];
+  // Indeksy GPW mają własne źródło zamknięć (benchmark-updater.ts), nie Stooq.
+  if (isGpwIndex(stooqTicker)) {
+    await refreshIndexCloses(stooqTicker);
+    return loadHistoricalPrices(stooqTicker, startDate);
+  }
   // Dzień (UTC) w kluczu, jak w `fetchYahooHistory`: 12-godzinny wpis założony
   // wieczorem przeżywałby północ i rano serwował serię bez wczorajszego
   // zamknięcia — a z pierwszego porannego żądania liczy się memo historii na
@@ -298,7 +265,8 @@ export async function fetchStooqHistory(
           // Notowanie live odpowiedziało — nawet jeśli nie jest nowsze niż cache,
           // nic świeższego teraz nie dostaniemy.
           if (liveData) noteHistoryTailChecked(tailKey);
-          if (liveData && (!lastCached || liveData.date > lastCached)) {
+          // Notowanie z dziś to kurs ze środka sesji, nie zamknięcie — nie zapisujemy.
+          if (liveData && liveData.date < today && (!lastCached || liveData.date > lastCached)) {
             storeHistoricalPrices(stooqTicker, [liveData], 'stooq-live');
             console.log(
               `[stooq] ${stooqTicker}: added live data point (${liveData.date}, close=${liveData.close})`,

@@ -6,7 +6,7 @@
 export const STOOQ_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
 
-/** Stooq ticker → Yahoo ticker mapping for benchmark live fallback */
+/** Indeksy GPW: klucz w `price_history` → ticker Yahoo (zapas w benchmark-updater.ts) */
 export const BENCHMARK_YAHOO_FALLBACK: Record<string, string> = {
   wig: 'WIG.WA',
   wig20: 'WIG20.WA',
