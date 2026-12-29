@@ -72,6 +72,17 @@ export function loadHistoricalPrices(
     .all(ticker) as Array<{ date: string; close: number }>;
 }
 
+/** Tickery z danym sufiksem, które mają zamknięcie z dnia `since` lub nowsze. */
+export function getTickersWithRecentCloses(suffix: string, since: string): string[] {
+  return getHistoryDb()
+    .prepare(
+      `SELECT DISTINCT ticker FROM price_history
+       WHERE date >= ? AND substr(ticker, -length(?)) = ? ORDER BY ticker`,
+    )
+    .pluck()
+    .all(since, suffix, suffix) as string[];
+}
+
 /**
  * Get the most recent date we have cached for a ticker.
  * Returns null if no data cached.

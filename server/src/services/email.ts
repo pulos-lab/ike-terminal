@@ -21,7 +21,9 @@ export async function sendEmail({ to, subject, html }: SendEmailInput): Promise<
     console.log(`[DEV] e-mail do ${to}: ${subject}`);
     return;
   }
-  await resend.emails.send({ from: config.emailFrom, to, subject, html });
+  // Resend nie rzuca przy odmowie, tylko oddaje ją w `error` — bez tego mail ginął bez śladu.
+  const { error } = await resend.emails.send({ from: config.emailFrom, to, subject, html });
+  if (error) throw new Error(`Resend: ${error.message}`);
 }
 
 /** Escape treści od użytkownika przed wstawieniem do HTML maila (anty-wstrzyknięcie). */
