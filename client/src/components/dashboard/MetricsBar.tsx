@@ -92,6 +92,9 @@ export function MetricsBar() {
           'gap-x-5 @min-[820px]:gap-x-10',
           'flex-nowrap overflow-x-auto whitespace-nowrap [&>*]:shrink-0',
           '[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]',
+          // Wygaszenie przy krawędzi: ucięte „+9” z „+90 977 zł” wyglądało jak cała kwota.
+          // `pr-8` odsuwa ostatnią liczbę od wygaszenia po przewinięciu do końca.
+          'pr-8 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]',
         )}
       >
         <div className={METRIC}>

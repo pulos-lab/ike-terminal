@@ -338,7 +338,9 @@ export function DashboardPage() {
       </div>
 
       <Card className="gap-3">
-        <CardHeader className="gap-0 pb-0">
+        {/* `grid-cols-1` = kolumna, która może się zwęzić: domyślna rosła do szerokości paska
+            zakresów i na telefonie wypychała akcje poza kartę. */}
+        <CardHeader className="grid-cols-1 gap-0 pb-0">
           <TooltipProvider>
             {/* Toolbar: tytuł+benchmark (lewo) | MWR/TWR + zakres + akcje (desktop: jedna linia) */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-2.5">

@@ -339,7 +339,9 @@ function ClosedTilesView({
 // ═══════════════════════ Shared primitives ═══════════════════════
 
 function Grid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">{children}</div>;
+  // Cztery w rzędzie dopiero od lg: na tablecie pasek boczny zostawia kaflowi ok. 100 px
+  // na treść i kwota od stu tysięcy wychodziła poza kafel.
+  return <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3">{children}</div>;
 }
 
 interface TileProps {
