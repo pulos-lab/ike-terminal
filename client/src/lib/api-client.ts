@@ -22,9 +22,14 @@ import type {
   PublicHistoryResponse,
   PublicPositionsResponse,
   PublicShareMeta,
+  ResearchChart,
+  ResearchCompany,
+  SavedValuation,
+  ValuationResponse,
   ShareSettingsInput,
   SplitsResponse,
   TransactionsResponse,
+  WatchlistResponse,
 } from 'shared';
 
 import { toast } from 'sonner';
@@ -371,6 +376,29 @@ export const api = {
       `/portfolio/transactions/${id}/smart-delete-apply`,
       { method: 'POST' },
     ),
+
+  // Research
+  getWatchlist: () => request<WatchlistResponse>('/research/watchlist'),
+  addToWatchlist: (symbol: string) =>
+    request<{ symbol: string }>('/research/watchlist', {
+      method: 'POST',
+      body: JSON.stringify({ symbol }),
+    }),
+  removeFromWatchlist: (symbol: string) =>
+    request<{ success: boolean }>(`/research/watchlist/${encodeURIComponent(symbol)}`, {
+      method: 'DELETE',
+    }),
+  getResearchCompany: (symbol: string) =>
+    request<ResearchCompany>(`/research/company/${encodeURIComponent(symbol)}`),
+  getResearchChart: (symbol: string) =>
+    request<ResearchChart>(`/research/company/${encodeURIComponent(symbol)}/chart`),
+  getValuation: (symbol: string) =>
+    request<ValuationResponse>(`/research/company/${encodeURIComponent(symbol)}/valuation`),
+  saveValuation: (symbol: string, saved: SavedValuation) =>
+    request<{ success: boolean }>(`/research/company/${encodeURIComponent(symbol)}/valuation`, {
+      method: 'PUT',
+      body: JSON.stringify(saved),
+    }),
 
   // Ticker search
   searchTickers: (query: string) =>

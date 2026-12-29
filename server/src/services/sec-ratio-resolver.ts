@@ -53,7 +53,7 @@ const DEFAULT_SEC_CONTACT = 'IKE-Terminal-PortfolioManager admin@tixterminal.app
  * Adres bez `@` lub z domeną localhost jest odrzucany — lepiej wysłać działający
  * default niż nagłówek, który SEC odbije.
  */
-function secUserAgent(): string {
+export function secUserAgent(): string {
   const configured = process.env.SEC_CONTACT?.trim();
   if (configured && configured.includes('@') && !/@\S*localhost/i.test(configured)) {
     return configured;

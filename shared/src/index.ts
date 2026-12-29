@@ -19,3 +19,6 @@ export * from './yahoo-exchange-suffix.js';
 export * from './currency-units.js';
 export * from './isin.js';
 export * from './pl-name-normalize.js';
+export * from './valuation.js';
+export * from './valuation-sheet.js';
+export * from './research.js';

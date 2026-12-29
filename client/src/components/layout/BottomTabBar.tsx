@@ -1,8 +1,7 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { APP_NAV_ITEMS } from './nav-items';
-
-const tabs = APP_NAV_ITEMS;
+import { ModuleSwitch } from './ModuleSwitch';
+import { isExactTab, moduleOf } from './nav-items';
 
 /**
  * Zakładki dzielą szerokość wg długości nazw (`flex-auto`), nie po równo: przy
@@ -11,41 +10,43 @@ const tabs = APP_NAV_ITEMS;
  * Teraz wolne miejsce rozkłada się po równo między wszystkie zakładki.
  */
 export function BottomTabBar() {
+  const { pathname } = useLocation();
+  const tabs = moduleOf(pathname).items;
   return (
     <nav
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 flex bg-background/95 backdrop-blur border-t border-border"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur border-t border-border"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 14px)' }}
     >
-      {tabs.map((tab) => (
-        <NavLink
-          key={tab.to}
-          to={tab.to}
-          end={tab.to === '/app'}
-          className={({ isActive }) =>
-            cn(
-              'relative flex flex-auto flex-col items-center gap-1 pt-2.5 pb-2 text-muted-foreground transition-colors',
-              isActive && 'text-foreground',
-            )
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive && (
-                <span className="absolute top-0 left-[42%] right-[42%] h-[2px] rounded-full bg-primary" />
-              )}
-              <tab.icon className={cn('h-5 w-5', isActive && 'stroke-[2.25]')} aria-hidden />
-              <span
-                className={cn(
-                  'text-[10px] leading-none tracking-tight',
-                  isActive && 'text-primary font-semibold',
-                )}
-              >
-                {tab.shortLabel ?? tab.label}
-              </span>
-            </>
-          )}
-        </NavLink>
-      ))}
+      <ModuleSwitch className="mx-3 mt-1" />
+      <div className="flex">
+        {tabs.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end={isExactTab(tab.to)}
+            className={({ isActive }) =>
+              cn(
+                'flex flex-auto flex-col items-center gap-1 pt-2.5 pb-2 text-muted-foreground transition-colors',
+                isActive && 'text-foreground',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <tab.icon className={cn('h-5 w-5', isActive && 'stroke-[2.25]')} aria-hidden />
+                <span
+                  className={cn(
+                    'text-[10px] leading-none tracking-tight',
+                    isActive && 'text-primary font-semibold',
+                  )}
+                >
+                  {tab.shortLabel ?? tab.label}
+                </span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   );
 }

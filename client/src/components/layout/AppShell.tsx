@@ -33,7 +33,8 @@ import { BugReportDialog } from '@/components/shared/BugReportDialog';
 import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
 import { PortfolioSelector } from './PortfolioSelector';
 import { BottomTabBar } from './BottomTabBar';
-import { APP_NAV_ITEMS } from './nav-items';
+import { ModuleSwitch } from './ModuleSwitch';
+import { isExactTab, moduleOf } from './nav-items';
 import { DemoBanner } from './DemoBanner';
 import { Logo } from '@/components/ui/Logo';
 import { isDemoMode } from '@/lib/demo';
@@ -53,7 +54,7 @@ function NavItem({
   onNavigate?: () => void;
   badgeCount?: number;
 }) {
-  const match = useMatch({ path: to, end: to === '/app' });
+  const match = useMatch({ path: to, end: isExactTab(to) });
   const isActive = !!match;
   const classes = cn(
     'relative flex items-center rounded-lg transition-colors',
@@ -64,7 +65,7 @@ function NavItem({
   );
 
   const link = (
-    <NavLink to={to} end={to === '/app'} onClick={onNavigate} className={classes}>
+    <NavLink to={to} end={isExactTab(to)} onClick={onNavigate} className={classes}>
       {isActive && !collapsed && (
         <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
       )}
@@ -140,7 +141,10 @@ function NavContent({
   // Korekty i koszty ma stały wpis w APP_NAV_ITEMS (panel łączy zdarzenia korporacyjne
   // + dodatkowe koszty; wcześniejsze osobne "Inne koszty" i "Zdarzenia korp." zostały
   // zunifikowane). Link zawsze widoczny — panel pokazuje empty state gdy brak danych.
-  const navItems = APP_NAV_ITEMS;
+  const { pathname } = useLocation();
+  const appModule = moduleOf(pathname);
+  const navItems = appModule.items;
+  const isPortfolio = appModule.id === 'portfolio';
 
   // Zbiorczy licznik spraw importu na pozycji "Import" (patrz useImportBadgeCount).
   const importBadgeCount = useImportBadgeCount();
@@ -148,7 +152,9 @@ function NavContent({
   return (
     <TooltipProvider delayDuration={0}>
       <nav className={cn('flex flex-col gap-1 flex-1', collapsed ? 'p-2 items-center' : 'p-3')}>
-        {!collapsed && (
+        <ModuleSwitch collapsed={collapsed} className={collapsed ? 'mb-1 w-full' : 'mb-2'} />
+        {/* Research dotyczy spółek, nie portfela — wybór portfela niczego by tam nie zmieniał. */}
+        {!collapsed && isPortfolio && (
           <>
             <div className="px-3 py-1 mb-2">
               <p className="text-xs text-muted-foreground">Portfel inwestycyjny</p>
@@ -171,17 +177,19 @@ function NavContent({
         ))}
         {/* Hub importu — narzędzie, nie widok danych portfela: dopchnięty na dół
             kolumny nav i odcięty separatorem od zakładek portfelowych. */}
-        <div className={cn('mt-auto w-full flex flex-col gap-1', collapsed && 'items-center')}>
-          <Separator className="my-1" />
-          <NavItem
-            to="/app/import"
-            label="Import"
-            Icon={Upload}
-            collapsed={collapsed}
-            onNavigate={onNavigate}
-            badgeCount={importBadgeCount}
-          />
-        </div>
+        {isPortfolio && (
+          <div className={cn('mt-auto w-full flex flex-col gap-1', collapsed && 'items-center')}>
+            <Separator className="my-1" />
+            <NavItem
+              to="/app/import"
+              label="Import"
+              Icon={Upload}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              badgeCount={importBadgeCount}
+            />
+          </div>
+        )}
       </nav>
     </TooltipProvider>
   );
@@ -200,6 +208,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     await signOut();
     navigate('/login', { replace: true });
   };
+
+  const isPortfolio = moduleOf(pathname).id === 'portfolio';
 
   // Ten sam licznik dla menu mobilnego i jego przycisku.
   const importBadgeCount = useImportBadgeCount();
@@ -300,7 +310,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 min-w-0">
             <Logo size="md" showWord={false} />
             <div className="min-w-0 flex-1">
-              <PortfolioSelector />
+              {isPortfolio ? (
+                <PortfolioSelector />
+              ) : (
+                <span className="text-base font-semibold">Research</span>
+              )}
             </div>
           </div>
           <DropdownMenu>
@@ -378,13 +392,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {isDemoMode() && <DemoBanner />}
 
         {/* Pasek to dodatek do powłoki — jego awaria nie może zabrać całej strony. */}
-        <ErrorBoundary variant="silent">
-          <MetricsBar />
-        </ErrorBoundary>
+        {isPortfolio && (
+          <ErrorBoundary variant="silent">
+            <MetricsBar />
+          </ErrorBoundary>
+        )}
 
         {/* Błąd renderowania jednej strony zostaje w obszarze treści: menu działa,
             a przejście na inną zakładkę (zmiana ścieżki) czyści komunikat. */}
-        <main className="flex-1 overflow-auto p-4 md:p-6 pb-20 md:pb-6">
+        <main className="flex-1 overflow-auto p-4 md:p-6 pb-32 md:pb-6">
           <ErrorBoundary variant="inline" resetKey={pathname}>
             {children}
           </ErrorBoundary>

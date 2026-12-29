@@ -1,0 +1,1209 @@
+{
+  "NFLX": {
+    "symbol": "NFLX",
+    "today": "2026-12-28",
+    "price": { "value": 65.59, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 269333905408,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 4106325903, "asOf": "2026-09-30", "oneClass": 4106325903 },
+    "splits": [{ "date": "2025-11-17", "ratio": 10 }],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 31615600000, "SEC": 31615600000 },
+        "operatingIncome": 5632800000,
+        "netIncome": 4491900000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 33723300000, "SEC": 33723300000 },
+        "operatingIncome": 6954000000,
+        "netIncome": 5408000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 39001000000, "SEC": 39001000000 },
+        "operatingIncome": 10417600000,
+        "netIncome": 8711600000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 45183000000, "SEC": 45183000000 },
+        "operatingIncome": 13326600000,
+        "netIncome": 10981200000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 51026000000,
+          "avg": 51126000000,
+          "high": 51192000000,
+          "analysts": 45,
+          "yearAgo": 45183000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 3.51,
+          "avg": 3.58454,
+          "high": 3.64,
+          "analysts": 41,
+          "yearAgo": 2.53,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 55465000000,
+          "avg": 56542000000,
+          "high": 57499000000,
+          "analysts": 47,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 3.53314,
+          "avg": 3.75724,
+          "high": 4,
+          "analysts": 46,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 3.59, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "META": {
+    "symbol": "META",
+    "today": "2026-12-28",
+    "price": { "value": 736.89, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 1883668611072,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 2556833034, "asOf": "2026-09-30", "oneClass": 2214472367 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 115801000000, "SEC": 116609000000 },
+        "operatingIncome": 28944000000,
+        "netIncome": 23200000000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 133844000000, "SEC": 134902000000 },
+        "operatingIncome": 46751000000,
+        "netIncome": 39098000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 162779000000, "SEC": 164501000000 },
+        "operatingIncome": 69380000000,
+        "netIncome": 62360000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 198382000000, "SEC": 200966000000 },
+        "operatingIncome": 83276000000,
+        "netIncome": 60458000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 253410000000,
+          "avg": 256861000000,
+          "high": 259776000000,
+          "analysts": 59,
+          "yearAgo": 200966000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 27.77,
+          "avg": 28.9988,
+          "high": 32.34,
+          "analysts": 56,
+          "yearAgo": 23.49,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 298683000000,
+          "avg": 313419000000,
+          "high": 350350000000,
+          "analysts": 61,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 28.6245,
+          "avg": 33.6861,
+          "high": 40.1778,
+          "analysts": 57,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 28.97, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "RDDT": {
+    "symbol": "RDDT",
+    "today": "2026-12-28",
+    "price": { "value": 115.27, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 22257913856,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 193116334, "asOf": "2026-09-30", "oneClass": 146942127 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 652600000, "SEC": 666700000 },
+        "operatingIncome": -172200000,
+        "netIncome": -158600000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 788800000, "SEC": 804000000 },
+        "operatingIncome": -140200000,
+        "netIncome": -90800000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 1185500000, "SEC": 1300200000 },
+        "operatingIncome": -560600000,
+        "netIncome": -484300000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 2062500000, "SEC": 2202500000 },
+        "operatingIncome": 442000000,
+        "netIncome": 529700000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 3283000000,
+          "avg": 3387000000,
+          "high": 3499000000,
+          "analysts": 32,
+          "yearAgo": 2202500000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 5.21,
+          "avg": 5.48924,
+          "high": 5.66,
+          "analysts": 28,
+          "yearAgo": 2.62,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 3994000000,
+          "avg": 4313000000,
+          "high": 4792000000,
+          "analysts": 32,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 3.31,
+          "avg": 6.71908,
+          "high": 8.29,
+          "analysts": 28,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 5.5, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "NVDA": {
+    "symbol": "NVDA",
+    "today": "2026-12-28",
+    "price": { "value": 141.83, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 3403919917056,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 24147000000, "asOf": "2026-07-31", "oneClass": 24000000000 },
+    "splits": [{ "date": "2024-06-10", "ratio": 10 }],
+    "annual": [
+      {
+        "end": "2023-01-31",
+        "revenue": { "Yahoo": 26974000000, "SEC": 26974000000 },
+        "operatingIncome": 5577000000,
+        "netIncome": 4368000000
+      },
+      {
+        "end": "2024-01-31",
+        "revenue": { "Yahoo": 60922000000, "SEC": 60922000000 },
+        "operatingIncome": 32972000000,
+        "netIncome": 29760000000
+      },
+      {
+        "end": "2025-01-31",
+        "revenue": { "Yahoo": 130497000000, "SEC": 130497000000 },
+        "operatingIncome": 81453000000,
+        "netIncome": 72880000000
+      },
+      {
+        "end": "2026-01-31",
+        "revenue": { "Yahoo": 215938000000, "SEC": 215938000000 },
+        "operatingIncome": 130387000000,
+        "netIncome": 120067000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2027-01-31",
+        "revenue": {
+          "low": 400641000000,
+          "avg": 423367000000,
+          "high": 431684000000,
+          "analysts": 57,
+          "yearAgo": 215938000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 9.31,
+          "avg": 9.65313,
+          "high": 10.1,
+          "analysts": 54,
+          "yearAgo": 4.77,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2028-01-31",
+        "revenue": {
+          "low": 546002000000,
+          "avg": 726856000000,
+          "high": 787017000000,
+          "analysts": 59,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 12.27,
+          "avg": 16.6406,
+          "high": 18.785,
+          "analysts": 57,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2027-01-31", "avg": 9.62, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-07-31", "debtAsOf": "2026-07-31" },
+    "lastReportEnd": "2026-10-25",
+    "isFinancial": false
+  },
+  "SNDK": {
+    "symbol": "SNDK",
+    "today": "2026-12-28",
+    "price": { "value": 87.46, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 99557015552,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 144000000, "asOf": "2026-09-30", "oneClass": 1138314920 },
+    "splits": [{ "date": "2026-11-20", "ratio": 8 }],
+    "annual": [
+      {
+        "end": "2023-06-30",
+        "revenue": { "Yahoo": 6086000000, "SEC": 6086000000 },
+        "operatingIncome": -1295000000,
+        "netIncome": -2143000000
+      },
+      {
+        "end": "2024-06-30",
+        "revenue": { "Yahoo": 6663000000, "SEC": 6663000000 },
+        "operatingIncome": -444000000,
+        "netIncome": -672000000
+      },
+      {
+        "end": "2025-06-30",
+        "revenue": { "Yahoo": 7355000000, "SEC": 7355000000 },
+        "operatingIncome": 507000000,
+        "netIncome": -1641000000
+      },
+      {
+        "end": "2026-06-30",
+        "revenue": { "Yahoo": 20248000000, "SEC": 20248000000 },
+        "operatingIncome": 12468000000,
+        "netIncome": 11433000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2027-06-30",
+        "revenue": {
+          "low": 47203000000,
+          "avg": 49099000000,
+          "high": 51422000000,
+          "analysts": 19,
+          "yearAgo": 20248000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 26.39,
+          "avg": 28.2693,
+          "high": 30.154,
+          "analysts": 21,
+          "yearAgo": 8.86,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2028-06-30",
+        "revenue": {
+          "low": 47888000000,
+          "avg": 60201000000,
+          "high": 80249000000,
+          "analysts": 19,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 26.31,
+          "avg": 35.3175,
+          "high": 44.6063,
+          "analysts": 20,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2027-06-30", "avg": 28.75, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-10-02",
+    "isFinancial": false,
+    "lastYearQuarters": [2308000000, 3025000000, 5950000000, 8965000000]
+  },
+  "TSM": {
+    "symbol": "TSM",
+    "today": "2026-12-28",
+    "price": { "value": 348.11, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 1805463060480,
+    "reportingCurrency": "TWD",
+    "fx": { "TWD": 33.056 },
+    "shares": { "balance": 25932370067, "asOf": "2026-09-30", "oneClass": 5186472994 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 2263891300000 },
+        "operatingIncome": 1121226500000,
+        "netIncome": 992923400000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 2161735800000 },
+        "operatingIncome": 921429900000,
+        "netIncome": 851740000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 2894307700000 },
+        "operatingIncome": 1322003100000,
+        "netIncome": 1158380200000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 3809054300000 },
+        "operatingIncome": 1936095600000,
+        "netIncome": 1697604000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 5157000000000,
+          "avg": 5589904000000,
+          "high": 5771003000000,
+          "analysts": 40,
+          "yearAgo": 3809054000000,
+          "currency": "TWD"
+        },
+        "eps": {
+          "low": 17.182,
+          "avg": 17.5043,
+          "high": 17.95,
+          "analysts": 11,
+          "yearAgo": 10.65,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 6879000000000,
+          "avg": 7720999000000,
+          "high": 8534416000000,
+          "analysts": 40,
+          "yearAgo": null,
+          "currency": "TWD"
+        },
+        "eps": {
+          "low": 21.45,
+          "avg": 23.4245,
+          "high": 25.87,
+          "analysts": 13,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 17.35, "currency": "USD" }],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "ONON": {
+    "symbol": "ONON",
+    "today": "2026-12-28",
+    "price": { "value": 28.65, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 9584132096,
+    "reportingCurrency": "CHF",
+    "fx": { "CHF": 0.8651 },
+    "shares": { "balance": 334524658, "asOf": "2026-09-30", "oneClass": 302025490 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 1222100000, "SEC": 1222100000 },
+        "operatingIncome": 85100000,
+        "netIncome": 57700000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 1792100000, "SEC": 1792100000 },
+        "operatingIncome": 180200000,
+        "netIncome": 79600000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 2318300000, "SEC": 2318300000 },
+        "operatingIncome": 211500000,
+        "netIncome": 242300000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 3014000000, "SEC": 3014000000 },
+        "operatingIncome": 377000000,
+        "netIncome": 203700000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 3415000000,
+          "avg": 3515000000,
+          "high": 3552000000,
+          "analysts": 31,
+          "yearAgo": 3014000000,
+          "currency": "CHF"
+        },
+        "eps": {
+          "low": 1.35,
+          "avg": 1.50065,
+          "high": 1.59,
+          "analysts": 24,
+          "yearAgo": 0.8,
+          "currency": "CHF"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 3525000000,
+          "avg": 4193000000,
+          "high": 4364000000,
+          "analysts": 31,
+          "yearAgo": null,
+          "currency": "CHF"
+        },
+        "eps": {
+          "low": 1.54,
+          "avg": 1.70137,
+          "high": 1.89,
+          "analysts": 24,
+          "yearAgo": null,
+          "currency": "CHF"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 1.52, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "CELH": {
+    "symbol": "CELH",
+    "today": "2026-12-28",
+    "price": { "value": 34.38, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 8614125568,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 251725000, "asOf": "2026-09-30", "oneClass": 250556309 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 653600000, "SEC": 653600000 },
+        "operatingIncome": -157800000,
+        "netIncome": -198800000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 1318000000, "SEC": 1318000000 },
+        "operatingIncome": 266400000,
+        "netIncome": 182000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 1355600000, "SEC": 1355600000 },
+        "operatingIncome": 155700000,
+        "netIncome": 107500000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 2515300000, "SEC": 2515300000 },
+        "operatingIncome": 468500000,
+        "netIncome": 63800000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 3158000000,
+          "avg": 3188000000,
+          "high": 3256000000,
+          "analysts": 24,
+          "yearAgo": 2515300000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 1.37,
+          "avg": 1.44429,
+          "high": 1.56,
+          "analysts": 22,
+          "yearAgo": 1.34,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 3268000000,
+          "avg": 3452000000,
+          "high": 3596000000,
+          "analysts": 24,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 1.43745,
+          "avg": 1.66542,
+          "high": 2.05,
+          "analysts": 22,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 1.44, "currency": "USD" }],
+    "reportedPeriods": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "SPGI": {
+    "symbol": "SPGI",
+    "today": "2026-12-28",
+    "price": { "value": 470.15, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 136296480768,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 289900000, "asOf": "2026-09-30", "oneClass": 289900000 },
+    "splits": [{ "date": "2026-07-01", "ratio": 1.057 }],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 11181000000, "SEC": 11181000000 },
+        "operatingIncome": 3019000000,
+        "netIncome": 3248000000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 12497000000, "SEC": 12497000000 },
+        "operatingIncome": 4054000000,
+        "netIncome": 2626000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 14208000000, "SEC": 14208000000 },
+        "operatingIncome": 5478000000,
+        "netIncome": 3852000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 15336000000, "SEC": 15336000000 },
+        "operatingIncome": 6177000000,
+        "netIncome": 4471000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 14631000000,
+          "avg": 14676000000,
+          "high": 14708000000,
+          "analysts": 15,
+          "yearAgo": 15336000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 17.655,
+          "avg": 17.9155,
+          "high": 18.8245,
+          "analysts": 19,
+          "yearAgo": 17.83,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 15405000000,
+          "avg": 15664000000,
+          "high": 15870000000,
+          "analysts": 20,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 19.26,
+          "avg": 20.0713,
+          "high": 20.78,
+          "analysts": 24,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 17.94, "currency": "USD" }],
+    "reportedPeriods": [
+      { "end": "2025-09-30", "values": [10117000000, 11420000000] },
+      { "end": "2025-09-30", "values": [3443000000, 3888000000] }
+    ],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "KLAR": {
+    "symbol": "KLAR",
+    "today": "2026-12-28",
+    "price": { "value": 15.1, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 5743287296,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 380350154, "asOf": "2026-09-30", "oneClass": 380350154 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 1904000000 },
+        "operatingIncome": -833000000,
+        "netIncome": -1038000000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 2276000000, "SEC": 2276000000 },
+        "operatingIncome": -26000000,
+        "netIncome": -249000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 2811000000, "SEC": 2811000000 },
+        "operatingIncome": 382000000,
+        "netIncome": 3000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 3510000000, "SEC": 3509000000 },
+        "operatingIncome": 439000000,
+        "netIncome": -294000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 4118000000,
+          "avg": 4168000000,
+          "high": 4275000000,
+          "analysts": 25,
+          "yearAgo": 3509000000,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": -0.0599,
+          "avg": -0.03995,
+          "high": -0.02,
+          "analysts": 2,
+          "yearAgo": 0.0134,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 4522000000,
+          "avg": 4779000000,
+          "high": 5388000000,
+          "analysts": 26,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 0.30988,
+          "avg": 0.48688,
+          "high": 0.93,
+          "analysts": 22,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": -0.07, "currency": "USD" }],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": true
+  },
+  "SPCX": {
+    "symbol": "SPCX",
+    "today": "2026-12-28",
+    "price": { "value": 155.15, "currency": "USD", "asOf": "2026-12-28" },
+    "marketCap": 2107102068736,
+    "reportingCurrency": "USD",
+    "fx": {},
+    "shares": { "balance": 13579000000, "asOf": "2026-09-30", "oneClass": 8246541218 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 10387000000 },
+        "operatingIncome": 507000000,
+        "netIncome": -4628000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 14015000000 },
+        "operatingIncome": 742000000,
+        "netIncome": 21000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 18674000000 },
+        "operatingIncome": -2064000000,
+        "netIncome": -4937000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 40824000000,
+          "avg": 49185000000,
+          "high": 53101000000,
+          "analysts": 40,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": -0.73,
+          "avg": 0.31548,
+          "high": 0.72,
+          "analysts": 36,
+          "yearAgo": -8.44,
+          "currency": "USD"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 71745000000,
+          "avg": 185575000000,
+          "high": 290061000000,
+          "analysts": 40,
+          "yearAgo": null,
+          "currency": "USD"
+        },
+        "eps": {
+          "low": 0.34,
+          "avg": 3.98251,
+          "high": 11.56,
+          "analysts": 37,
+          "yearAgo": null,
+          "currency": "USD"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2026-12-31", "avg": 0.17, "currency": "USD" }],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "XTB.WA": {
+    "symbol": "XTB.WA",
+    "today": "2026-12-28",
+    "price": { "value": 119.54, "currency": "PLN", "asOf": "2026-12-28" },
+    "marketCap": 14033738752,
+    "reportingCurrency": "PLN",
+    "fx": {},
+    "shares": { "balance": 117397851, "asOf": "2026-09-30", "oneClass": 117397851 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 1482600000, "BiznesRadar": 1444200000 },
+        "operatingIncome": 885700000,
+        "netIncome": 766100000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 1636000000, "BiznesRadar": 1616300000 },
+        "operatingIncome": 924200000,
+        "netIncome": 791200000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 1867500000, "BiznesRadar": 1871800000 },
+        "operatingIncome": 986700000,
+        "netIncome": 857000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 2116300000, "BiznesRadar": 2142900000 },
+        "operatingIncome": 832400000,
+        "netIncome": 644200000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 3503000000,
+          "avg": 3526000000,
+          "high": 3570000000,
+          "analysts": 3,
+          "yearAgo": 2146100000,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 13.5057,
+          "avg": 13.5057,
+          "high": 13.5057,
+          "analysts": 1,
+          "yearAgo": null,
+          "currency": "PLN"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 3531000000,
+          "avg": 3727000000,
+          "high": 3907000000,
+          "analysts": 5,
+          "yearAgo": null,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 13.1589,
+          "avg": 13.1589,
+          "high": 13.1589,
+          "analysts": 1,
+          "yearAgo": null,
+          "currency": "PLN"
+        }
+      }
+    ],
+    "epsSecondSource": [],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": true,
+    "lastYearQuarters": [580300000, 580400000, 375800000, 606500000]
+  },
+  "PKN.WA": {
+    "symbol": "PKN.WA",
+    "today": "2026-12-28",
+    "price": { "value": 127.64, "currency": "PLN", "asOf": "2026-12-28" },
+    "marketCap": 148182643134,
+    "reportingCurrency": "PLN",
+    "fx": {},
+    "shares": { "balance": 1160942049, "asOf": "2026-09-30" },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 282415000000, "BiznesRadar": 277564000000 },
+        "operatingIncome": 41093000000,
+        "netIncome": 39677000000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 371916000000, "BiznesRadar": 372767000000 },
+        "operatingIncome": 28056000000,
+        "netIncome": 20922000000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 294886000000, "BiznesRadar": 294976000000 },
+        "operatingIncome": 7947000000,
+        "netIncome": 2826000000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 267827000000, "BiznesRadar": 267827000000 },
+        "operatingIncome": 9957000000,
+        "netIncome": 2531000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 297445000000,
+          "avg": 321298000000,
+          "high": 341495000000,
+          "analysts": 9,
+          "yearAgo": null,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 21.69,
+          "avg": 24.1592,
+          "high": 27.2,
+          "analysts": 6,
+          "yearAgo": 10.0061,
+          "currency": "PLN"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 270988000000,
+          "avg": 315667000000,
+          "high": 366419000000,
+          "analysts": 11,
+          "yearAgo": null,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 19.12,
+          "avg": 22.2586,
+          "high": 25.58,
+          "analysts": 6,
+          "yearAgo": null,
+          "currency": "PLN"
+        }
+      }
+    ],
+    "lastYearQuarters": [73535000000, 60659000000, 61007000000, 72626000000],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "CDR.WA": {
+    "symbol": "CDR.WA",
+    "today": "2026-12-28",
+    "price": { "value": 309.1, "currency": "PLN", "asOf": "2026-12-28" },
+    "marketCap": 30882338641,
+    "reportingCurrency": "PLN",
+    "fx": {},
+    "shares": { "balance": 99910510, "asOf": "2026-06-30" },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2022-12-31",
+        "revenue": { "Yahoo": 952600000, "BiznesRadar": 952600000 },
+        "operatingIncome": 377300000,
+        "netIncome": 347100000
+      },
+      {
+        "end": "2023-12-31",
+        "revenue": { "Yahoo": 1230200000, "BiznesRadar": 1230200000 },
+        "operatingIncome": 469000000,
+        "netIncome": 481100000
+      },
+      {
+        "end": "2024-12-31",
+        "revenue": { "Yahoo": 798400000, "BiznesRadar": 985000000 },
+        "operatingIncome": 365500000,
+        "netIncome": 444300000
+      },
+      {
+        "end": "2025-12-31",
+        "revenue": { "Yahoo": 867000000, "BiznesRadar": 867000000 },
+        "operatingIncome": 470600000,
+        "netIncome": 594700000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2026-12-31",
+        "revenue": {
+          "low": 743000000,
+          "avg": 927000000,
+          "high": 1067000000,
+          "analysts": 10,
+          "yearAgo": null,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 4.41,
+          "avg": 5.05013,
+          "high": 5.92,
+          "analysts": 7,
+          "yearAgo": 5.17,
+          "currency": "PLN"
+        }
+      },
+      {
+        "end": "2027-12-31",
+        "revenue": {
+          "low": 1351000000,
+          "avg": 1486000000,
+          "high": 1633000000,
+          "analysts": 9,
+          "yearAgo": null,
+          "currency": "PLN"
+        },
+        "eps": {
+          "low": 4.78,
+          "avg": 8.28077,
+          "high": 14.7776,
+          "analysts": 7,
+          "yearAgo": null,
+          "currency": "PLN"
+        }
+      }
+    ],
+    "lastYearQuarters": [226300000, 216700000, 349100000, 74900000],
+    "balance": { "cashAsOf": "2026-06-30", "debtAsOf": "2025-12-31" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false
+  },
+  "BABA": {
+    "symbol": "BABA",
+    "price": { "value": 85.29, "currency": "USD", "asOf": "2026-12-24" },
+    "marketCap": 212331167744,
+    "reportingCurrency": "CNY",
+    "fx": { "CNY": 6.6712 },
+    "shares": { "balance": 19901959514, "asOf": "2026-09-30", "oneClass": 2489520139 },
+    "splits": [],
+    "annual": [
+      {
+        "end": "2023-03-31",
+        "revenue": { "Yahoo": 832100000000, "SEC": 868687000000 },
+        "operatingIncome": 103065000000,
+        "netIncome": 72509000000
+      },
+      {
+        "end": "2024-03-31",
+        "revenue": { "Yahoo": 902332000000, "SEC": 941168000000 },
+        "operatingIncome": 123871000000,
+        "netIncome": 79741000000
+      },
+      {
+        "end": "2025-03-31",
+        "revenue": { "Yahoo": 953662000000, "SEC": 996347000000 },
+        "operatingIncome": 147076000000,
+        "netIncome": 129470000000
+      },
+      {
+        "end": "2026-03-31",
+        "revenue": { "Yahoo": 987243000000, "SEC": 1023670000000 },
+        "operatingIncome": 59665000000,
+        "netIncome": 105904000000
+      }
+    ],
+    "estimates": [
+      {
+        "end": "2027-03-31",
+        "revenue": {
+          "low": 1087000000000,
+          "avg": 1114232070570,
+          "high": 1154569000000,
+          "analysts": 44,
+          "yearAgo": 1023670000000,
+          "currency": "CNY"
+        },
+        "eps": {
+          "low": 36.71,
+          "avg": 42.53618,
+          "high": 47.01,
+          "analysts": 29,
+          "yearAgo": 26.8,
+          "currency": "CNY"
+        }
+      },
+      {
+        "end": "2028-03-31",
+        "revenue": {
+          "low": 1088248399999,
+          "avg": 1237430934640,
+          "high": 1307656737220,
+          "analysts": 44,
+          "yearAgo": 1114232070570,
+          "currency": "CNY"
+        },
+        "eps": {
+          "low": 40.944,
+          "avg": 60.61527,
+          "high": 76.29,
+          "analysts": 29,
+          "yearAgo": 42.53618,
+          "currency": "CNY"
+        }
+      }
+    ],
+    "epsSecondSource": [{ "end": "2027-03-31", "avg": 5.64, "currency": "USD" }],
+    "balance": { "cashAsOf": "2026-09-30", "debtAsOf": "2026-09-30" },
+    "lastReportEnd": "2026-09-30",
+    "isFinancial": false,
+    "today": "2026-12-28"
+  }
+}

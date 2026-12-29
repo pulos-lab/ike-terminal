@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { QUERY_KEYS } from '@/lib/query-keys';
+import { untilQuoteRefresh } from '@/lib/quote-refresh';
 
 /**
  * Otwarte pozycje z bieżącymi cenami — wspólne zapytanie Portfela, paska metryk
@@ -15,10 +16,7 @@ export function usePositionsQuery() {
   return useQuery({
     queryKey: QUERY_KEYS.positions,
     queryFn: api.getPositions,
-    refetchInterval: (query) => {
-      const next = query.state.data?.quotes?.nextRefreshAt;
-      const ms = next ? Date.parse(next) - Date.now() : NaN;
-      return Number.isFinite(ms) ? Math.max(ms, 60_000) : 15 * 60 * 1000;
-    },
+    refetchInterval: (query) =>
+      untilQuoteRefresh(query.state.data?.quotes?.nextRefreshAt, 15 * 60 * 1000),
   });
 }

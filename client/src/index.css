@@ -93,6 +93,11 @@
   --chart-5: oklch(0.65 0.08 85); /* ochre */
   --chart-6: oklch(0.55 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
   --chart-7: oklch(0.55 0.17 293); /* fiolet — seria „Łącznie" trybu porównania */
+  /* Lata na wykresach kwartalnych: jeden odcień, najnowszy rok najmocniejszy. */
+  --year-1: oklch(0.75 0.08 245);
+  --year-2: oklch(0.63 0.115 245);
+  --year-3: oklch(0.5 0.12 245);
+  --year-4: oklch(0.37 0.095 245);
   --sidebar: oklch(0.955 0.006 75); /* = tło: sidebar „płasko" z pergaminem, karty na wierzchu */
   --sidebar-foreground: oklch(0.205 0.006 60);
   --sidebar-primary: oklch(0.55 0.15 55);
@@ -152,6 +157,10 @@
   --chart-5: oklch(0.78 0.08 85);
   --chart-6: oklch(0.7 0.12 245); /* błękit (hue --info) — chłodny akcent serii */
   --chart-7: oklch(0.72 0.13 293); /* fiolet — seria „Łącznie" trybu porównania */
+  --year-1: oklch(0.45 0.08 245);
+  --year-2: oklch(0.56 0.105 245);
+  --year-3: oklch(0.69 0.115 245);
+  --year-4: oklch(0.83 0.085 245);
   --sidebar: oklch(0.2 0.006 60); /* = --card: sidebar wygląda jak dotąd (był malowany bg-card) */
   --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); /* = shadow-sm */
   /* Dymki o stopień jaśniejsze od karty (kolor chipów/hovera): czytają się jako

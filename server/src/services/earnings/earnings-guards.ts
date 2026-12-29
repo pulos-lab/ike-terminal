@@ -65,6 +65,11 @@ export function getBankierGuard(): SourceGuard {
   return getGuard('bankier');
 }
 
+/** Raporty analityczne z gpw.pl. */
+export function getGpwGuard(): SourceGuard {
+  return getGuard('gpw');
+}
+
 /** Testy podmieniają na instancję z memory store; null przywraca default. */
 export function setEarningsGuardForTests(
   name: 'nasdaq' | 'bankier',

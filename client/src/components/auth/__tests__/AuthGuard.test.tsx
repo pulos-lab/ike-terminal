@@ -244,4 +244,14 @@ describe('AuthGuard', () => {
     expect(screen.queryByTestId(landingPageDataTestId)).not.toBeInTheDocument();
     expect(screen.queryByTestId(verifyEmailPageDataTestId)).not.toBeInTheDocument();
   });
+
+  it('gość demo nie traci stanu strony, gdy sesja sprawdza się ponownie', () => {
+    enterDemo(queryClient);
+    useSessionMock.mockReturnValue({ data: null, isPending: false });
+    const { rerender } = renderWithRouter();
+    const before = screen.getByTestId(protectedContentDataTestId);
+    useSessionMock.mockReturnValue({ data: null, isPending: true });
+    rerender(guardTree('/protected'));
+    expect(screen.getByTestId(protectedContentDataTestId)).toBe(before);
+  });
 });

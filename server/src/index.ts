@@ -17,6 +17,7 @@ import portfoliosRouter from './routes/portfolios.js';
 import pricesRouter from './routes/prices.js';
 import portfolioRouter from './routes/portfolio.js';
 import importRouter from './routes/import.js';
+import researchRouter from './routes/research.js';
 import bugReportsRouter from './routes/bug-reports.js';
 import adminImportProfilesRouter from './routes/admin-import-profiles.js';
 import adminTypeAliasesRouter from './routes/admin-type-aliases.js';
@@ -246,6 +247,8 @@ app.use(
   portfolioMiddleware,
   importRouter,
 );
+// Research należy do użytkownika, nie do portfela — dlatego bez portfolioMiddleware.
+app.use('/api/research', demoLimiter, demoAccess, requireAuthOrDemo, researchRouter);
 app.use('/api/bug-reports', requireAuth, bugReportsRouter);
 // Diagnostyka cache'u — ADMIN, nie publicznie: rozmiar cache'u i memo to
 // informacja o obciążeniu instancji, a nie o stanie usługi dla użytkownika.

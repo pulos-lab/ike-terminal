@@ -49,64 +49,66 @@ const FETCH_TIMEOUT = 10_000; // 10 seconds
 
 // ============ v10 quoteSummary ============
 
-async function yahooQuoteSummary(ticker: string, modules: string[]): Promise<any> {
+/**
+ * Wynik zapytania z autoryzacją. `not_found` (Yahoo nie zna symbolu) i `failed`
+ * (sieć, blokada, brak crumba) są rozdzielone, bo pierwsze jest odpowiedzią,
+ * a drugie jej brakiem.
+ */
+export type YahooJsonResult =
+  | { status: 'ok'; json: any }
+  | { status: 'not_found' }
+  | { status: 'failed' };
+
+/** GET z parą cookie+crumb, wspólnym guardem i limiterem; jedno ponowienie po 401/403. */
+export async function yahooAuthedJson(
+  url: string,
+  params: Record<string, string>,
+  guardKey: string,
+): Promise<YahooJsonResult> {
   const guard = getYahooGuard();
-  if (guard.isBlocked()) return null;
+  if (guard.isBlocked()) return { status: 'failed' };
+
+  const request = (auth: { crumb: string; cookies: string }) =>
+    withYahooLimit(() =>
+      fetch(`${url}?${new URLSearchParams({ ...params, crumb: auth.crumb })}`, {
+        headers: { 'User-Agent': USER_AGENT, Cookie: auth.cookies },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT),
+      }),
+    );
 
   const auth = await getYahooAuth();
-  if (!auth) return null;
-
-  const params = new URLSearchParams({
-    modules: modules.join(','),
-    crumb: auth.crumb,
-  });
-  const url = `${YAHOO_V10_BASE}/${encodeURIComponent(ticker)}?${params}`;
-
-  const resp = await withYahooLimit(() =>
-    fetch(url, {
-      headers: { 'User-Agent': USER_AGENT, Cookie: auth.cookies },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT),
-    }),
-  );
+  if (!auth) return { status: 'failed' };
+  let resp = await request(auth);
+  let retried = false;
 
   if (resp.status === 401 || resp.status === 403) {
     // Crumb expired — refresh and retry once
     invalidateYahooAuth(auth.crumb);
     const auth2 = await getYahooAuth();
-    if (!auth2) return null;
-
-    const params2 = new URLSearchParams({
-      modules: modules.join(','),
-      crumb: auth2.crumb,
-    });
-    const url2 = `${YAHOO_V10_BASE}/${encodeURIComponent(ticker)}?${params2}`;
-    const resp2 = await withYahooLimit(() =>
-      fetch(url2, {
-        headers: { 'User-Agent': USER_AGENT, Cookie: auth2.cookies },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT),
-      }),
-    );
-    if (!resp2.ok) {
-      // Świeży crumb i dalej odmowa → to nie rotacja klucza, tylko odcięcie.
-      const body2 = await resp2.text().catch(() => '');
-      if (resp2.status === 401 || resp2.status === 403 || detectYahooBlock(resp2.status, body2)) {
-        guard.registerBlock();
-      }
-      return null;
-    }
-    const json2 = await resp2.json();
-    guard.registerSuccess(ticker);
-    return json2?.quoteSummary?.result?.[0] ?? null;
+    if (!auth2) return { status: 'failed' };
+    resp = await request(auth2);
+    retried = true;
   }
 
   if (!resp.ok) {
     const body = await resp.text().catch(() => '');
-    if (detectYahooBlock(resp.status, body)) guard.registerBlock();
-    return null;
+    // Świeży crumb i dalej odmowa → to nie rotacja klucza, tylko odcięcie.
+    const refused = retried && (resp.status === 401 || resp.status === 403);
+    if (refused || detectYahooBlock(resp.status, body)) guard.registerBlock();
+    return { status: resp.status === 404 ? 'not_found' : 'failed' };
   }
   const json = await resp.json();
-  guard.registerSuccess(ticker);
-  return json?.quoteSummary?.result?.[0] ?? null;
+  guard.registerSuccess(guardKey);
+  return { status: 'ok', json };
+}
+
+async function yahooQuoteSummary(ticker: string, modules: string[]): Promise<any> {
+  const result = await yahooAuthedJson(
+    `${YAHOO_V10_BASE}/${encodeURIComponent(ticker)}`,
+    { modules: modules.join(',') },
+    ticker,
+  );
+  return result.status === 'ok' ? (result.json?.quoteSummary?.result?.[0] ?? null) : null;
 }
 
 // ============ Dividend Calendar (v10) ============
@@ -689,7 +691,7 @@ export async function fetchYahooSplitEvents(
  * ~30–40 KB). `null` = błąd przejściowy (sieć, otwarty bezpiecznik, 5xx/429) —
  * magazyn wtedy nic nie zapisuje. 404 oraz 200 bez wyniku = Yahoo symbolu nie zna.
  */
-async function fetchYahooSplitHistory(ticker: string): Promise<SplitHistoryFetchResult> {
+export async function fetchYahooSplitHistory(ticker: string): Promise<SplitHistoryFetchResult> {
   // Stan bezpiecznika PRZED wywołaniem: `yahooChart` oddaje null zarówno przy
   // otwartym bezpieczniku, jak i przy 200 bez wyniku — tylko to drugie jest
   // odpowiedzią źródła (wzorzec z fetchYahooHistory).
