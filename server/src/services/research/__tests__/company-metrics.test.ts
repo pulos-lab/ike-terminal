@@ -213,7 +213,6 @@ describe('computeCompanyMetrics', () => {
     expect(m.valuation.marketCap).toBeCloseTo(110e6, 3);
     expect(m.valuation.pe.value).toBeCloseTo(22, 9);
     expect(m.valuation.pe.range).toBeUndefined();
-    expect(m.dayChange).toBeCloseTo(0.1, 9);
     expect(m.priceDate).toBe('2026-12-28');
   });
 

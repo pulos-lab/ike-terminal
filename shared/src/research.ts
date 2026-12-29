@@ -87,7 +87,6 @@ export interface ResearchCompany {
   /** Waluta kursu różni się od waluty sprawozdań. */
   reportingCurrency: string;
   price: number;
-  dayChange: number | null;
   /** Dzień notowania. */
   priceDate: string;
   isFinancial: boolean | null;

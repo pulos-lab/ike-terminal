@@ -236,7 +236,6 @@ export function computeCompanyMetrics(
     currency: currencyBucket(priceCurrency),
     reportingCurrency: data.reportingCurrency,
     price,
-    dayChange: quote?.previousClose ? quote.price / quote.previousClose - 1 : null,
     priceDate,
     isFinancial,
     valuation: {
