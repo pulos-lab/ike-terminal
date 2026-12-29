@@ -30,6 +30,7 @@
     "fix:mismatched-tickers": "tsx src/scripts/fix-mismatched-tickers.ts",
     "fix:yahoo-bar-dates": "tsx src/scripts/fix-yahoo-bar-dates.ts",
     "fix:yahoo-frozen-closes": "tsx src/scripts/fix-yahoo-frozen-closes.ts",
+    "fix:index-closes": "tsx src/scripts/fix-index-closes.ts",
     "audit:tickers": "tsx src/scripts/audit-ticker-map.ts",
     "diagnose:isin": "tsx src/scripts/diagnose-isin.ts",
     "backfill:assignments": "tsx src/scripts/backfill-assignments.ts",

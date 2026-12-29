@@ -137,6 +137,9 @@ export async function fetchBiznesradarPrice(ticker: string): Promise<number | nu
 // (50 sesji/stronę, data DD.MM.YYYY). Obligacje Catalyst kwotowane w % nominału
 // — spójne z konwencją silnika (bondPriceMultiplier), jak wcześniej Stooq.
 
+/** Adresy indeksów rozróżniają wielkość liter: `MWIG40` to 404. */
+const INDEX_SLUGS: Record<string, string> = { MWIG40: 'mWIG40', SWIG80: 'sWIG80' };
+
 const HISTORY_PAGE_CAP = 40; // ~2000 sesji ≈ 8 lat; bound na jednorazowy backfill
 
 function ddmmyyyyToIso(s: string): string | null {
@@ -209,7 +212,8 @@ async function fetchHistoryPages(
 }> {
   const guard = getBiznesradarGuard();
   const collected: Array<{ date: string; close: number }> = [];
-  let slug = stripTickerSuffix(ticker).toUpperCase(); // str.1 tickerem (podąża za 301)
+  const symbol = stripTickerSuffix(ticker).toUpperCase();
+  let slug = INDEX_SLUGS[symbol] ?? symbol; // str.1 tickerem (podąża za 301)
   for (let page = 1; page <= HISTORY_PAGE_CAP; page++) {
     const base = `https://www.biznesradar.pl/notowania-historyczne/${encodeURIComponent(slug)}`;
     const {
