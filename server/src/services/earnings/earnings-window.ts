@@ -109,6 +109,11 @@ export function selectEarningsCandidates(positions: Position[]): EarningsCandida
 
 const CONFIDENCE_RANK: Record<string, number> = { confirmed: 3, tentative: 2, estimated: 1 };
 
+/** Pewność terminu jako liczba — wyżej znaczy pewniej; nieznana wartość = 0. */
+export function confidenceRank(confidence: string): number {
+  return CONFIDENCE_RANK[confidence] ?? 0;
+}
+
 /**
  * Najbliższa publikacja dla każdego kandydata. Przy dwóch wierszach na tę samą datę
  * (np. Nasdaq i Yahoo) wygrywa pewniejszy — inaczej gorsze źródło mogłoby zdegradować
@@ -139,7 +144,7 @@ export function buildUpcomingEarnings(
         !best ||
         row.reportDate < best.reportDate ||
         (row.reportDate === best.reportDate &&
-          (CONFIDENCE_RANK[row.confidence] ?? 0) > (CONFIDENCE_RANK[best.confidence] ?? 0))
+          confidenceRank(row.confidence) > confidenceRank(best.confidence))
       ) {
         best = row;
       }

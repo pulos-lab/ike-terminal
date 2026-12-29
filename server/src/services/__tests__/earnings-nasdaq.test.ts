@@ -142,6 +142,33 @@ describe('fetchNasdaqWindow', () => {
     expect(result.rows).toHaveLength(1);
   });
 
+  it('dwa milczące dni pod rząd przerywają zamiatanie', async () => {
+    const fetchFn = vi.fn(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    const dates = Array.from({ length: 45 }, (_, i) => `d${i}`);
+    const result = await fetchNasdaqWindow(dates, {
+      fetchFn: fetchFn as unknown as typeof fetch,
+      politenessDelayMs: 0,
+    });
+    expect(result).toEqual({ rows: [], complete: false, fetchedDays: 0 });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('pojedyncze wpadki rozdzielone sukcesem nie przerywają zamiatania', async () => {
+    let call = 0;
+    const fetchFn = vi.fn(async () => {
+      call += 1;
+      return call % 2 === 1 ? jsonResponse({}, 500) : jsonResponse({ data: { rows: null } });
+    });
+    const result = await fetchNasdaqWindow(['a', 'b', 'c', 'd'], {
+      fetchFn: fetchFn as unknown as typeof fetch,
+      politenessDelayMs: 0,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+    expect(result).toMatchObject({ complete: false, fetchedDays: 2 });
+  });
+
   it('blokada anti-bot otwiera bezpiecznik i przerywa zamiatanie', async () => {
     const g = guard();
     const fetchFn = vi.fn(async () => new Response('Access Denied', { status: 403 }));

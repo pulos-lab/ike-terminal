@@ -60,6 +60,9 @@ function makeService(fetchFn: unknown, now: () => Date = () => NOW) {
     politenessDelayMs: 0,
     nasdaqGuard: guard('t-nasdaq'),
     bankierGuard: guard('t-bankier'),
+    yahooGuard: guard('t-yahoo'),
+    // Zapas z Yahoo nie może w testach wyjść do sieci.
+    fetchYahooEarnings: async () => null,
   });
 }
 
@@ -187,6 +190,8 @@ describe('earnings-calendar — odświeżanie US', () => {
       politenessDelayMs: 0,
       nasdaqGuard: guard('t-nasdaq-2'),
       bankierGuard: guard('t-bankier-2'),
+      yahooGuard: guard('t-yahoo-2'),
+      fetchYahooEarnings: async () => null,
     });
     try {
       await service2.refreshUs();
@@ -245,6 +250,266 @@ describe('earnings-calendar — odświeżanie US', () => {
       expect(fetchFn).not.toHaveBeenCalled();
     } finally {
       service.close();
+    }
+  });
+});
+
+describe('earnings-calendar — bliskie okno a próg podejrzanie małego wyniku', () => {
+  it('REGRESJA: porównuje się z tym samym wycinkiem dat, nie z całym terminarzem', async () => {
+    // Między sezonami wyników 9 dni to zawsze ułamek 45-dniowego terminarza, więc
+    // próg 50% odrzucał poprawne dane przy każdym odświeżeniu bliskiego okna.
+    const day = new Map([
+      ['2026-08-05', ['AAPL']],
+      ['2026-09-10', ['MSFT', 'NVDA', 'JPM', 'KO', 'PEP']],
+    ]);
+    const fetchFn = vi.fn(async (url: string | URL | Request) =>
+      nasdaqDay(day.get(String(url).split('date=')[1]) ?? []),
+    );
+    const service = makeService(fetchFn);
+    try {
+      await service.refreshUs();
+      day.set('2026-08-05', []);
+      day.set('2026-08-06', ['AAPL']); // spółka przesunęła termin o dzień
+      await service.refreshUs({ nearWindowOnly: true });
+      expect(service.getUpcomingForPositions([usPosition()], '2026-08-01')[0]).toMatchObject({
+        reportDate: '2026-08-06',
+      });
+    } finally {
+      service.close();
+    }
+  });
+});
+
+describe('earnings-calendar — zapas z Yahoo dla USA', () => {
+  const HOUR = 60 * 60 * 1000;
+  const timeout = async () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  };
+
+  /** Usługa z przełączalnym Nasdaq, sterowanym zegarem i podstawionym Yahoo. */
+  function setup(
+    yahoo: (ticker: string) => Promise<{ date: string; isEstimate: boolean } | null>,
+    day: [string, string[]] = ['2026-08-05', ['AAPL']],
+    time = 'time-after-hours',
+  ) {
+    const ctx = { clock: NOW, nasdaqUp: true };
+    const yahooFn = vi.fn(yahoo);
+    const yahooGuard = guard('t-y-us');
+    const nasdaqFn = vi.fn(async (url: string | URL | Request) => {
+      if (!ctx.nasdaqUp) return timeout();
+      const rows = String(url).includes(`date=${day[0]}`)
+        ? day[1].map((symbol) => ({ symbol, time }))
+        : [];
+      return new Response(JSON.stringify({ data: { rows } }), { status: 200 });
+    });
+    const service = createEarningsCalendarService({
+      fetchFn: nasdaqFn as unknown as typeof fetch,
+      dbFile: ':memory:',
+      now: () => ctx.clock,
+      politenessDelayMs: 0,
+      nasdaqGuard: guard('t-n-us'),
+      bankierGuard: guard('t-b-us'),
+      yahooGuard,
+      fetchYahooEarnings: yahooFn,
+    });
+    /** Codzienny tik pełnego zamiatania po `hours` godzinach od startu. */
+    const sweepAt = async (hours: number) => {
+      ctx.clock = new Date(NOW.getTime() + hours * HOUR);
+      await service.refreshUs();
+    };
+    const read = (positions = [usPosition()]) =>
+      service.getUpcomingForPositions(positions, toIsoDate(ctx.clock));
+    return { ctx, service, yahooFn, yahooGuard, nasdaqFn, sweepAt, read };
+  }
+
+  it('milczący Nasdaq: termin spółki z portfela przychodzi z Yahoo w tle', async () => {
+    const t = setup(async () => ({ date: '2026-08-07', isEstimate: true }));
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.service.refreshUs();
+
+      // Pierwszy odczyt nie czeka na sieć — oddaje to, co jest, i zleca pobranie.
+      expect(t.read()).toEqual([]);
+      await vi.waitFor(() => expect(t.read()).toHaveLength(1));
+
+      expect(t.read()[0]).toMatchObject({
+        ticker: 'AAPL',
+        reportDate: '2026-08-07',
+        confidence: 'estimated',
+        session: null,
+        source: 'yahoo',
+      });
+      expect(t.yahooFn.mock.calls).toEqual([['AAPL']]);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('milczący Nasdaq przerywa zamiatanie po dwóch dniach, nie po 45', async () => {
+    const t = setup(async () => null);
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.service.refreshUs();
+      expect(t.nasdaqFn).toHaveBeenCalledTimes(2);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('działający Nasdaq nie uruchamia Yahoo', async () => {
+    const t = setup(async () => ({ date: '2026-08-07', isEstimate: false }));
+    try {
+      await t.service.refreshUs();
+      t.read();
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).not.toHaveBeenCalled();
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('zapas nie rusza przed pierwszym zamiataniem ani w jego trakcie', async () => {
+    const t = setup(async () => ({ date: '2026-08-07', isEstimate: false }));
+    try {
+      t.read();
+      const sweep = t.service.refreshUs();
+      t.read();
+      await sweep;
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).not.toHaveBeenCalled();
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('jedna nieudana doba to za mało, dwie uruchamiają zapas', async () => {
+    const t = setup(async () => ({ date: '2026-08-20', isEstimate: true }));
+    try {
+      await t.sweepAt(0);
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(24);
+      await t.service.refreshUsFallback(['MSFT']);
+      expect(t.yahooFn).not.toHaveBeenCalled();
+
+      await t.sweepAt(48);
+      await t.service.refreshUsFallback(['MSFT']);
+      expect(t.yahooFn).toHaveBeenCalledTimes(1);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('pyta o tę samą spółkę najwyżej raz na dobę', async () => {
+    const t = setup(async () => null);
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(0);
+      await t.service.refreshUsFallback(['AAPL']);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).toHaveBeenCalledTimes(1);
+
+      t.ctx.clock = new Date(NOW.getTime() + 25 * HOUR);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).toHaveBeenCalledTimes(2);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('duży portfel idzie porcjami po 40 spółek', async () => {
+    const t = setup(async () => null);
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(0);
+      const tickers = Array.from({ length: 50 }, (_, i) => `T${i}`);
+      await t.service.refreshUsFallback(tickers);
+      expect(t.yahooFn).toHaveBeenCalledTimes(40);
+      await t.service.refreshUsFallback(tickers);
+      expect(t.yahooFn).toHaveBeenCalledTimes(50);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('odcięcie Yahoo nie zużywa dobowej próby', async () => {
+    const t = setup(async () => ({ date: '2026-08-07', isEstimate: false }));
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(0);
+      for (let i = 0; i < 3; i += 1) t.yahooGuard.registerBlock();
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).not.toHaveBeenCalled();
+
+      t.yahooGuard.registerSuccess();
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.read()).toHaveLength(1);
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('szacunek Yahoo nie wypiera potwierdzonego terminu z Nasdaq', async () => {
+    const t = setup(async () => ({ date: '2026-08-04', isEstimate: true }));
+    try {
+      await t.sweepAt(0);
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(24);
+      await t.sweepAt(48);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.yahooFn).toHaveBeenCalledTimes(1);
+      expect(t.read()[0]).toMatchObject({ reportDate: '2026-08-05', source: 'nasdaq' });
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('nowszy termin Yahoo o równej pewności zastępuje stary z Nasdaq', async () => {
+    const t = setup(
+      async () => ({ date: '2026-08-11', isEstimate: false }),
+      ['2026-08-05', ['AAPL']],
+      'time-not-supplied',
+    );
+    try {
+      await t.sweepAt(0);
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(24);
+      await t.sweepAt(48);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.read()[0]).toMatchObject({ reportDate: '2026-08-11', source: 'yahoo' });
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('ta sama data z obu źródeł zostawia wiersz Nasdaq z porą sesji', async () => {
+    const t = setup(async () => ({ date: '2026-08-05', isEstimate: false }));
+    try {
+      await t.sweepAt(0);
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(24);
+      await t.sweepAt(48);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.read()[0]).toMatchObject({ source: 'nasdaq', session: 'amc' });
+    } finally {
+      t.service.close();
+    }
+  });
+
+  it('po powrocie Nasdaq termin z zapasu znika', async () => {
+    const t = setup(async () => ({ date: '2026-08-03', isEstimate: true }));
+    try {
+      t.ctx.nasdaqUp = false;
+      await t.sweepAt(0);
+      await t.service.refreshUsFallback(['AAPL']);
+      expect(t.read()[0]).toMatchObject({ reportDate: '2026-08-03', source: 'yahoo' });
+
+      t.ctx.nasdaqUp = true;
+      await t.sweepAt(24);
+      const upcoming = t.read();
+      expect(upcoming).toHaveLength(1);
+      expect(upcoming[0]).toMatchObject({ reportDate: '2026-08-05', source: 'nasdaq' });
+    } finally {
+      t.service.close();
     }
   });
 });
@@ -354,7 +619,7 @@ describe('earnings-calendar — zagranica przez Yahoo', () => {
     currency: 'EUR',
   });
 
-  function foreignService(fetchForeignEarnings: unknown) {
+  function foreignService(fetchYahooEarnings: unknown) {
     return createEarningsCalendarService({
       fetchFn: (async () => new Response('', { status: 200 })) as unknown as typeof fetch,
       dbFile: ':memory:',
@@ -362,7 +627,7 @@ describe('earnings-calendar — zagranica przez Yahoo', () => {
       politenessDelayMs: 0,
       nasdaqGuard: guard('t-n-f'),
       bankierGuard: guard('t-b-f'),
-      fetchForeignEarnings: fetchForeignEarnings as never,
+      fetchYahooEarnings: fetchYahooEarnings as never,
     });
   }
 

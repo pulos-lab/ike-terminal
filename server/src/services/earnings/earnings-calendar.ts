@@ -13,10 +13,16 @@
 import type { Position, UpcomingEarnings } from 'shared';
 import { config } from '../../config.js';
 import path from 'path';
-import { createEarningsStore, type EarningsMarket, type EarningsStore } from './earnings-store.js';
+import {
+  createEarningsStore,
+  type EarningsMarket,
+  type EarningsRow,
+  type EarningsStore,
+} from './earnings-store.js';
 import {
   buildUpcomingEarnings,
   selectEarningsCandidates,
+  confidenceRank,
   EARNINGS_HORIZON_DAYS,
   type EarningsCandidate,
 } from './earnings-window.js';
@@ -25,6 +31,7 @@ import { fetchNasdaqWindow } from './nasdaq-earnings.js';
 import { fetchBankierCompany } from './bankier-earnings.js';
 import { getBankierGuard, getNasdaqGuard } from './earnings-guards.js';
 import { fetchEarningsCalendar, type YahooEarningsDate } from '../yahoo-finance.js';
+import { getYahooGuard } from '../yahoo-guard.js';
 import type { SourceGuard } from '../source-guard.js';
 
 /** Pełne zamiatanie US raz na dobę; bliskie okno częściej (terminy potrafią się przesunąć). */
@@ -57,6 +64,14 @@ const PL_POLITENESS_DELAY_MS = 1000;
 const PL_MAX_SLUGS_PER_RUN = 40;
 const FOREIGN_MAX_PER_RUN = 40;
 
+/**
+ * Zapas z Yahoo dla spółek z USA wchodzi, gdy pełne zamiatanie Nasdaq nie udało się
+ * od dwóch dób. Pojedyncza wpadka go nie uruchamia: terminarz sięga 45 dni w przód,
+ * więc wczorajszy jest nadal dobry, a zapas kosztuje jedno żądanie na spółkę.
+ */
+const US_FALLBACK_AFTER_MS = 48 * 60 * 60 * 1000;
+const US_FALLBACK_MAX_PER_RUN = 40;
+
 const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
 /**
@@ -73,8 +88,9 @@ export interface EarningsCalendarServiceOptions {
   politenessDelayMs?: number;
   nasdaqGuard?: SourceGuard;
   bankierGuard?: SourceGuard;
+  yahooGuard?: SourceGuard;
   /** Wstrzykiwane w testach — produkcyjnie Yahoo quoteSummary. */
-  fetchForeignEarnings?: (ticker: string) => Promise<YahooEarningsDate | null>;
+  fetchYahooEarnings?: (ticker: string) => Promise<YahooEarningsDate | null>;
 }
 
 export interface EarningsCalendarService {
@@ -85,6 +101,8 @@ export interface EarningsCalendarService {
   refreshPl(slugs?: string[]): Promise<void>;
   /** Giełdy spoza kalendarza Nasdaq (XETRA/TSX) — przez Yahoo, per ticker. */
   refreshForeign(tickers?: string[]): Promise<void>;
+  /** Zapas dla spółek z USA — przez Yahoo, per ticker; bez efektu, gdy Nasdaq działa. */
+  refreshUsFallback(tickers: string[]): Promise<void>;
   refreshAll(): Promise<void>;
   close(): void;
 }
@@ -124,6 +142,8 @@ export function createEarningsCalendarService(
 
   const nasdaqGuard = () => options.nasdaqGuard ?? getNasdaqGuard();
   const bankierGuard = () => options.bankierGuard ?? getBankierGuard();
+  const yahooGuard = () => options.yahooGuard ?? getYahooGuard();
+  const fetchYahooEarnings = options.fetchYahooEarnings ?? fetchEarningsCalendar;
 
   /** Serializacja odświeżeń per źródło (drugi równoległy wołacz dostaje ten sam promise). */
   function once(key: string, run: () => Promise<void>): Promise<void> {
@@ -159,6 +179,7 @@ export function createEarningsCalendarService(
     rowCount: number,
     complete: boolean,
     fromDate: string,
+    toDate: string | undefined,
   ): boolean {
     if (!complete) {
       console.warn(`[earnings/${prefix}] zamiatanie niekompletne — zostawiam poprzedni terminarz`);
@@ -168,7 +189,10 @@ export function createEarningsCalendarService(
       console.warn(`[earnings/${prefix}] zero wierszy — zostawiam poprzedni terminarz`);
       return false;
     }
-    const previous = getStore().countFrom(market, fromDate);
+    // Porównujemy TEN SAM zakres dat i TO SAMO źródło. Bliskie okno (9 dni) zestawione
+    // z całym 45-dniowym terminarzem między sezonami wyników wypadało zawsze poniżej
+    // progu i odrzucało poprawne dane.
+    const previous = getStore().countFrom(market, fromDate, { toDate, source: 'nasdaq' });
     if (previous > 0 && rowCount < previous * HEALTH_MIN_RATIO) {
       console.warn(
         `[earnings/${prefix}] podejrzanie mało wierszy (${rowCount} vs ${previous}) — ` +
@@ -195,15 +219,16 @@ export function createEarningsCalendarService(
 
     // Bliskie okno podmienia tylko swój wycinek dat, żeby nie skasować dalszej części
     // terminarza zebranej pełnym zamiataniem.
-    const toDate = dates[dates.length - 1];
-    const scoped = rows.filter((r) => r.reportDate >= fromDate && r.reportDate <= toDate);
-    if (!isSafeToReplace(prefix, 'US', scoped.length, complete, fromDate)) return;
+    const lastDate = dates[dates.length - 1];
+    const scoped = rows.filter((r) => r.reportDate >= fromDate && r.reportDate <= lastDate);
+    const toDate = nearWindowOnly ? lastDate : undefined;
+    if (!isSafeToReplace(prefix, 'US', scoped.length, complete, fromDate, toDate)) return;
 
-    if (nearWindowOnly) {
-      s.replaceSource('nasdaq', 'US', scoped, { fromDate, fetchedAt: now().toISOString(), toDate });
-    } else {
-      s.replaceSource('nasdaq', 'US', scoped, { fromDate, fetchedAt: now().toISOString() });
-    }
+    const range = { fromDate, toDate, fetchedAt: now().toISOString() };
+    s.replaceSource('nasdaq', 'US', scoped, range);
+    // Nasdaq wrócił, więc terminy z zapasu w tym zakresie znikają — inaczej szacunek
+    // Yahoo z wcześniejszą datą wygrywałby z potwierdzonym terminem.
+    s.replaceSource('yahoo', 'US', [], range);
     s.setState(`${prefix}:last_success`, now().toISOString());
     s.pruneBefore(toIsoDate(new Date(today.getTime() - 90 * 86_400_000)));
     console.log(`[earnings/${prefix}] terminarz US zaktualizowany: ${scoped.length} publikacji`);
@@ -268,6 +293,95 @@ export function createEarningsCalendarService(
     return getStore().getMappedSymbolKeys('PL');
   }
 
+  /** Klucze, o które dane źródło nie było pytane od doby. */
+  function notAskedToday(statePrefix: string, keys: string[]): string[] {
+    const s = getStore();
+    const nowMs = now().getTime();
+    return keys.filter((key) => {
+      const lastAttempt = s.getStateMs(`${statePrefix}:${key}:last_attempt`);
+      return lastAttempt === null || nowMs - lastAttempt > REFRESH_INTERVAL_MS;
+    });
+  }
+
+  /** Termin z Yahoo jako wiersz terminarza: bez pory sesji, widełki/szacunek → `estimated`. */
+  function yahooRow(
+    market: EarningsMarket,
+    symbolKey: string,
+    result: YahooEarningsDate,
+  ): EarningsRow {
+    return {
+      market,
+      symbolKey,
+      reportDate: result.date,
+      confidence: result.isEstimate ? 'estimated' : 'tentative',
+      session: null,
+      fiscalLabel: null,
+      reportKind: null,
+      source: 'yahoo',
+      epsForecast: null,
+    };
+  }
+
+  /** Czy pełne zamiatanie Nasdaq zawodzi na tyle długo, że potrzebny jest zapas. */
+  function isNasdaqDown(): boolean {
+    // Trwające zamiatanie ma `last_attempt` nowszy od `last_success` — to jeszcze nie awaria.
+    if (inFlight.has('us')) return false;
+    const s = getStore();
+    const lastAttempt = s.getStateMs('us:last_attempt');
+    if (lastAttempt === null) return false;
+    const lastSuccess = s.getStateMs('us:last_success');
+    if (lastSuccess === null) return true;
+    return lastAttempt > lastSuccess && now().getTime() - lastSuccess >= US_FALLBACK_AFTER_MS;
+  }
+
+  /**
+   * Zapas dla USA: Yahoo per spółka, tylko dla tickerów z oglądanego portfela i najwyżej
+   * raz na dobę. Zapisany termin Nasdaq ustępuje, gdy Yahoo podaje INNĄ datę o co najmniej
+   * tej samej pewności; w przeciwnym razie zostaje (niesie też porę sesji i kwartał).
+   */
+  async function doRefreshUsFallback(tickers: string[]): Promise<void> {
+    if (!isNasdaqDown()) return;
+    const s = getStore();
+    const targets = notAskedToday('us-fallback', tickers).slice(0, US_FALLBACK_MAX_PER_RUN);
+
+    let updated = 0;
+    for (const [index, ticker] of targets.entries()) {
+      // Sprawdzane PRZED zapisem próby — inaczej odcięcie Yahoo „zużyłoby" dobę
+      // spółkom, o które nikt nie zapytał.
+      if (yahooGuard().isBlocked()) {
+        console.warn('[earnings/us-fallback] bezpiecznik Yahoo otwarty — przerywam');
+        break;
+      }
+      if (index > 0) await sleep(politenessDelayMs);
+
+      s.setState(`us-fallback:${ticker}:last_attempt`, now().toISOString());
+      const result = await fetchYahooEarnings(ticker);
+      if (!result) continue;
+
+      const fromDate = toIsoDate(now());
+      const range = { fromDate, fetchedAt: now().toISOString() };
+      const row = yahooRow('US', ticker, result);
+      const known = s.getForSymbols('US', [ticker], fromDate).filter((r) => r.source === 'nasdaq');
+      const keepKnown = known.some(
+        (r) =>
+          r.reportDate === row.reportDate ||
+          confidenceRank(r.confidence) > confidenceRank(row.confidence),
+      );
+
+      if (row.reportDate < fromDate || keepKnown) {
+        s.replaceSymbol('yahoo', 'US', ticker, [], range);
+        continue;
+      }
+      s.replaceSymbol('nasdaq', 'US', ticker, [], range);
+      s.replaceSymbol('yahoo', 'US', ticker, [row], range);
+      updated += 1;
+    }
+
+    if (updated > 0) {
+      console.log(`[earnings/us-fallback] terminy z Yahoo: ${updated} spółek z USA`);
+    }
+  }
+
   /**
    * Giełdy spoza kalendarza Nasdaq (XETRA, TSX). Yahoo to jedyne darmowe źródło
    * o takim zasięgu, ale nie podaje pory sesji i często oddaje WIDEŁKI dat zamiast
@@ -275,36 +389,15 @@ export function createEarningsCalendarService(
    */
   async function doRefreshForeign(tickers: string[]): Promise<void> {
     const s = getStore();
-    const nowMs = now().getTime();
-    const fetchEarnings = options.fetchForeignEarnings ?? fetchEarningsCalendar;
-
-    const stale = tickers.filter((t) => {
-      const lastAttempt = s.getStateMs(`foreign:${t}:last_attempt`);
-      return lastAttempt === null || nowMs - lastAttempt > REFRESH_INTERVAL_MS;
-    });
+    const stale = notAskedToday('foreign', tickers);
 
     for (const ticker of stale.slice(0, FOREIGN_MAX_PER_RUN)) {
       s.setState(`foreign:${ticker}:last_attempt`, now().toISOString());
-      const result = await fetchEarnings(ticker);
+      const result = await fetchYahooEarnings(ticker);
       if (!result) continue;
 
       const fromDate = toIsoDate(now());
-      const rows =
-        result.date >= fromDate
-          ? [
-              {
-                market: 'FOREIGN' as const,
-                symbolKey: ticker,
-                reportDate: result.date,
-                confidence: result.isEstimate ? ('estimated' as const) : ('tentative' as const),
-                session: null,
-                fiscalLabel: null,
-                reportKind: null,
-                source: 'yahoo' as const,
-                epsForecast: null,
-              },
-            ]
-          : [];
+      const rows = result.date >= fromDate ? [yahooRow('FOREIGN', ticker, result)] : [];
       s.replaceSymbol('yahoo', 'FOREIGN', ticker, rows, {
         fromDate,
         fetchedAt: now().toISOString(),
@@ -385,13 +478,17 @@ export function createEarningsCalendarService(
 
         const foreignTickers = byMarket.get('FOREIGN');
         if (foreignTickers?.size) {
-          const nowMs = now().getTime();
-          const missing = [...foreignTickers].filter((t) => {
-            const lastAttempt = s.getStateMs(`foreign:${t}:last_attempt`);
-            return lastAttempt === null || nowMs - lastAttempt > REFRESH_INTERVAL_MS;
-          });
+          const missing = notAskedToday('foreign', [...foreignTickers]);
           if (missing.length > 0) {
             void this.refreshForeign(missing).catch(() => {});
+          }
+        }
+
+        const usTickers = byMarket.get('US');
+        if (usTickers?.size && isNasdaqDown()) {
+          const missing = notAskedToday('us-fallback', [...usTickers]);
+          if (missing.length > 0) {
+            void this.refreshUsFallback(missing).catch(() => {});
           }
         }
 
@@ -435,6 +532,16 @@ export function createEarningsCalendarService(
           await doRefreshForeign(targets);
         } catch (err) {
           console.warn('[earnings/foreign] odświeżanie nie powiodło się:', err);
+        }
+      });
+    },
+
+    refreshUsFallback(tickers) {
+      return once('us-fallback', async () => {
+        try {
+          await doRefreshUsFallback(tickers);
+        } catch (err) {
+          console.warn('[earnings/us-fallback] odświeżanie nie powiodło się:', err);
         }
       });
     },
