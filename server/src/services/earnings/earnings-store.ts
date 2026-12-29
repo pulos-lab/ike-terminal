@@ -79,7 +79,12 @@ export interface EarningsStore {
   ): void;
   /** Wiersze o `report_date >= fromDate` dla podanych symboli, rosnąco po dacie. */
   getForSymbols(market: EarningsMarket, symbolKeys: string[], fromDate: string): EarningsRow[];
-  countFrom(market: EarningsMarket, fromDate: string): number;
+  /** Liczba wierszy od `fromDate`; `toDate` i `source` zawężają do porównywalnego wycinka. */
+  countFrom(
+    market: EarningsMarket,
+    fromDate: string,
+    opts?: { toDate?: string; source?: EarningsSource },
+  ): number;
   getState(key: string): string | null;
   getStateMs(key: string): number | null;
   setState(key: string, value: string): void;
@@ -269,12 +274,20 @@ export function createEarningsStore(options: EarningsStoreOptions = {}): Earning
       return out;
     },
 
-    countFrom(market, fromDate) {
+    countFrom(market, fromDate, opts = {}) {
       const row = getDb()
         .prepare(
-          'SELECT COUNT(*) AS n FROM earnings_calendar WHERE market = ? AND report_date >= ?',
+          `SELECT COUNT(*) AS n FROM earnings_calendar
+           WHERE market = @market AND report_date >= @fromDate
+             AND (@toDate IS NULL OR report_date <= @toDate)
+             AND (@source IS NULL OR source = @source)`,
         )
-        .get(market, fromDate) as { n: number };
+        .get({
+          market,
+          fromDate,
+          toDate: opts.toDate ?? null,
+          source: opts.source ?? null,
+        }) as { n: number };
       return row.n;
     },
 

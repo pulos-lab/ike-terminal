@@ -17,6 +17,13 @@ import type { EarningsSession, EarningsConfidence } from 'shared';
 const NASDAQ_URL = 'https://api.nasdaq.com/api/calendar/earnings';
 const FETCH_TIMEOUT_MS = 15_000;
 
+/**
+ * Tyle nieudanych dni POD RZĄD przerywa zamiatanie. Niekompletnego zamiatania i tak
+ * nie wolno zapisać, więc dobijanie pozostałych dni nic nie daje: przy milczącym
+ * serwerze 45 dni × 15 s to 11 minut czekania na wynik, który pójdzie do kosza.
+ */
+const MAX_CONSECUTIVE_FAILURES = 2;
+
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
@@ -147,6 +154,7 @@ export async function fetchNasdaqWindow(
 
   const rows: EarningsRow[] = [];
   let failures = 0;
+  let consecutiveFailures = 0;
   let fetchedDays = 0;
 
   for (const [index, date] of dates.entries()) {
@@ -174,9 +182,20 @@ export async function fetchNasdaqWindow(
       const dayRows = parseNasdaqEarningsDay(JSON.parse(text), date);
       rows.push(...dayRows);
       fetchedDays += 1;
+      consecutiveFailures = 0;
     } catch (err) {
       console.warn(`[earnings/nasdaq] nie udało się pobrać ${date}:`, err);
       failures += 1;
+      consecutiveFailures += 1;
+      const remaining = dates.length - index - 1;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && remaining > 0) {
+        console.warn(
+          `[earnings/nasdaq] ${consecutiveFailures} nieudane dni pod rząd — ` +
+            `przerywam zamiatanie (pominięte dni: ${remaining})`,
+        );
+        failures += remaining;
+        break;
+      }
     }
   }
 

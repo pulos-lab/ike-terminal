@@ -173,8 +173,9 @@ export interface YahooEarningsDate {
 /**
  * Najbliższy termin publikacji wyników z Yahoo v10 quoteSummary.
  *
- * Używany dla giełd, których nie pokrywa kalendarz Nasdaq (XETRA, TSX) — dla USA
- * lepszy jest Nasdaq, bo podaje porę sesji. Yahoo bywa rate-limitowane (429);
+ * Używany dla giełd, których nie pokrywa kalendarz Nasdaq (XETRA, TSX), oraz jako
+ * zapas dla USA, gdy Nasdaq nie odpowiada — na co dzień lepszy jest Nasdaq, bo podaje
+ * porę sesji. Yahoo bywa rate-limitowane (429);
  * traktujemy to jako brak danych, nie błąd.
  */
 export async function fetchEarningsCalendar(ticker: string): Promise<YahooEarningsDate | null> {
