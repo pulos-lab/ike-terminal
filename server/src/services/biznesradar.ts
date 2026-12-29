@@ -196,6 +196,103 @@ async function fetchHistoryPage(url: string): Promise<HistoryPage> {
 }
 
 /**
+ * Kolejne strony historii od najnowszej wstecz, aż `isDone` (najstarsza data
+ * strony) albo koniec danych. Wołać pod `withBrLimit`, przy zamkniętym bezpieczniku.
+ */
+async function fetchHistoryPages(
+  ticker: string,
+  isDone: (oldest: string) => boolean,
+): Promise<{
+  rows: Array<{ date: string; close: number }>;
+  /** `failed` także wtedy, gdy zawiodła dopiero któraś z dalszych stron. */
+  status: 'ok' | 'unknown' | 'failed';
+}> {
+  const guard = getBiznesradarGuard();
+  const collected: Array<{ date: string; close: number }> = [];
+  let slug = stripTickerSuffix(ticker).toUpperCase(); // str.1 tickerem (podąża za 301)
+  for (let page = 1; page <= HISTORY_PAGE_CAP; page++) {
+    const base = `https://www.biznesradar.pl/notowania-historyczne/${encodeURIComponent(slug)}`;
+    const {
+      rows,
+      slug: resolvedSlug,
+      blocked,
+      status,
+    } = await fetchHistoryPage(page === 1 ? base : `${base},${page}`);
+    if (blocked) {
+      guard.registerBlock();
+      return { rows: collected, status: 'failed' };
+    }
+    if (page === 1 && resolvedSlug) slug = resolvedSlug; // slug do dalszej paginacji
+    if (rows.length === 0) {
+      // Str. 1 z kodem 200 bez tabeli qTableFull = kandydat na zmianę markupu
+      // (kolejne strony puste to normalny koniec paginacji, 404/5xx to nie parse-miss).
+      if (page === 1 && status === 200) {
+        guard.registerParseMiss(`history:${stripTickerSuffix(ticker).toLowerCase()}`);
+        return { rows: collected, status: 'failed' };
+      }
+      if (page === 1 && status === 404) return { rows: collected, status: 'unknown' };
+      return { rows: collected, status: status === 200 || status === 404 ? 'ok' : 'failed' };
+    }
+    collected.push(...rows);
+    if (isDone(rows.reduce((min, r) => (r.date < min ? r.date : min), rows[0].date))) break;
+  }
+  return { rows: collected, status: 'ok' };
+}
+
+/**
+ * Po błędzie uzupełnianie milknie na tyle dla WSZYSTKICH spółek. Bezpiecznik
+ * otwiera się tylko na jawną odmowę (429/403), a strona potrafi po prostu zawiesić
+ * połączenia (zmierzone 2026-12-28) — bez tego dashboard czekałby `FETCH_TIMEOUT`
+ * na każdą spółkę z luką z osobna.
+ */
+const DIRECT_COOLDOWN_MS = 10 * 60 * 1000;
+let directFailedAt: number | null = null;
+
+/** Tylko do testów. */
+export function resetBiznesradarCooldownForTests(): void {
+  directFailedAt = null;
+}
+
+export type BiznesradarCloses =
+  | { status: 'ok'; rows: Array<{ date: string; close: number }> }
+  /** Spółki nie ma pod tym tickerem. */
+  | { status: 'unknown' }
+  /** Błąd sieci, odcięcie albo zmiana strony — warto spytać ponownie. */
+  | { status: 'failed' };
+
+/**
+ * Zamknięcia od `from` do dziś prosto ze strony, BEZ cache'u: niczego nie czyta
+ * i niczego nie zapisuje.
+ *
+ * Do uzupełniania serii GPW z Yahoo. `fetchBiznesradarHistory` się do tego nie
+ * nadaje: zapisuje pod kluczem bez sufiksu, który czyta też `fetchStooqHistory`,
+ * więc spółka z garstką notowań w Yahoo dostałaby w zapasie samą ostatnią stronę
+ * BiznesRadar zamiast własnej, dłuższej historii.
+ */
+export async function fetchBiznesradarClosesDirect(
+  ticker: string,
+  from: string,
+): Promise<BiznesradarCloses> {
+  return withBrLimit(async () => {
+    const guard = getBiznesradarGuard();
+    // Sprawdzane dopiero w kolejce: czekający widzą błąd tych, którzy poszli pierwsi.
+    const coolingDown = directFailedAt !== null && Date.now() - directFailedAt < DIRECT_COOLDOWN_MS;
+    if (coolingDown || guard.isBlocked()) return { status: 'failed' };
+    try {
+      const { rows, status } = await fetchHistoryPages(ticker, (oldest) => oldest <= from);
+      if (status === 'failed') directFailedAt = Date.now();
+      if (status !== 'ok') return { status };
+      guard.registerSuccess(`history:${stripTickerSuffix(ticker).toLowerCase()}`);
+      return { status, rows: rows.filter((r) => r.date >= from) };
+    } catch (error) {
+      directFailedAt = Date.now();
+      console.warn(`biznesradar closes fetch failed for ${ticker}:`, (error as Error).message);
+      return { status: 'failed' };
+    }
+  });
+}
+
+/**
  * Historia dzienna (date, close) dla NC/Catalyst. Główne źródło wykresów po
  * śmierci Stooqa. Strategia przyrostowa: cache SQLite (ten sam klucz co Stooq —
  * `stripTickerSuffix().toLowerCase()`), a z sieci dociągamy tylko brakujące
@@ -228,32 +325,11 @@ export async function fetchBiznesradarHistory(
   const lowerBound = startDate ?? '2000-01-01';
 
   return withBrLimit(async () => {
-    const fresh: Array<{ date: string; close: number }> = [];
-    let slug = stripTickerSuffix(ticker).toUpperCase(); // str.1 tickerem (podąża za 301)
-    for (let page = 1; page <= HISTORY_PAGE_CAP; page++) {
-      const base = `https://www.biznesradar.pl/notowania-historyczne/${encodeURIComponent(slug)}`;
-      const {
-        rows,
-        slug: resolvedSlug,
-        blocked,
-        status,
-      } = await fetchHistoryPage(page === 1 ? base : `${base},${page}`);
-      if (blocked) {
-        guard.registerBlock();
-        break;
-      }
-      if (page === 1 && resolvedSlug) slug = resolvedSlug; // slug do dalszej paginacji
-      if (rows.length === 0) {
-        // Str. 1 z kodem 200 bez tabeli qTableFull = kandydat na zmianę markupu
-        // (kolejne strony puste to normalny koniec paginacji, 404/5xx to nie parse-miss).
-        if (page === 1 && status === 200) guard.registerParseMiss(`history:${key}`);
-        break;
-      }
-      fresh.push(...rows);
-      const oldest = rows.reduce((min, r) => (r.date < min ? r.date : min), rows[0].date);
-      // Stop: sięgnęliśmy żądanego początku ALBO dobiliśmy do tego, co już w cache.
-      if (oldest <= lowerBound || (lastCached && oldest <= lastCached)) break;
-    }
+    // Stop: sięgnęliśmy żądanego początku ALBO dobiliśmy do tego, co już w cache.
+    const { rows: fresh } = await fetchHistoryPages(
+      ticker,
+      (oldest) => oldest <= lowerBound || (lastCached != null && oldest <= lastCached),
+    );
 
     if (fresh.length > 0) {
       guard.registerSuccess(`history:${key}`);
