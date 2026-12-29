@@ -1,3 +1,4 @@
+import { LiveNumber } from '@/components/ui/live-number';
 import { cn } from '@/lib/utils';
 import { formatPercent } from '@/lib/formatters';
 
@@ -13,6 +14,8 @@ interface PLBadgeProps {
   formatter?: (v: number) => string;
   /** Wyciszony wariant: sesja jeszcze nie ruszyła / wiersze potomne. */
   muted?: boolean;
+  /** Liczba z kursów na żywo — po odświeżeniu dochodzi do nowej wartości płynnie. */
+  live?: boolean;
   className?: string;
 }
 
@@ -25,7 +28,13 @@ interface PLBadgeProps {
  * ciepłej karcie dawała przy tym zgaszony, oliwkowy owal. Nazwa komponentu
  * zostaje, żeby nie ruszać kilkunastu miejsc wywołania.
  */
-export function PLBadge({ value, formatter = formatPercent, muted, className }: PLBadgeProps) {
+export function PLBadge({
+  value,
+  formatter = formatPercent,
+  muted,
+  live,
+  className,
+}: PLBadgeProps) {
   return (
     <span
       className={cn(
@@ -35,7 +44,7 @@ export function PLBadge({ value, formatter = formatPercent, muted, className }: 
         className,
       )}
     >
-      {formatter(value)}
+      {live ? <LiveNumber value={value} format={formatter} /> : formatter(value)}
     </span>
   );
 }

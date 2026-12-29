@@ -1,3 +1,4 @@
+import { LiveNumber } from '@/components/ui/live-number';
 import { useMetricsQuery } from '@/lib/use-metrics-query';
 import { formatCurrency, formatPercent, formatNumber } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
@@ -55,7 +56,7 @@ export function HeroKPI({ history }: HeroKPIProps) {
           <div className="shrink-0">
             <p className="mb-1 text-xs text-muted-foreground">Wartość portfela</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums">
-              {formatNumber(data.currentValue, 0)}
+              <LiveNumber value={data.currentValue} format={(v) => formatNumber(v, 0)} />
               <span className="ml-2 text-base font-medium text-muted-foreground">{currency}</span>
             </p>
           </div>

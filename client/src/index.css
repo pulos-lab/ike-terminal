@@ -250,3 +250,78 @@
         no-repeat scroll;
   }
 }
+
+/* Drobny ruch. Wszystko krótkie, bez pętli, i tylko gdy system nie prosi o ograniczenie
+   ruchu — bez animacji elementy od razu mają stan końcowy. */
+.change-flash {
+  position: absolute;
+  inset: 4px 0;
+  border-radius: 6px;
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .change-flash {
+    animation: change-flash 1.1s ease-out;
+  }
+
+  .fade-in-soft {
+    animation: fade-in-soft 0.3s ease-out;
+  }
+
+  /* Kaskada „Co złożyło się na wynik”: kolumny wyrastają kolejno (`--step`), a czekają
+     wstrzymane, aż wykres wejdzie na ekran. */
+  .waterfall-build :is(.waterfall-up, .waterfall-down, .waterfall-label) {
+    animation-duration: 0.2s;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+    animation-delay: calc(var(--step) * 65ms);
+    animation-fill-mode: backwards;
+    animation-play-state: paused;
+  }
+  .waterfall-build .waterfall-up {
+    animation-name: waterfall-up;
+  }
+  .waterfall-build .waterfall-down {
+    animation-name: waterfall-down;
+  }
+  .waterfall-build .waterfall-label {
+    animation-name: fade-in-soft;
+    animation-delay: calc(var(--step) * 65ms + 120ms);
+  }
+  .waterfall-build[data-visible='true'] :is(.waterfall-up, .waterfall-down, .waterfall-label) {
+    animation-play-state: running;
+  }
+}
+
+@keyframes change-flash {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fade-in-soft {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes waterfall-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes waterfall-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
