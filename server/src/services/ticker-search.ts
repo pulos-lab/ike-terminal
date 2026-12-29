@@ -9,10 +9,20 @@ import { getBrCatalogService } from './biznesradar-catalog.js';
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
 
 /**
+ * YAHOO_SEARCH=off — wyłącznik wyszukiwarki Yahoo (ustawiony w konfiguracji
+ * vitest). Sprawdzany PRZED `getYahooAuth`, bo samo odnowienie pary cookie+crumb
+ * też idzie do sieci.
+ */
+function isYahooSearchOff(): boolean {
+  return process.env.YAHOO_SEARCH === 'off';
+}
+
+/**
  * Search Yahoo Finance for ticker symbols.
  * Uses crumb+cookies auth — bez tego Yahoo zwraca HTTP 500 dla większości zapytań.
  */
 export async function searchYahoo(query: string): Promise<TickerSearchResult[]> {
+  if (isYahooSearchOff()) return [];
   try {
     const auth = await getYahooAuth();
     const params = new URLSearchParams({
@@ -278,6 +288,7 @@ export interface YahooSymbolInfo {
  * HTTP 500 for /v1/finance/search calls in production (PR #46).
  */
 export async function fetchYahooSymbolInfo(symbol: string): Promise<YahooSymbolInfo | null> {
+  if (isYahooSearchOff()) return null;
   try {
     const auth = await getYahooAuth();
     const params = new URLSearchParams({

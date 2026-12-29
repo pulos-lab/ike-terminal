@@ -24,7 +24,7 @@ vi.mock('../yahoo-auth.js', () => ({
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
-const { searchTickers } = await import('../ticker-search.js');
+const { searchTickers, searchYahoo, fetchYahooSymbolInfo } = await import('../ticker-search.js');
 
 function yahooResponse(quotes: unknown[]): Response {
   return {
@@ -34,13 +34,18 @@ function yahooResponse(quotes: unknown[]): Response {
   } as unknown as Response;
 }
 
+const prevYahooSearch = process.env.YAHOO_SEARCH;
+
 beforeEach(() => {
+  // Konfiguracja vitest wyłącza wyszukiwarkę — tu fetch jest podstawiony.
+  process.env.YAHOO_SEARCH = 'on';
   brSearchMock.mockReset().mockResolvedValue([]);
   getAllTickersMock.mockReset().mockReturnValue([]);
   fetchMock.mockReset().mockResolvedValue(yahooResponse([]));
 });
 
 afterEach(() => {
+  process.env.YAHOO_SEARCH = prevYahooSearch;
   vi.restoreAllMocks();
 });
 
@@ -141,5 +146,12 @@ describe('searchTickers — merge local → katalog BR → Yahoo', () => {
 
     const results = await searchTickers('orlen-fail-test');
     expect(results.map((r) => r.symbol)).toContain('PKN.WA');
+  });
+
+  it('wyłącznik YAHOO_SEARCH=off → zero ruchu sieciowego', async () => {
+    process.env.YAHOO_SEARCH = 'off';
+    expect(await searchYahoo('AAPL')).toEqual([]);
+    expect(await fetchYahooSymbolInfo('AAPL')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

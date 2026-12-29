@@ -18,11 +18,17 @@ export default defineConfig({
     // OpenFIGI (Strategy 1b resolvera) — testy resolvera mockują Yahoo, ale nie
     // fetch; bez wyłącznika każdy ISIN z pustym `searchYahoo` szedłby do sieci.
     // Testy OpenFIGI włączają źródło lokalnie i wstrzykują fetch.
+    // Katalog biznesradaru i wyszukiwarka Yahoo — testy importu przechodzą przez
+    // prawdziwy resolver, który przy pustym katalogu czeka na sieć (`warmUp`). Gdy
+    // strona nie odpowiada, padałyby na limicie 5 s, a czerwony zestaw wstrzymuje
+    // deploy. Testy katalogu wstrzykują fetch, testy wyszukiwarki włączają ją lokalnie.
     // Klucz Claude ze środowiska dewelopera nie może włączyć płatnego AI w testach.
     env: {
       BOND_CATALOG_ONDEMAND: 'off',
       YAHOO_BATCH_QUOTES: 'off',
       OPENFIGI: 'off',
+      BR_CATALOG: 'off',
+      YAHOO_SEARCH: 'off',
       ANTHROPIC_API_KEY: '',
     },
   },
