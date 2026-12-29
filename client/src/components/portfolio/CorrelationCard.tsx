@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/tooltip';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { formatNumber } from '@/lib/formatters';
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { cn } from '@/lib/utils';
 import {
   STRONG_CORRELATION,
@@ -433,11 +434,8 @@ function IndexSummary({ result }: { result: CorrelationIndexResult }) {
   return (
     <div className="max-w-md space-y-1.5">
       <p className="text-sm leading-snug text-muted-foreground">
-        <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-          {pct}%
-        </span>{' '}
-        wahań Twojego portfela wyjaśnia{' '}
-        <span className="font-medium text-foreground">{result.label}</span>
+        <span className={cn(TILE_NUMBER, 'text-foreground')}>{pct}%</span> wahań Twojego portfela
+        wyjaśnia <span className="font-medium text-foreground">{result.label}</span>
       </p>
       <p className="text-xs leading-snug text-muted-foreground">{verdict}</p>
       <p className="text-xs leading-snug text-muted-foreground">

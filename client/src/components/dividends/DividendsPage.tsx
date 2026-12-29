@@ -40,6 +40,7 @@ import {
   type DividendChartRow,
 } from '@/lib/dividends-yearly';
 import { computeYieldOnCost } from '@/lib/yield-on-cost';
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { cn } from '@/lib/utils';
 import { Loader2, Info, Plus, Pencil, Trash2, RefreshCw, Calendar, Clock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -108,7 +109,7 @@ function UpcomingDividendCardMobile({ d }: { d: UpcomingDividend }) {
       expandedClassName="gap-1"
       headerLeft={
         <>
-          <span className="font-mono font-semibold text-sm truncate">{d.ticker}</span>
+          <span className="font-semibold text-sm truncate">{d.ticker}</span>
           <CcyChip ccy={d.currency} />
         </>
       }
@@ -222,7 +223,7 @@ function UpcomingDividendsPanel() {
             <TableBody>
               {sortedUpcoming.map((d: UpcomingDividend) => (
                 <TableRow key={d.ticker}>
-                  <TableCell className="font-mono font-medium">{d.ticker}</TableCell>
+                  <TableCell className="font-medium">{d.ticker}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{d.name}</TableCell>
                   <TableCell>{formatDate(d.exDividendDate)}</TableCell>
                   <TableCell>{d.paymentDate ? formatDate(d.paymentDate) : '—'}</TableCell>
@@ -274,7 +275,7 @@ function DivStatTile({
         {label}
         {tooltip && <Info className="h-3 w-3 text-muted-foreground/60" />}
       </p>
-      <p className="text-base font-bold tabular-nums tracking-tight text-gain">{value}</p>
+      <p className={TILE_NUMBER}>{value}</p>
       {subtext && (
         <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">{subtext}</p>
       )}
@@ -762,7 +763,7 @@ export function DividendsPage() {
                 <TableBody>
                   {companyRows.map((row) => (
                     <TableRow key={row.key}>
-                      <TableCell className="font-mono font-medium">{row.ticker}</TableCell>
+                      <TableCell className="font-medium">{row.ticker}</TableCell>
                       <TableCell className="text-right text-muted-foreground tabular-nums">
                         {row.count}
                       </TableCell>
@@ -807,9 +808,7 @@ export function DividendsPage() {
                       onToggle={() => toggleHistory(d.id)}
                       headerLeft={
                         <>
-                          <span className="font-mono font-semibold text-sm truncate">
-                            {d.ticker}
-                          </span>
+                          <span className="font-semibold text-sm truncate">{d.ticker}</span>
                           <CouponBadge subkind={d.subkind} />
                           <CcyChip ccy={d.currency} />
                         </>
@@ -896,7 +895,7 @@ export function DividendsPage() {
                     {sortedDividends.map((d: DividendRecord) => (
                       <TableRow key={d.id}>
                         <TableCell>{formatDate(d.date)}</TableCell>
-                        <TableCell className="font-mono font-medium">
+                        <TableCell className="font-medium">
                           {d.ticker} <CouponBadge subkind={d.subkind} />
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm">

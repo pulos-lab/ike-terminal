@@ -708,12 +708,7 @@ export function CashFlowPage() {
                                     />
                                     <TableCell className="text-right">
                                       {entry.source === 'manual' && (
-                                        <Badge
-                                          variant="secondary"
-                                          className="text-xs bg-info/10 text-info"
-                                        >
-                                          ręczna
-                                        </Badge>
+                                        <Badge variant="muted">Ręczne</Badge>
                                       )}
                                     </TableCell>
                                     {/* Wąsko (px-1, bez odstępu): szersza komórka akcji poszerzała

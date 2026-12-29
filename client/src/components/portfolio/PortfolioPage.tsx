@@ -545,7 +545,7 @@ export function PortfolioPage() {
                         title={`Pokaż wykres ${pos.ticker} z transakcjami`}
                         onClick={() => setSheetPos(pos)}
                       >
-                        <TableCell className="font-mono font-medium">
+                        <TableCell className="font-medium">
                           {pos.ticker}
                           <CategoryBadge category={pos.category} />
                           <EarningsBadge earnings={earningsMap.get(pos.isin)} />
@@ -764,7 +764,7 @@ export function PortfolioPage() {
                 {cashPositions.map((cp) => (
                   <TableRow key={cp.currency}>
                     <TableCell>
-                      <CcyChip ccy={cp.currency} />
+                      <CcyChip ccy={cp.currency} className="text-sm font-medium text-foreground" />
                     </TableCell>
                     <TableCell
                       className={`text-right tabular-nums ${cp.balance < 0 ? 'text-loss font-medium' : ''}`}

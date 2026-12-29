@@ -199,7 +199,7 @@ export function DeleteTransactionDialog({ target, onClose }: Props) {
                   <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
                     <div className="flex items-center gap-2 mb-1">
                       <SideChip side={target.side} />
-                      <span className="font-mono font-semibold text-foreground">
+                      <span className="font-semibold text-foreground">
                         {displayOptionTicker(target.ticker)}
                       </span>
                       <span className="text-xs text-muted-foreground">
@@ -318,7 +318,7 @@ export function DeleteTransactionDialog({ target, onClose }: Props) {
                             className="flex items-center gap-2 px-2 py-1.5 text-xs border-b border-border/50 last:border-0"
                           >
                             <Trash2 className="h-3 w-3 text-destructive shrink-0" />
-                            <span className="font-mono w-5">
+                            <span className="w-5">
                               <SideChip side={tx.side} />
                             </span>
                             <span className="tabular-nums w-[80px] text-right">
@@ -343,7 +343,7 @@ export function DeleteTransactionDialog({ target, onClose }: Props) {
                             className="flex items-center gap-2 px-2 py-1.5 text-xs border-b border-border/50 last:border-0"
                           >
                             <Check className="h-3 w-3 text-amber-500 shrink-0" />
-                            <span className="font-mono w-5">
+                            <span className="w-5">
                               <SideChip side={tx.side} />
                             </span>
                             <span className="tabular-nums w-[80px] text-right">

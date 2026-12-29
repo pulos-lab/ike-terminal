@@ -128,7 +128,7 @@ export function PublicPositionsTable({
                 {cashPositions.map((cp) => (
                   <TableRow key={cp.currency}>
                     <TableCell>
-                      <CcyChip ccy={cp.currency} />
+                      <CcyChip ccy={cp.currency} className="text-sm font-medium text-foreground" />
                     </TableCell>
                     {showAmounts && (
                       <TableCell className="text-right tabular-nums">

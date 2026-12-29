@@ -1,3 +1,4 @@
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
@@ -107,9 +108,7 @@ export function CurrencyExchangePage() {
                     {FX_PAIR_META[pair].label}
                     <LineChart className="h-3 w-3 md:h-3.5 md:w-3.5 opacity-60" />
                   </div>
-                  <div className="text-base md:text-2xl font-bold tabular-nums tracking-tight">
-                    {value !== null ? formatNumber(value, 4) : '—'}
-                  </div>
+                  <div className={TILE_NUMBER}>{value !== null ? formatNumber(value, 4) : '—'}</div>
                 </CardContent>
               </button>
             </Card>

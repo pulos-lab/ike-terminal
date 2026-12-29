@@ -5,15 +5,7 @@ interface Props {
   className?: string;
 }
 
+/** Kod waluty przy kwocie: zwykły wyciszony tekst — pudełko w każdym wierszu tylko szumiało. */
 export function CcyChip({ ccy, className }: Props) {
-  return (
-    <span
-      className={cn(
-        'inline-flex px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-semibold tracking-wide',
-        className,
-      )}
-    >
-      {ccy}
-    </span>
-  );
+  return <span className={cn('text-xs font-normal text-muted-foreground', className)}>{ccy}</span>;
 }

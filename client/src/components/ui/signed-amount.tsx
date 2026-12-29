@@ -4,7 +4,7 @@ import { formatSignedAmount } from '@/lib/formatters';
 
 /**
  * Kwota wyniku: liczba ze znakiem w kolorze zysku/straty + wyciszony kod waluty
- * (ten sam rytm co `CcyChip` w kolumnie kursu, ale bez pudełka). Kolor idzie ze
+ * (jak `CcyChip` w kolumnie kursu). Kolor idzie ze
  * znaku KWOTY — dla pozycji krótkiej procent i kwota potrafią mieć różne znaki.
  */
 export function SignedAmount({ value, currency }: { value: number; currency: string }) {
@@ -12,7 +12,7 @@ export function SignedAmount({ value, currency }: { value: number; currency: str
   return (
     <span className="whitespace-nowrap tabular-nums">
       <span className={plColor(value)}>{number}</span>
-      <span className="ml-1 text-[11px] font-normal text-muted-foreground">{code}</span>
+      <span className="ml-1 text-xs font-normal text-muted-foreground">{code}</span>
     </span>
   );
 }

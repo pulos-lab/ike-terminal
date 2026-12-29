@@ -1,3 +1,4 @@
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { OptionGreeks, GreeksNet } from 'shared';
@@ -113,7 +114,7 @@ function NetTile({
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs">{GREEK_HELP[greek]}</TooltipContent>
       </Tooltip>
-      <div className="text-xl font-medium tabular-nums font-mono">{value}</div>
+      <div className={TILE_NUMBER}>{value}</div>
       <div className="text-[11px] text-muted-foreground">{unit}</div>
     </div>
   );
@@ -227,35 +228,25 @@ export function PortfolioOptionsGreeks({ groups }: { groups: OptionGroup[] }) {
               const gk = sumGroupGreeks(g, byIsin, mode);
               return (
                 <TableRow key={g.key}>
-                  <TableCell className="font-mono font-medium whitespace-nowrap">
-                    {g.label}
-                  </TableCell>
+                  <TableCell className="font-medium whitespace-nowrap">{g.label}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     <DteFromGroup group={g} />
                   </TableCell>
                   {gk ? (
                     <>
-                      <TableCell
-                        className={`text-right tabular-nums font-mono ${signColor(gk.delta)}`}
-                      >
+                      <TableCell className={`text-right tabular-nums ${signColor(gk.delta)}`}>
                         {fmtSigned(gk.delta)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums font-mono text-muted-foreground">
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
                         {formatNumber(gk.gamma, 1)}
                       </TableCell>
-                      <TableCell
-                        className={`text-right tabular-nums font-mono ${signColor(gk.theta)}`}
-                      >
+                      <TableCell className={`text-right tabular-nums ${signColor(gk.theta)}`}>
                         {fmtSigned(gk.theta, 0)}
                       </TableCell>
-                      <TableCell
-                        className={`text-right tabular-nums font-mono ${signColor(gk.vega)}`}
-                      >
+                      <TableCell className={`text-right tabular-nums ${signColor(gk.vega)}`}>
                         {fmtSigned(gk.vega, 0)}
                       </TableCell>
-                      <TableCell
-                        className={`text-right tabular-nums font-mono ${signColor(gk.rho)}`}
-                      >
+                      <TableCell className={`text-right tabular-nums ${signColor(gk.rho)}`}>
                         {fmtSigned(gk.rho, 0)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">
@@ -276,7 +267,7 @@ export function PortfolioOptionsGreeks({ groups }: { groups: OptionGroup[] }) {
       <dl className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 text-[11px] leading-snug">
         {GREEK_LEGEND.map((g) => (
           <div key={g.name} className="flex gap-1.5">
-            <dt className="font-mono font-medium text-foreground shrink-0 w-7">{g.sym}</dt>
+            <dt className="font-medium text-foreground shrink-0 w-7">{g.sym}</dt>
             <dd className="text-muted-foreground">
               <span className="text-foreground">{g.name}</span> — {g.text}
             </dd>

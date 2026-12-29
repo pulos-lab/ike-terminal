@@ -502,7 +502,7 @@ export function AddTransactionDialog({
               </div>
               {optParsed && (
                 <div className="md:col-span-2 -mt-1">
-                  <p className="text-[11px] text-muted-foreground font-mono">
+                  <p className="text-[11px] text-muted-foreground">
                     Kontrakt: {optionDisplayName(optParsed)} · ticker {toOccTicker(optParsed)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">

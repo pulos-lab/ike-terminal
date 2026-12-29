@@ -53,8 +53,8 @@ export function HeroKPI({ history }: HeroKPIProps) {
             ekranie zwęża się, zamiast nachodzić na liczbę. */}
         <div className="flex items-start justify-between gap-4">
           <div className="shrink-0">
-            <p className="mb-2 text-xs text-muted-foreground">Wartość portfela</p>
-            <p className="text-[2rem] font-bold tracking-tight leading-none tabular-nums">
+            <p className="mb-1 text-xs text-muted-foreground">Wartość portfela</p>
+            <p className="text-2xl font-semibold tracking-tight tabular-nums">
               {formatNumber(data.currentValue, 0)}
               <span className="ml-2 text-base font-medium text-muted-foreground">{currency}</span>
             </p>
@@ -93,14 +93,16 @@ export function HeroKPI({ history }: HeroKPIProps) {
               {dayView.amount !== null ? (
                 <p
                   className={cn(
-                    'min-w-0 text-lg font-semibold leading-tight tabular-nums',
-                    plColor(dayView.amount),
+                    'min-w-0 text-base font-medium leading-tight tabular-nums',
+                    dayView.pct === null && plColor(dayView.amount),
                   )}
                 >
                   {dayView.amount > 0 ? '+' : ''}
                   {formatCurrency(dayView.amount, dayView.currency)}
                   {dayView.pct !== null && (
-                    <span className="ml-2 text-sm">{formatPercent(dayView.pct)}</span>
+                    <span className={cn('ml-2 text-sm', plColor(dayView.pct))}>
+                      {formatPercent(dayView.pct)}
+                    </span>
                   )}
                 </p>
               ) : (
@@ -122,12 +124,19 @@ export function HeroKPI({ history }: HeroKPIProps) {
             się jak wynik dnia. Bez groszy: przy tej skali to szum. */}
         <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3 text-sm">
           <span className="text-xs text-muted-foreground">od początku</span>
-          <span className={cn('font-medium tabular-nums', plColor(data.totalReturn))}>
+          <span
+            className={cn(
+              'font-medium tabular-nums',
+              data.totalInvested <= 0 && plColor(data.totalReturn),
+            )}
+          >
             {data.totalReturn > 0 ? '+' : ''}
             {formatNumber(data.totalReturn, 0)} {currencySuffix(currency)}
             {/* Bez wpłat netto procent nie ma podstawy (serwer oddaje wtedy 0). */}
             {data.totalInvested > 0 && (
-              <span className="ml-2">{formatPercent(data.totalReturnPct)}</span>
+              <span className={cn('ml-2', plColor(data.totalReturnPct))}>
+                {formatPercent(data.totalReturnPct)}
+              </span>
             )}
           </span>
         </div>

@@ -60,10 +60,7 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
             ) : (
               <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
             )}
-            <TickerLabel
-              ticker={position.ticker}
-              className="font-mono font-semibold text-sm truncate"
-            />
+            <TickerLabel ticker={position.ticker} className="font-semibold text-sm truncate" />
             <CategoryBadge category={position.category} />
             {isMulti && (
               <span className="text-[10px] text-muted-foreground shrink-0">({lots.length})</span>
@@ -117,7 +114,7 @@ export function PositionCardMobile({ position, onSell, isExpanded, onToggle }: P
                     key={j}
                     className="flex items-center justify-between gap-2 text-muted-foreground"
                   >
-                    <span className="font-mono tabular-nums truncate">
+                    <span className="tabular-nums truncate">
                       └ {formatQuantity(lot.quantity)} szt. · {formatNumber(lot.price)} ·{' '}
                       {formatDate(lot.date)}
                     </span>

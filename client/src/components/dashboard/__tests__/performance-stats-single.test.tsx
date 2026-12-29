@@ -45,6 +45,15 @@ function renderStats(showBenchmark = true) {
 }
 
 describe('statystyki jednego portfela', () => {
+  it('z czterech głównych liczb kolor ma tylko stopa zwrotu', () => {
+    renderStats();
+    const valueOf = (label: string) =>
+      screen.getByText(label).closest('div')!.querySelectorAll('p')[1].className;
+    expect(valueOf('Stopa zwrotu')).toContain('text-gain');
+    for (const label of ['Średnio rocznie', 'Największe obsunięcie'])
+      expect(valueOf(label)).not.toMatch(/text-(gain|loss)/);
+  });
+
   it('na wierzchu cztery główne liczby, reszta w trzech grupach', () => {
     renderStats();
     for (const label of [

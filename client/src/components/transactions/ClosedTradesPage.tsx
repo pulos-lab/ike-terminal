@@ -487,7 +487,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                         const trade = group.trades[0];
                         return (
                           <TableRow key={group.key}>
-                            <TableCell className="font-mono font-medium">
+                            <TableCell className="font-medium">
                               <TickerLabel ticker={trade.ticker} />
                               <CategoryBadge category={trade.category} />
                               <MixedCurrencyBadge
@@ -576,7 +576,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                               }
                             }}
                           >
-                            <TableCell className="font-mono font-medium">
+                            <TableCell className="font-medium">
                               <div className="flex items-center gap-1">
                                 {isExpanded ? (
                                   <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -584,7 +584,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                                   <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                                 )}
                                 {group.spreadLabel ? (
-                                  <span className="font-mono font-medium whitespace-nowrap">
+                                  <span className="font-medium whitespace-nowrap">
                                     {group.spreadLabel}
                                   </span>
                                 ) : (
@@ -672,7 +672,7 @@ export function ClosedTradesPage(props: ClosedTradesPageProps = {}) {
                           {isExpanded &&
                             group.trades.map((trade, j) => (
                               <TableRow key={`${group.key}-${j}`} className="bg-muted/30">
-                                <TableCell className="font-mono text-muted-foreground pl-9 text-sm">
+                                <TableCell className="text-muted-foreground pl-9 text-sm">
                                   {group.spreadLabel ? (
                                     <span className="inline-flex items-center gap-1">
                                       <span className="text-muted-foreground">└</span>

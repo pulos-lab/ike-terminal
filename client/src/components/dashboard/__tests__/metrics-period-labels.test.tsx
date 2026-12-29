@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MetricsBar } from '../MetricsBar';
 import { HeroKPI } from '../HeroKPI';
@@ -35,6 +35,7 @@ describe('etykiety okresu przy metrykach', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('Zysk od początku')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej wskaźników' }));
     expect(screen.getByText('XIRR rocznie')).toBeTruthy();
   });
 

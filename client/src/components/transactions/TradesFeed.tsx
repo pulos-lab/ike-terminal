@@ -359,7 +359,7 @@ export const TradesFeed = memo(function TradesFeed() {
                   className="flex flex-col gap-2 rounded-xl bg-card border border-primary/40 p-3"
                 >
                   <div className="flex items-center gap-2">
-                    <TickerLabel ticker={tx.ticker} className="font-mono font-semibold text-sm" />
+                    <TickerLabel ticker={tx.ticker} className="font-semibold text-sm" />
                     <span className="text-[10px] text-muted-foreground">Edycja</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -511,7 +511,7 @@ export const TradesFeed = memo(function TradesFeed() {
                 <SideChip side={tx.side} size="lg" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <TickerLabel ticker={tx.ticker} className="font-mono font-semibold text-sm" />
+                    <TickerLabel ticker={tx.ticker} className="font-semibold text-sm" />
                     {tx.syntheticOrigin && <SyntheticOriginTooltip origin={tx.syntheticOrigin} />}
                     {tx.optionEvent && <OptionEventBadge event={tx.optionEvent} />}
                     {autoFx ? (
@@ -643,7 +643,7 @@ function VirtualTable({
             nagłówku tworzyło czarny pasek widoczny tylko przy >500 wierszach
             (SimpleTable poniżej progu ma przezroczysty nagłówek na tle karty). */}
         <thead className="sticky top-0 bg-card z-10">
-          <tr className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold border-b border-border">
+          <tr className="border-b border-border text-xs text-muted-foreground [&_th]:font-medium">
             <th className="text-left py-2 pr-4">Data</th>
             <th className="text-left py-2 pr-4">Ticker</th>
             <th className="text-left py-2 pr-4" title="Waluta rozliczenia — co zapłaciłeś">
@@ -731,7 +731,7 @@ function SimpleTable({
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold border-b border-border">
+          <tr className="border-b border-border text-xs text-muted-foreground [&_th]:font-medium">
             <th className="text-left py-2 pr-4">Data</th>
             <th className="text-left py-2 pr-4">Ticker</th>
             <th className="text-left py-2 pr-4" title="Waluta rozliczenia — co zapłaciłeś">
@@ -816,7 +816,7 @@ const NormalRow = memo(function NormalRow({ tx, onEdit, onDelete }: NormalRowPro
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 40px' }}
     >
       <td className="py-2.5 pr-4 text-muted-foreground tabular-nums">{formatDate(tx.date)}</td>
-      <td className="py-2.5 pr-4 font-mono font-semibold">
+      <td className="py-2.5 pr-4 font-medium">
         <span className="inline-flex items-center gap-1">
           <TickerLabel ticker={tx.ticker} />
           {tx.syntheticOrigin && <SyntheticOriginTooltip origin={tx.syntheticOrigin} />}
@@ -915,7 +915,7 @@ function EditRow({
           className="h-8 w-[140px] text-xs"
         />
       </td>
-      <td className="py-2 pr-4 font-mono text-xs text-muted-foreground">
+      <td className="py-2 pr-4 text-xs text-muted-foreground">
         <TickerLabel ticker={tx.ticker} />
       </td>
       <td className="py-2 pr-4">

@@ -14,7 +14,6 @@ import {
   PanelLeftClose,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocalStorage } from '@/lib/use-local-storage';
 import { useImportBadgeCount, importIssuesLabel } from '@/lib/use-import-badge-count';
@@ -60,16 +59,15 @@ function NavItem({
     'relative flex items-center rounded-lg transition-colors',
     collapsed ? 'justify-center w-10 h-10' : 'gap-3 px-3 py-2 text-sm',
     isActive
-      ? 'bg-primary/10 text-primary font-medium'
+      ? // Bursztyn tylko na ikonie: nawiasy modułu już nim świecą. W jasnym motywie
+        // szare `accent` ginie na pergaminie, stąd biel karty z obwódką.
+        'bg-card font-semibold text-foreground ring-1 ring-inset ring-border dark:bg-accent dark:ring-0'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
   );
 
   const link = (
     <NavLink to={to} end={isExactTab(to)} onClick={onNavigate} className={classes}>
-      {isActive && !collapsed && (
-        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-full bg-primary" />
-      )}
-      <Icon className="h-4 w-4" />
+      <Icon className={cn('h-4 w-4', isActive && 'text-primary')} />
       {!collapsed && label}
       {badgeCount !== undefined && badgeCount > 0 && (
         <span
@@ -152,18 +150,12 @@ function NavContent({
   return (
     <TooltipProvider delayDuration={0}>
       <nav className={cn('flex flex-col gap-1 flex-1', collapsed ? 'p-2 items-center' : 'p-3')}>
-        <ModuleSwitch collapsed={collapsed} className={collapsed ? 'mb-1 w-full' : 'mb-2'} />
+        <ModuleSwitch collapsed={collapsed} className={collapsed ? 'mb-3 w-full' : 'mb-2'} />
         {/* Research dotyczy spółek, nie portfela — wybór portfela niczego by tam nie zmieniał. */}
         {!collapsed && isPortfolio && (
-          <>
-            <div className="px-3 py-1 mb-2">
-              <p className="text-xs text-muted-foreground">Portfel inwestycyjny</p>
-            </div>
-            <div className="px-1 mb-2">
-              <PortfolioSelector />
-            </div>
-            <Separator className="mb-2" />
-          </>
+          <div className="mb-2">
+            <PortfolioSelector />
+          </div>
         )}
         {navItems.map((item) => (
           <NavItem
@@ -176,10 +168,9 @@ function NavContent({
           />
         ))}
         {/* Hub importu — narzędzie, nie widok danych portfela: dopchnięty na dół
-            kolumny nav i odcięty separatorem od zakładek portfelowych. */}
+            kolumny nav, z dala od zakładek portfelowych. */}
         {isPortfolio && (
           <div className={cn('mt-auto w-full flex flex-col gap-1', collapsed && 'items-center')}>
-            <Separator className="my-1" />
             <NavItem
               to="/app/import"
               label="Import"
@@ -222,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           collapsed ? 'w-14' : 'w-60',
         )}
       >
-        <div className="flex items-center justify-between gap-1 p-2 border-b border-border">
+        <div className="flex items-center justify-between gap-1 p-2">
           {collapsed ? (
             <TooltipProvider delayDuration={0}>
               <Tooltip>
@@ -264,16 +255,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* Wgrywanie mieszka na hubie /app/import (pozycja "Import" na dole nav);
                 stopka zostaje dla ustawień sesyjnych: menu użytkownika + motyw.
                 Gość w demo nie ma menu konta — zostaje mu sama ikona motywu. */}
-            <div className="flex items-center justify-end gap-1 border-t border-border pt-2">
+            <div className="flex items-center justify-end gap-1">
               {session?.user && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex h-7 min-w-0 flex-1 items-center justify-between text-xs text-muted-foreground hover:text-foreground transition-colors group">
+                    <button
+                      title={session.user.email}
+                      className="flex h-7 min-w-0 flex-1 items-center justify-between text-xs text-muted-foreground hover:text-foreground transition-colors group"
+                    >
                       <span className="flex items-center gap-1.5 min-w-0">
                         <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[9px] font-semibold text-foreground flex-shrink-0">
                           {session.user.email?.[0]?.toUpperCase() ?? '?'}
                         </span>
-                        <span className="truncate">{session.user.email}</span>
+                        Konto
                       </span>
                       <ChevronUp className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
                     </button>

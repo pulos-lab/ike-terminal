@@ -39,7 +39,7 @@ export function InstrumentSheet({
           <>
             <SheetHeader className="pb-0">
               <SheetTitle className="flex items-center gap-2 min-w-0">
-                <span className="font-mono">{position.ticker}</span>
+                <span>{position.ticker}</span>
                 <CategoryBadge category={position.category} />
                 <span className="truncate text-sm font-normal text-muted-foreground">
                   {position.paperName}

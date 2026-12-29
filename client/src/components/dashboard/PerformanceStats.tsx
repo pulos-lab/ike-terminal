@@ -10,6 +10,7 @@ import {
   type BetterDirection,
 } from '@/lib/performance-metrics';
 import type { CompareSeries } from '@/lib/compare-series';
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 
@@ -302,7 +303,8 @@ export function PerformanceStats({
 
   const hasBenchmark = showBenchmark && metrics.benchmarkReturn !== 0;
   const hasBetaAlpha = showBenchmark && metrics.beta !== null;
-  // Kolor wyłącznie dla wyniku (zysk/strata) — wskaźniki ryzyka zostają neutralne.
+  // Kolor wyłącznie dla wyniku (zysk/strata), a z czterech głównych liczb tylko dla
+  // stopy zwrotu — trzy kolorowe obok siebie konkurowały ze sobą.
   const tone = (v: number): Tone => (v > 0 ? 'gain' : v < 0 ? 'loss' : 'neutral');
   const benchName = benchmarkLabel || 'benchmark';
   const vsBenchPp = hasBenchmark ? metrics.totalReturn - metrics.benchmarkReturn : null;
@@ -321,21 +323,18 @@ export function PerformanceStats({
           <Headline
             label="Średnio rocznie"
             value={formatPercent(metrics.cagr)}
-            tone={tone(metrics.cagr)}
             note="CAGR"
             tooltip={COMPARE_TILES.find((t) => t.key === 'cagr')!.tooltip}
           />
           <Headline
             label="Największe obsunięcie"
             value={formatPercent(-metrics.maxDrawdown)}
-            tone="loss"
             note={`${metrics.maxDrawdownDuration} dni pod szczytem`}
             tooltip="Największy spadek od szczytu (indeks TWR) i najdłuższy czas, przez jaki portfel był poniżej wcześniejszego maksimum."
           />
           <Headline
             label={`Te same wpłaty w ${benchName}`}
             value={hasBenchmark ? formatPercent(metrics.benchmarkReturn) : '—'}
-            tone="neutral"
             note={
               vsBenchPp === null
                 ? 'porównanie wyłączone'
@@ -464,11 +463,7 @@ function Headline({
       <p className="text-xs text-muted-foreground">
         <InfoLabel label={label} tooltip={tooltip} />
       </p>
-      <p
-        className={cn('mt-1 text-2xl font-semibold tabular-nums tracking-tight', TONE_CLASS[tone])}
-      >
-        {value}
-      </p>
+      <p className={cn('mt-1', TILE_NUMBER, TONE_CLASS[tone])}>{value}</p>
       {note && (
         <p
           className={cn(

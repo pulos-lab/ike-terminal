@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAxisAmount,
   formatCurrency,
+  formatCurrencyShort,
   formatDate,
   formatNumber,
   formatPercent,
@@ -134,5 +135,18 @@ describe('formatAxisAmount', () => {
   it('inna waluta zostaje kodem, minus typograficzny', () => {
     expect(formatAxisAmount(12_000, 'USD')).toBe('12 tys. USD');
     expect(formatAxisAmount(-25_000)).toBe('−25 tys. zł');
+  });
+});
+
+describe('formatCurrencyShort', () => {
+  it('od tysiąca bez groszy, niżej dokładnie', () => {
+    expect(formatCurrencyShort(223094.95, 'PLN')).toMatch(/^223\s095\szł$/);
+    expect(formatCurrencyShort(584.12, 'PLN')).toMatch(/^584,12\szł$/);
+    expect(formatCurrencyShort(1500.4, 'USD')).toMatch(/^1\s500\sUSD$/);
+  });
+  it('ze znakiem: plus przy zysku, typograficzny minus przy stracie, zero bez znaku', () => {
+    expect(formatCurrencyShort(1110.83, 'PLN', true)).toMatch(/^\+1\s111\szł$/);
+    expect(formatCurrencyShort(-500, 'PLN', true)).toMatch(/^\u2212500,00\szł$/);
+    expect(formatCurrencyShort(0, 'PLN', true)).toMatch(/^0,00\szł$/);
   });
 });

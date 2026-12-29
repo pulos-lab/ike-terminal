@@ -34,11 +34,7 @@ export function ModuleSwitch({
     <div
       role="group"
       aria-label="Moduł"
-      className={cn(
-        'relative flex',
-        collapsed && 'flex-col items-center gap-1 border-b border-border pb-2',
-        className,
-      )}
+      className={cn('relative flex', collapsed && 'flex-col items-center gap-1', className)}
     >
       {/* Nawiasy z logo [T] obejmują aktywny moduł i przesuwają się przy zmianie. */}
       {!collapsed && (
