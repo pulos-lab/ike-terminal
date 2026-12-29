@@ -36,6 +36,11 @@ export const QUERY_KEYS = {
    *  Prefix 'portfolio' — zakres serii zależy od wymian aktywnego portfela. */
   fxPairHistory: (pair: string, full = false) =>
     ['portfolio', 'fx-pair-history', pair, full ? 'full' : 'tx'] as const,
+  /** Moduł Research — należy do użytkownika, nie do portfela, więc bez prefiksu 'portfolio'. */
+  watchlist: ['research', 'watchlist'] as const,
+  researchCompany: (symbol: string) => ['research', 'company', symbol] as const,
+  researchChart: (symbol: string) => ['research', 'chart', symbol] as const,
+  valuation: (symbol: string) => ['research', 'valuation', symbol] as const,
   importStatus: ['import', 'status'] as const,
   /** Sprzedaże bez kupna (hub Importu) — detekcja liczona na żywo z transakcji. */
   orphanedSells: ['import', 'orphaned-sells'] as const,

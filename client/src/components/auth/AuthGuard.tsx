@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { isDeepAppPath, rememberPostLoginPath } from '@/lib/post-login-redirect';
@@ -46,7 +46,18 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const [, recheckDemo] = useReducer((n: number) => n + 1, 0);
   const requestedPath = `${location.pathname}${location.search}${location.hash}`;
 
-  if (isPending) return <GuardLoading />;
+  // Po powrocie do karty better-auth sprawdza sesję od nowa, a gość demo (bez sesji)
+  // znów widzi `isPending`. Ekran ładowania odmontowałby wtedy całą aplikację
+  // i skasował stan strony, więc wpuszczonego gościa nie wypraszamy.
+  const demoGuestIn = useRef(false);
+  const isDemoGuest = !isPending && !session?.user && isDemoMode();
+  useEffect(() => {
+    if (!isPending) demoGuestIn.current = isDemoGuest;
+  }, [isPending, isDemoGuest]);
+
+  if (isPending) {
+    return demoGuestIn.current && isDemoMode() ? <>{children}</> : <GuardLoading />;
+  }
 
   if (!session?.user) {
     if (isDemoMode()) return <>{children}</>;

@@ -19,6 +19,7 @@ import {
   LineStyle,
   LineType,
   type IChartApi,
+  type IRange,
   type ISeriesApi,
   type SeriesMarker,
   type Time,
@@ -52,6 +53,8 @@ export interface PriceMarkerChartProps {
   height?: number;
   /** Pasek presetów zakresu (1M…ALL) nad wykresem. */
   showRangePresets?: boolean;
+  /** Zakres po otwarciu; domyślnie cała historia. */
+  initialRange?: (typeof PRESET_RANGES)[number];
   /** Spinner przy presetach — rodzic dociąga pełną historię. */
   isFetchingFull?: boolean;
   /**
@@ -77,6 +80,7 @@ export function PriceMarkerChart({
   priceLine,
   height = 400,
   showRangePresets = false,
+  initialRange = 'ALL',
   isFetchingFull = false,
   onNeedFullHistory,
   ariaLabel,
@@ -88,9 +92,12 @@ export function PriceMarkerChart({
   // Aktywny preset zakresu; '' = zakres ręczny (po zoomie/przesunięciu myszą).
   // Ref-mirror, żeby efekt budujący wykres czytał aktualny preset bez bycia
   // od niego zależnym (zmiana presetu NIE przebudowuje wykresu).
-  const [range, setRange] = useState<string>('ALL');
+  const [range, setRange] = useState<string>(initialRange);
   const rangeRef = useRef(range);
   const applyingPresetRef = useRef(false);
+  // Zakres ustawiony ręcznie, zapamiętany na czas przebudowy: odświeżenie kursu
+  // w tle nie może cofnąć przybliżenia. Ważny tylko dla tej samej serii.
+  const manualRangeRef = useRef<{ start: string; range: IRange<Time> } | null>(null);
 
   // Ustawia widoczny zakres wg presetu. Preset starszy niż dane (albo ALL) →
   // fitContent. Flagą applyingPresetRef zarządzają call-site'y (build/klik),
@@ -212,7 +219,12 @@ export function PriceMarkerChart({
     const sortedMarkers = [...markers].sort((a, b) => String(a.time).localeCompare(String(b.time)));
     createSeriesMarkers(priceSeries, sortedMarkers);
 
-    applyRangePreset(chart, rangeRef.current);
+    const manual = manualRangeRef.current;
+    if (!rangeRef.current && manual?.start === points[0].date) {
+      chart.timeScale().setVisibleRange(manual.range);
+    } else {
+      applyRangePreset(chart, rangeRef.current);
+    }
 
     // Ograniczenie zakresu — nie wyjeżdżamy poza dane (z małym buforem)
     const maxIdx = points.length - 1;
@@ -299,6 +311,8 @@ export function PriceMarkerChart({
     return () => {
       clearTimeout(armTimer);
       observer.disconnect();
+      const visible = rangeRef.current ? null : chart.timeScale().getVisibleRange();
+      manualRangeRef.current = visible && { start: points[0].date, range: visible };
       chart.remove();
       chartRef.current = null;
     };

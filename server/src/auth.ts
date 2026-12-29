@@ -83,6 +83,23 @@ db.exec(`
     updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
     expiresAt TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS "research_watchlist" (
+    userId TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    name TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (userId, symbol)
+  );
+
+  CREATE TABLE IF NOT EXISTS "research_valuation" (
+    userId TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    firstYearEnd TEXT NOT NULL,
+    valuesJson TEXT NOT NULL,
+    updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (userId, symbol)
+  );
 `);
 
 /** Get the auth database instance (for bug reports, admin queries) */

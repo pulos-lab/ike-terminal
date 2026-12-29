@@ -22,6 +22,8 @@ import { DividendsPage } from '@/components/dividends/DividendsPage';
 import { CurrencyExchangePage } from '@/components/currency/CurrencyExchangePage';
 import { CashFlowPage } from '@/components/cash/CashFlowPage';
 import { CorrectionsAndCostsPage } from '@/components/corrections-and-costs/CorrectionsAndCostsPage';
+import { ValuationPage } from '@/components/research/valuation/ValuationPage';
+import { WatchlistPage } from '@/components/research/WatchlistPage';
 import { ImportHubPage } from '@/components/import/ImportHubPage';
 import { BugReportsPage } from '@/components/admin/BugReportsPage';
 import { ImportProfilesPage } from '@/components/admin/ImportProfilesPage';
@@ -106,6 +108,9 @@ function App() {
                             path="/costs"
                             element={<Navigate to="/app/corrections-and-costs" replace />}
                           />
+                          <Route path="/research" element={<WatchlistPage />} />
+                          <Route path="/research/valuation" element={<ValuationPage />} />
+                          <Route path="/research/valuation/:symbol" element={<ValuationPage />} />
                           <Route path="/import" element={<ImportHubPage />} />
                           {/* Stara ścieżka skrzynki — redirect na hub (bookmarki, stare CTA) */}
                           <Route

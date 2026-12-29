@@ -17,6 +17,7 @@
     "check:spinoff-sources": "tsx scripts/check-spinoff-sources.ts",
     "check:biznesradar": "tsx scripts/check-biznesradar.ts",
     "check:yahoo": "tsx scripts/check-yahoo.ts",
+    "check:valuation": "tsx scripts/check-valuation.ts",
     "check:batch-quotes": "tsx scripts/check-batch-quotes.ts",
     "backfill:exchange": "tsx src/scripts/backfill-ticker-exchange.ts",
     "fix:nc": "tsx src/scripts/fix-nc-misidentification.ts",
@@ -54,6 +55,7 @@
     "papaparse": "^5.5.2",
     "resend": "^6.10.0",
     "shared": "1.0.0",
+    "unpdf": "^3.1.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {

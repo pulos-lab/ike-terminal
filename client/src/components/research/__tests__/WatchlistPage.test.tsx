@@ -1,0 +1,206 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { ResearchCompany } from 'shared';
+import { api, ApiError } from '@/lib/api-client';
+import { WatchlistPage } from '../WatchlistPage';
+
+vi.mock('@/components/shared/PriceMarkerChart', () => ({
+  PriceMarkerChart: ({ ariaLabel }: { ariaLabel: string }) => <div>{ariaLabel}</div>,
+}));
+
+// W środowisku testowym `localStorage` bywa atrapą Node'a bez metod (jak w use-theme.test.ts).
+const stored = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => stored.set(key, value),
+});
+
+const company = (
+  symbol: string,
+  name: string,
+  over: { pe?: ResearchCompany['valuation']['pe']; forwardPe?: number | null; loss?: boolean } = {},
+): ResearchCompany => ({
+  symbol,
+  name,
+  priceCurrency: 'USD',
+  currency: 'USD',
+  reportingCurrency: 'USD',
+  price: 100,
+  dayChange: 0.012,
+  priceDate: '2026-12-28',
+  isFinancial: false,
+  valuation: {
+    marketCap: 3.4e12,
+    enterpriseValue: 3.3e12,
+    pe: over.pe ?? { value: 20 },
+    forwardPe: over.forwardPe === undefined ? 15 : over.forwardPe,
+    peg: 1,
+    ps: 5,
+    pb: 4,
+    pFcf: 30,
+    evEbitda: 18,
+    evSales: 5,
+  },
+  results: {
+    sales: 1e9,
+    salesPeriod: 'TTM',
+    netIncome: over.loss ? -1e8 : 1e8,
+    eps: 5,
+    epsNextQuarter: 1.4,
+    epsGrowthThisYear: 0.2,
+    epsGrowthNextYear: 0.1,
+    salesGrowthQuarter: { value: 0.25 },
+    epsGrowthQuarter: 0.3,
+    salesGrowth3Y: 0.15,
+    epsSurprise: 0.02,
+    nextEarnings: null,
+  },
+  profitability: {
+    grossMargin: 0.5,
+    operatingMargin: 0.3,
+    profitMargin: 0.2,
+    roe: 0.4,
+    currentRatio: 2,
+    quickRatio: 1.5,
+    debtToEquity: 0.1,
+  },
+  shares: {
+    dividend: null,
+    dividendTtm: null,
+    exDate: null,
+    payout: null,
+    outstanding: 1e9,
+    float: 9e8,
+    insiders: 0.04,
+    institutions: 0.7,
+    shortFloat: null,
+    shortRatio: null,
+  },
+  trading: {
+    high52: 120,
+    low52: 80,
+    sma20: 0.01,
+    sma50: 0.02,
+    sma200: 0.1,
+    rsi14: 55,
+    atr14: 2,
+    volatilityWeek: 0.02,
+    volatilityMonth: 0.03,
+    beta: 1.1,
+    averageVolume: 1e7,
+  },
+  spark: [90, 100],
+  recommendations: null,
+  quarterly: null,
+  brokerForecast: null,
+  notes: [],
+  sources: [{ what: 'Liczba akcji', from: 'SEC, na 23.10.2026' }],
+  quoteRefreshAt: '2027-01-01T00:00:00Z',
+});
+
+const companies: Record<string, ResearchCompany> = {
+  AAA: company('AAA', 'Alfa', { forwardPe: 30 }),
+  BBB: company('BBB', 'Beta', { forwardPe: null, loss: true, pe: { value: null } }),
+  CCC: company('CCC', 'Gamma', { forwardPe: 10, pe: { value: 50, range: [42.8, 96.5] } }),
+};
+
+const renderPage = () =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter>
+        <WatchlistPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+const names = () =>
+  screen.getAllByRole('button', { expanded: false }).flatMap((b) => {
+    const match = /Alfa|Beta|Gamma/.exec(b.textContent ?? '');
+    return match ? [match[0]] : [];
+  });
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  stored.clear();
+  vi.spyOn(api, 'getWatchlist').mockResolvedValue({
+    items: [
+      { symbol: 'AAA', name: 'Alfa', owned: true, watched: false },
+      { symbol: 'BBB', name: 'Beta', owned: false, watched: true },
+      { symbol: 'CCC', name: 'Gamma', owned: true, watched: false },
+    ],
+    limit: 50,
+    incomplete: false,
+  });
+  vi.spyOn(api, 'getResearchCompany').mockImplementation(async (s) => companies[s]);
+  vi.spyOn(api, 'getResearchChart').mockResolvedValue({
+    symbol: '',
+    currency: 'USD',
+    points: [],
+    quoteRefreshAt: '2027-01-01T00:00:00Z',
+  });
+});
+
+describe('WatchlistPage', () => {
+  it('po rozwinięciu spółki podaje źródła danych', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Alfa/ }));
+    expect(await screen.findByText('Skąd dane')).toBeTruthy();
+    expect(screen.getByText('SEC, na 23.10.2026')).toBeTruthy();
+  });
+
+  it('na kaflu: strata zamiast P/E i rozrzut przy niepewnym P/E', async () => {
+    renderPage();
+    expect(await screen.findByText('strata')).toBeTruthy();
+    expect(screen.getByTitle('Źródła podają od 42,8× do 96,5×').textContent).toContain('50,0×');
+    expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
+  });
+
+  it('sortuje po Forward P/E, a spółki bez wartości daje na koniec', async () => {
+    localStorage.setItem('watchlist-sort', JSON.stringify('forwardPe'));
+    renderPage();
+    await screen.findByText('strata');
+    expect(names()).toEqual(['Gamma', 'Alfa', 'Beta']);
+  });
+
+  it('filtruje i szuka po nazwie oraz symbolu', async () => {
+    renderPage();
+    await screen.findByText('strata');
+    fireEvent.click(screen.getByRole('button', { name: 'Obserwowane' }));
+    expect(names()).toEqual(['Beta']);
+    fireEvent.click(screen.getByRole('button', { name: 'Wszystkie' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ccc' } });
+    expect(names()).toEqual(['Gamma']);
+  });
+
+  it('po kliknięciu pokazuje wskaźniki; usunąć można tylko dodaną spółkę', async () => {
+    const remove = vi.spyOn(api, 'removeFromWatchlist').mockResolvedValue({ success: true });
+    renderPage();
+    await screen.findByText('strata');
+    fireEvent.click(screen.getByRole('button', { name: /Alfa/ }));
+    const alfa = screen.getByRole('button', { name: /Alfa/ }).closest('section')!;
+    expect(within(alfa).getByText('EV/EBITDA')).toBeTruthy();
+    expect(within(alfa).getByRole('link', { name: 'Wyceń spółkę' }).getAttribute('href')).toBe(
+      '/app/research/valuation/AAA',
+    );
+    expect(within(alfa).getByText(/3,40\sbln/)).toBeTruthy();
+    expect(within(alfa).queryByText('Short Float')).toBeNull();
+    expect(within(alfa).queryByRole('button', { name: /Usuń/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Beta/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Usuń z watchlisty/ }));
+    await waitFor(() => expect(remove.mock.calls[0][0]).toBe('BBB'));
+  });
+
+  it('błąd jednej spółki zostaje w jej kaflu', async () => {
+    vi.spyOn(api, 'getResearchCompany').mockImplementation(async (s) => {
+      if (s === 'BBB') throw new ApiError('Nie znaleźliśmy takiej spółki.', 404);
+      return companies[s];
+    });
+    renderPage();
+    expect(await screen.findByText('Nie znaleźliśmy takiej spółki.')).toBeTruthy();
+    expect(names()).toEqual(['Alfa', 'Gamma']);
+  });
+});

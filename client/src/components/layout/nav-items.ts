@@ -1,10 +1,14 @@
 import {
   ArrowLeftRight,
   Briefcase,
+  Calculator,
+  ChartPie,
   Coins,
   DollarSign,
   LayoutDashboard,
   Receipt,
+  Star,
+  Telescope,
   Wallet,
 } from 'lucide-react';
 
@@ -36,3 +40,33 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
     icon: Receipt,
   },
 ];
+
+export type AppModuleId = 'portfolio' | 'research';
+
+export interface AppModule {
+  id: AppModuleId;
+  label: string;
+  icon: AppNavItem['icon'];
+  items: readonly AppNavItem[];
+}
+
+/** „Portfele”, bo „Portfel” to już nazwa zakładki wewnątrz tego modułu. */
+export const APP_MODULES: readonly AppModule[] = [
+  { id: 'portfolio', label: 'Portfele', icon: ChartPie, items: APP_NAV_ITEMS },
+  {
+    id: 'research',
+    label: 'Research',
+    icon: Telescope,
+    items: [
+      { to: '/app/research', label: 'Watchlista', icon: Star },
+      { to: '/app/research/valuation', label: 'Wycena', icon: Calculator },
+    ],
+  },
+];
+
+/** Adres, od którego zaczynają się inne zakładki, podświetlamy tylko przy pełnej zgodności. */
+export const isExactTab = (to: string): boolean => to === '/app' || to === '/app/research';
+
+export function moduleOf(pathname: string): AppModule {
+  return APP_MODULES[/^\/app\/research(\/|$)/.test(pathname) ? 1 : 0];
+}
