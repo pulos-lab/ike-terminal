@@ -531,8 +531,10 @@ async function fetchYahooHistoryUncached(
   }
 
   if (!lastCached || lastCached < end) {
-    // Need forward fetch from lastCached (or startDate) to end
-    const forwardFrom = lastCached && lastCached > startDate ? lastCached : startDate;
+    // Zawsze od ostatniej zapisanej daty, także gdy żądany początek jest późniejszy:
+    // start od `startDate` zostawiał między nimi dziurę, do której nic już nie
+    // wracało (S2B.WA bez 83 sesji, naprawa danych: fix-price-history-gaps.ts).
+    const forwardFrom = lastCached ?? startDate;
     // Avoid duplicate range if backfill already covers this
     if (fetchRanges.length === 0 || forwardFrom > fetchRanges[0].to) {
       fetchRanges.push({ from: forwardFrom, to: end, backfill: false });

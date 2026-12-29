@@ -224,10 +224,9 @@ export async function fetchStooqHistory(
   }
 
   if (!lastCached || lastCached < today) {
-    const forwardFrom =
-      lastCached && lastCached > (startDate || '2000-01-01')
-        ? lastCached // fetch from last cached date onwards
-        : startDate;
+    // Od ostatniej zapisanej daty także przy późniejszym `startDate` — inaczej
+    // zostaje dziura w środku serii (jak w yahoo-finance.ts).
+    const forwardFrom = lastCached ?? startDate;
     // Avoid duplicate range if backfill already covers this
     if (fetchRanges.length === 0 || (forwardFrom && forwardFrom > fetchRanges[0].to)) {
       fetchRanges.push({ from: forwardFrom, to: today });
