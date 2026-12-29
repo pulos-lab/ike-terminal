@@ -53,6 +53,22 @@ function weekdays(from: string, to: string): string[] {
 
 const START = '2026-10-26';
 
+/** Jak prawdziwe Yahoo: oddaje tylko sesje z zakresu `period1`–`period2`. */
+function stubYahooRange(marketThrough: string) {
+  const fetchMock = vi.fn(async (input: string) => {
+    const q = new URL(input).searchParams;
+    const stamps = weekdays(START, marketThrough)
+      .map((d) => new Date(`${d}T08:00:00Z`).getTime() / 1000)
+      .filter((ts) => ts >= Number(q.get('period1')) && ts < Number(q.get('period2')));
+    const result = [
+      { timestamp: stamps, indicators: { quote: [{ close: stamps.map(() => 101) }] } },
+    ];
+    return { ok: true, status: 200, json: async () => ({ chart: { result } }) };
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
 /** Zasiej cache sesjami od START do `lastDate` (≥ 11 punktów — próg „cache używalny"). */
 function seedCacheThrough(lastDate: string): void {
   const m = new Map<string, number>();
@@ -178,5 +194,17 @@ describe('fetchYahooHistory — świeżość ogona serii', () => {
     expect(second.at(-1)?.date).toBe('2026-11-16');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     errorSpy.mockRestore();
+  });
+
+  it('REGRESJA: wykres zaczynający się po końcu cache nie zostawia dziury w serii', async () => {
+    seedCacheThrough('2026-11-10');
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z')); // czwartek
+    const fetchMock = stubYahooRange('2026-12-02');
+
+    // Inny portfel, młodszy niż ostatni zapisany kurs tej spółki.
+    await fetchYahooHistory(TICKER, '2026-11-27');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rowsOf(TICKER).map((r) => r.date)).toEqual(weekdays(START, '2026-12-02'));
   });
 });

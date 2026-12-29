@@ -329,10 +329,11 @@ export async function fetchBiznesradarHistory(
   const lowerBound = startDate ?? '2000-01-01';
 
   return withBrLimit(async () => {
-    // Stop: sięgnęliśmy żądanego początku ALBO dobiliśmy do tego, co już w cache.
+    // Stop: dobiliśmy do tego, co już w cache, a bez cache'u — do żądanego początku.
+    // `startDate` późniejszy niż cache nie skraca pobierania: zostawiłby dziurę.
     const { rows: fresh } = await fetchHistoryPages(
       ticker,
-      (oldest) => oldest <= lowerBound || (lastCached != null && oldest <= lastCached),
+      (oldest) => oldest <= (lastCached ?? lowerBound),
     );
 
     if (fresh.length > 0) {

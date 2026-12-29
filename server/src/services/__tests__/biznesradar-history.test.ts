@@ -138,6 +138,19 @@ describe('fetchBiznesradarHistory', () => {
     expect(data.at(-1)).toEqual({ date: '2026-07-14', close: 0.565 });
   });
 
+  it('REGRESJA: start późniejszy niż cache dociąga od końca cache, bez dziury', async () => {
+    store.set('exc', [{ date: '2026-07-07', close: 0.4 }]);
+    const fetchMock = vi.fn(async (url: string) => serve(url));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const data = await fetchBiznesradarHistory('EXC', '2026-07-14');
+
+    expect(data.map((d) => d.date)).toEqual(['2026-07-14']);
+    expect(store.get('exc')!.map((d) => d.date)).toEqual(
+      expect.arrayContaining(['2026-07-08', '2026-07-09', '2026-07-10', '2026-07-11']),
+    );
+  });
+
   it('paginuje slugiem z finalnego URL (str.1 tickerem, str.2+ slugiem)', async () => {
     const fetchMock = vi.fn(async (url: string) => serve(url));
     vi.stubGlobal('fetch', fetchMock);
