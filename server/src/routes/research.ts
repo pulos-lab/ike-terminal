@@ -28,6 +28,13 @@ import { getSnapshotService } from '../services/valuation/company-snapshot.js';
 
 const router = Router();
 
+/**
+ * Ile czekać na źródła inne niż Yahoo. Kafel pokazujemy od razu, a reszta dochodzi po
+ * chwili (`loading`). Wycena bierze z nich propozycje, więc woli poczekać dłużej.
+ */
+const TILE_WAIT_MS = 1000;
+const SHEET_WAIT_MS = 8000;
+
 const PROBLEMS = {
   unknown: [404, 'Nie znaleźliśmy takiej spółki.'],
   unsupported: [422, 'To nie jest spółka. Watchlista obsługuje tylko akcje.'],
@@ -82,7 +89,8 @@ router.post(
       const { items } = await list(req.userId!);
       if (items.some((i) => i.symbol === symbol)) return res.status(201).json({ symbol });
     }
-    const result = await getSnapshotService().get(symbol);
+    // Do dodania wystarczy nazwa, resztę dociągnie kafel.
+    const result = await getSnapshotService().get(symbol, { waitMs: 0 });
     if (result.status !== 'ok') {
       const [status, error] = PROBLEMS[result.status];
       return res.status(status).json({ error });
@@ -116,7 +124,7 @@ router.get(
     const symbol = await allowedSymbol(req, res);
     if (!symbol) return;
     const [result, chart, quote] = await Promise.all([
-      getSnapshotService().get(symbol),
+      getSnapshotService().get(symbol, { waitMs: TILE_WAIT_MS }),
       fetchPriceChart(symbol),
       getLiveQuote(symbol),
     ]);
@@ -167,7 +175,7 @@ router.get(
     const symbol = await allowedSymbol(req, res);
     if (!symbol) return;
     const [result, quote] = await Promise.all([
-      getSnapshotService().get(symbol),
+      getSnapshotService().get(symbol, { waitMs: SHEET_WAIT_MS }),
       getLiveQuote(symbol),
     ]);
     if (result.status !== 'ok') {

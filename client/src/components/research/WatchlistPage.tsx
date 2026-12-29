@@ -15,7 +15,7 @@ import { QueryErrorState } from '@/components/ui/query-error-state';
 import { api, ApiError } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { untilQuoteRefresh } from '@/lib/quote-refresh';
+import { untilResearchRefresh } from '@/lib/quote-refresh';
 import { BY_NAME, compareCompanies, type WatchlistSort } from '@/lib/research-metrics';
 import { useLocalStorage } from '@/lib/use-local-storage';
 import { cn } from '@/lib/utils';
@@ -58,8 +58,7 @@ export function WatchlistPage() {
     queries: items.map(({ symbol }) => ({
       queryKey: QUERY_KEYS.researchCompany(symbol),
       queryFn: () => api.getResearchCompany(symbol),
-      refetchInterval: (query: Query<ResearchCompany>) =>
-        untilQuoteRefresh(query.state.data?.quoteRefreshAt, false),
+      refetchInterval: (query: Query<ResearchCompany>) => untilResearchRefresh(query),
       // „Nie ma takiej spółki” nie zmieni się od ponowienia.
       retry: (count: number, error: unknown) =>
         count < 1 && !(error instanceof ApiError && error.status < 500),

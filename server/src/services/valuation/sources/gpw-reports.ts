@@ -157,16 +157,16 @@ interface FetchOptions {
   guard?: SourceGuard;
 }
 
-function request<T>(
+async function request<T>(
   url: string,
   init: RequestInit,
   options: FetchOptions,
   read: (resp: Response, guard: SourceGuard) => Promise<SourceResult<T>>,
 ): Promise<SourceResult<T>> {
   const guard = options.guard ?? getGpwGuard();
-  return paced(async (): Promise<SourceResult<T>> => {
-    if (guard.isBlocked()) return { status: 'failed' };
-    try {
+  try {
+    return await paced(async (): Promise<SourceResult<T>> => {
+      if (guard.isBlocked()) return { status: 'failed' };
       const resp = await (options.fetchFn ?? fetch)(url, {
         ...init,
         headers: { 'User-Agent': USER_AGENT },
@@ -178,11 +178,11 @@ function request<T>(
         return { status: 'failed' };
       }
       return await read(resp, guard);
-    } catch (err) {
-      console.warn(`[valuation/gpw] ${url}:`, (err as Error).message);
-      return { status: 'failed' };
-    }
-  });
+    });
+  } catch (err) {
+    console.warn(`[valuation/gpw] ${url}:`, (err as Error).message);
+    return { status: 'failed' };
+  }
 }
 
 /** Jedno zapytanie o wszystkie spółki: ok. 300 raportów od początku programu. */

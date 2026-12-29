@@ -13,6 +13,10 @@ const FULL_NAMES: Record<string, string> = {
 };
 const fullName = (source: string) => FULL_NAMES[source] ?? source;
 
+/** Część źródeł jeszcze nie odpowiedziała, więc ekran ma niedługo zapytać ponownie. */
+export const isLoading = ({ data }: CompanySnapshot): boolean =>
+  (data.pendingSources?.length ?? 0) > 0;
+
 const YAHOO_FORECASTS = 'Yahoo Finance: średnia, którą zbiera S&P Global, bez nazwisk i dat';
 const reportOf = ({ broker, date: day }: BrokerForecast) =>
   `${broker}, raport z ${date(day)} (program GPW)`;
@@ -164,10 +168,13 @@ export function describeCompanySources(
     ...(Object.keys(sources) as SourceName[])
       .filter((s) => sources[s] === 'failed')
       .map((s) => `${fullName(s)}: brak danych`),
-    ...(data.symbol.endsWith('.WA') && !facts.recommendations
+    ...(data.symbol.endsWith('.WA') &&
+    !facts.recommendations &&
+    !data.pendingSources?.includes('Bankier')
       ? ['rekomendacje z Bankiera: brak danych']
       : []),
   ];
   if (missing.length > 0) add('Teraz nie odpowiada', missing.join(', '));
+  if (isLoading(snapshot)) add('Jeszcze pobieramy', data.pendingSources!.map(fullName).join(', '));
   return out;
 }

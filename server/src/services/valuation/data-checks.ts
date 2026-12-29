@@ -37,6 +37,7 @@ export type CheckId =
   | 'financial-company'
   | 'margin-swings'
   | 'source-unavailable'
+  | 'source-pending'
   | 'source-stale';
 
 export type CheckLevel = 'info' | 'warn' | 'block';
@@ -115,6 +116,8 @@ export interface CompanyData {
   isFinancial: boolean | null;
   /** Źródła, które nie odpowiedziały. Brak ich danych to nie to samo co brak zastrzeżeń. */
   failedSources?: string[];
+  /** Źródła, na których odpowiedź jeszcze czekamy. */
+  pendingSources?: string[];
   /** Źródła, które teraz nie odpowiadają, więc mamy z nich starszy zapis. */
   staleSources?: { source: string; since: string }[];
 }
@@ -268,6 +271,13 @@ export function checkCompanyData(data: CompanyData): CheckReport {
         'source-unavailable',
         'warn',
         `Nie odpowiedziały źródła: ${data.failedSources.join(', ')}. Części danych nie sprawdziliśmy.`,
+      );
+    }
+    if (data.pendingSources?.length) {
+      add(
+        'source-pending',
+        'info',
+        `Jeszcze pobieramy dane z: ${data.pendingSources.join(', ')}. Część liczb może się zmienić.`,
       );
     }
     for (const { source, since } of data.staleSources ?? []) {

@@ -494,6 +494,34 @@ describe('createSnapshotService', () => {
     expect(calls()).toMatchObject({ SecCompany: 2, Summary: 1, Reports: 1 });
   });
 
+  it('nie czeka na spóźnione źródło, a jego odpowiedź oddaje przy następnym pytaniu', async () => {
+    let answer!: (r: SourceResult<SecCompany>) => void;
+    const { service, deps } = setup({
+      fetchSecCompany: vi.fn(() => new Promise<SourceResult<SecCompany>>((r) => (answer = r))),
+    });
+    const get = async () => {
+      const r = await service.get('AAA', { waitMs: 0 });
+      if (r.status !== 'ok') throw new Error(r.status);
+      return r.snapshot;
+    };
+    const early = await get();
+    expect(early.sources.SEC).toBe('pending');
+    // Spóźnienie to nie awaria i nie „spółki tam nie ma”.
+    expect(early.data.failedSources).toEqual([]);
+    expect(early.report.findings.map((f) => f.id)).not.toContain('source-unavailable');
+
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    // Nasdaq już odpowiedział, więc czekamy tylko na SEC.
+    const second = await get();
+    expect(second.data.pendingSources).toEqual(['SEC']);
+    expect(second.report.findings.map((f) => f.id)).toContain('source-pending');
+
+    answer(ok(sec()));
+    await vi.waitFor(async () => expect((await get()).data.pendingSources).toEqual([]));
+    expect((await get()).sources.SEC).toBe('ok');
+    expect(deps.fetchSecCompany).toHaveBeenCalledTimes(1);
+  });
+
   it('przy długiej awarii Yahoo oddaje starszy zapis z datą i dzisiejszym kursem', async () => {
     const { get, deps, forward } = setup();
     await get();

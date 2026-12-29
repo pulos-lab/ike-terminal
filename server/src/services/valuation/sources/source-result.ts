@@ -8,7 +8,14 @@ export type SourceResult<T> =
   | { status: 'missing' }
   | { status: 'failed' };
 
-export type SourceStatus = SourceResult<never>['status'] | 'ok' | 'not-applicable';
+/** `pending` = odpowiedź jeszcze nie przyszła; nie czekamy na nią z resztą danych. */
+export type Pending = { status: 'pending' };
+
+export type SourceStatus =
+  | SourceResult<never>['status']
+  | Pending['status']
+  | 'ok'
+  | 'not-applicable';
 
 export interface DatedValue {
   end: string;

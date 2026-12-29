@@ -23,7 +23,7 @@ import {
   withLiveQuote,
   type PriceChart,
 } from './price-chart.js';
-import { describeCompanySources } from './sources.js';
+import { describeCompanySources, isLoading } from './sources.js';
 
 /** Od tej różnicy między źródłami P/E pokazujemy jako niepewne. */
 const PE_TOLERANCE = 0.1;
@@ -147,7 +147,9 @@ export function computeCompanyMetrics(
     ? new Date(quote.quoteTime).toISOString().slice(0, 10)
     : data.price.asOf;
 
-  const notes = report.findings.filter((f) => f.level === 'block').map((f) => f.message);
+  const notes = report.findings
+    .filter((f) => f.level === 'block' || f.id === 'source-pending')
+    .map((f) => f.message);
   if (pe.range) {
     notes.push(`P/E jest niepewne: źródła podają od ${dec(pe.range[0])}× do ${dec(pe.range[1])}×.`);
   }
@@ -303,6 +305,7 @@ export function computeCompanyMetrics(
     recommendations: facts.recommendations,
     brokerForecast: facts.brokerForecast,
     notes,
+    loading: isLoading(snapshot),
     sources: describeCompanySources(snapshot, {
       price: { source: quote?.source ?? 'Yahoo Finance', date: priceDate },
       chart,

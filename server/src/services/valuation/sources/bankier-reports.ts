@@ -7,7 +7,11 @@
  * Nie ma jej też część raportów z GPW (PZU za półrocze dał tylko PDF).
  */
 import * as cheerio from 'cheerio';
-import { detectEarningsSourceBlock, getBankierGuard } from '../../earnings/earnings-guards.js';
+import {
+  detectEarningsSourceBlock,
+  getBankierGuard,
+  getBankierReportGuard,
+} from '../../earnings/earnings-guards.js';
 import type { SourceGuard } from '../../source-guard.js';
 import { createPacer } from '../pacer.js';
 import type { SourceResult } from './source-result.js';
@@ -208,15 +212,15 @@ export interface FetchOptions {
   guard?: SourceGuard;
 }
 
-export function bankierPage<T>(
+export async function bankierPage<T>(
   url: string,
   options: FetchOptions,
   read: (html: string, guard: SourceGuard) => SourceResult<T>,
 ): Promise<SourceResult<T>> {
   const guard = options.guard ?? getBankierGuard();
-  return paced(async (): Promise<SourceResult<T>> => {
-    if (guard.isBlocked()) return { status: 'failed' };
-    try {
+  try {
+    return await paced(async (): Promise<SourceResult<T>> => {
+      if (guard.isBlocked()) return { status: 'failed' };
       const resp = await (options.fetchFn ?? fetch)(url, {
         headers: { 'User-Agent': USER_AGENT },
         redirect: 'follow',
@@ -229,11 +233,11 @@ export function bankierPage<T>(
       }
       if (resp.status === 404) return { status: 'missing' };
       return resp.ok ? read(html, guard) : { status: 'failed' };
-    } catch (err) {
-      console.warn(`[valuation/bankier] ${url}:`, (err as Error).message);
-      return { status: 'failed' };
-    }
-  });
+    });
+  } catch (err) {
+    console.warn(`[valuation/bankier] ${url}:`, (err as Error).message);
+    return { status: 'failed' };
+  }
 }
 
 export const fetchReportList = (
@@ -259,7 +263,12 @@ export const fetchReport = (
   url: string,
   options: FetchOptions = {},
 ): Promise<SourceResult<FiledReport>> =>
-  bankierPage<FiledReport>(url, options, (html) => {
-    const data = parseReport(html);
-    return data ? { status: 'ok', data } : { status: 'missing' };
-  });
+  bankierPage<FiledReport>(
+    url,
+    { ...options, guard: options.guard ?? getBankierReportGuard() },
+    (html, guard) => {
+      const data = parseReport(html);
+      if (data) guard.registerSuccess('report:pl');
+      return data ? { status: 'ok', data } : { status: 'missing' };
+    },
+  );

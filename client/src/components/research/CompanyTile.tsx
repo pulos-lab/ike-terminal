@@ -1,4 +1,4 @@
-import { RefreshCw, X } from 'lucide-react';
+import { LoaderCircle, RefreshCw, X } from 'lucide-react';
 import type { ResearchCompany, WatchlistItem } from 'shared';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
@@ -22,6 +22,15 @@ export interface CompanyViewProps {
   onRemove: () => void;
   removing: boolean;
 }
+
+/** Kafel już widać, ale część źródeł jeszcze nie odpowiedziała. */
+export const StillLoading = () => (
+  <LoaderCircle
+    className="h-3 w-3 shrink-0 animate-spin text-muted-foreground"
+    role="img"
+    aria-label="Uzupełniamy dane"
+  />
+);
 
 const TILE_METRICS = [WATCHLIST_COLUMNS.pe, WATCHLIST_COLUMNS.forwardPe, WATCHLIST_COLUMNS.sales];
 
@@ -56,6 +65,7 @@ export function CompanyTile({
               w portfelu
             </span>
           )}
+          {company?.loading && <StillLoading />}
         </span>
       </span>
       {company && (
