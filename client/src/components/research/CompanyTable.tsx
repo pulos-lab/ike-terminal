@@ -18,7 +18,7 @@ import {
 } from '@/lib/research-metrics';
 import { cn } from '@/lib/utils';
 import { CompanyDetails } from './CompanyDetails';
-import { researchError, type CompanyViewProps } from './CompanyTile';
+import { researchError, StillLoading, type CompanyViewProps } from './CompanyTile';
 import { MetricValue } from './MetricValue';
 import { Sparkline } from './Sparkline';
 
@@ -101,9 +101,12 @@ function CompanyRow({
   const heading = (
     <>
       <span className="block truncate font-semibold">{name}</span>
-      <span className="block truncate text-xs text-muted-foreground">
-        {item.symbol}
-        {item.owned && ' · w portfelu'}
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="truncate">
+          {item.symbol}
+          {item.owned && ' · w portfelu'}
+        </span>
+        {company?.loading && <StillLoading />}
       </span>
     </>
   );

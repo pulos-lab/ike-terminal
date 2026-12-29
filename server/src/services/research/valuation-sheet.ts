@@ -18,7 +18,7 @@ import { toPriceCurrency, type EstimateRange } from '../valuation/data-checks.js
 import type { CompanySnapshot } from '../valuation/company-snapshot.js';
 import { daysBetween, samePeriodEnd } from '../valuation/sources/source-result.js';
 import type { LiveQuote } from './company-metrics.js';
-import { describeSheetSources, pickRevenue, targetsOf } from './sources.js';
+import { describeSheetSources, isLoading, pickRevenue, targetsOf } from './sources.js';
 
 type Maybe = number | null;
 
@@ -60,6 +60,7 @@ export function buildValuationSheet(
 ): Omit<ValuationResponse, 'saved' | 'quoteRefreshAt'> {
   return {
     symbol,
+    loading: isLoading(snapshot),
     name: snapshot.name || symbol,
     findings: snapshot.report.findings.map(({ level, message }) => ({
       level,

@@ -75,6 +75,7 @@ import {
   daysBetween,
   samePeriodEnd,
   type DatedValue,
+  type Pending,
   type QuarterFigures,
   type SourceResult,
   type SourceStatus,
@@ -161,15 +162,16 @@ export interface SourceInputs {
   fx: Record<string, number>;
   /** Domyślnie `ok`; `failed`, gdy choć jedna z dwóch odpowiedzi Yahoo nie doszła. */
   yahooStatus?: SourceStatus;
-  sec: SourceResult<SecCompany> | null;
-  nasdaq: SourceResult<EpsForecast[]> | null;
-  br: SourceResult<BrCompany> | null;
-  bankier?: SourceResult<FiledReports> | null;
+  sec: SourceResult<SecCompany> | Pending | null;
+  nasdaq: SourceResult<EpsForecast[]> | Pending | null;
+  br: SourceResult<BrCompany> | Pending | null;
+  bankier?: SourceResult<FiledReports> | Pending | null;
   recommendations?: CompanyFacts['recommendations'];
   analystReport?: (AnalystReport & { tables: ForecastTable[] }) | null;
   /** Dzień pobrania z BiznesRadaru — jego liczba akcji nie ma własnej daty. */
   brDate?: string;
   staleSources?: CompanyData['staleSources'];
+  pendingSources?: string[];
 }
 
 /** Raporty okresowe spółki z GPW potrzebne do policzenia bieżących wartości. */
@@ -343,6 +345,7 @@ export function assembleCompany(input: SourceInputs): CollectedCompany {
       ]),
       isFinancial: yahoo.isFinancial,
       staleSources: input.staleSources ?? [],
+      pendingSources: input.pendingSources ?? [],
       // Bez Bankiera te same wartości mamy z BiznesRadaru i Yahoo, więc niczego nie brakuje.
       failedSources: (Object.keys(sources) as SourceName[]).filter(
         (s) => s !== 'Bankier' && sources[s] === 'failed',
@@ -643,6 +646,8 @@ export async function collectCompany(
   deps: SnapshotDeps,
   cache: SourceCache,
   nowMs: number,
+  /** Ile po danych z Yahoo czekać na resztę źródeł. Spóźnione zapisują się w tle. */
+  waitMs = Infinity,
 ): Promise<
   | { status: 'ok'; collected: CollectedCompany; fetchedAt: number }
   | { status: 'unknown' | 'unsupported' | 'unavailable' }
@@ -914,31 +919,54 @@ export async function collectCompany(
     };
   }
 
+  const late: Pending = { status: 'pending' };
+  const pending = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
+  const deadline =
+    waitMs === Infinity
+      ? null
+      : new Promise<Pending>((resolve) => {
+          timer = setTimeout(() => resolve(late), waitMs);
+        });
+  /** Zapisane odpowiedzi przychodzą przed zegarem, więc przegrywa z nim tylko sieć. */
+  async function inTime<T>(source: string, work: Promise<T>): Promise<T | Pending> {
+    const result = deadline ? await Promise.race([work, deadline]) : await work;
+    if (result === late) pending.add(source);
+    return result;
+  }
+  const orNull = <T>(x: T | Pending): T | null => (x === late ? null : (x as T));
+
   const [sec, nasdaq, br, rates, bankier, recommendations, analystReport] = await Promise.all([
     isUs
-      ? cache
-          .read({
-            source: 'sec',
-            // Kwoty wybieramy po walucie, więc zmiana waluty to inny zapis.
-            symbol: `${symbol}|${reportingCurrency}`,
-            ttlMs: (c: SecCompany) =>
-              reportsTtl(c.revenue?.lastReportEnd ?? c.shares?.asOf ?? null),
-            load: loadSec,
-          })
-          .then((x) => track('SEC', x))
+      ? inTime(
+          'SEC',
+          cache
+            .read({
+              source: 'sec',
+              // Kwoty wybieramy po walucie, więc zmiana waluty to inny zapis.
+              symbol: `${symbol}|${reportingCurrency}`,
+              ttlMs: (c: SecCompany) =>
+                reportsTtl(c.revenue?.lastReportEnd ?? c.shares?.asOf ?? null),
+              load: loadSec,
+            })
+            .then((x) => track('SEC', x)),
+        )
       : null,
     isUs
-      ? cache
-          .read({
-            source: 'nasdaq-forecast',
-            symbol,
-            ttlMs: NASDAQ_TTL_MS,
-            notBefore,
-            load: () => deps.fetchNasdaq(symbol),
-          })
-          .then((x) => track('Nasdaq', x))
+      ? inTime(
+          'Nasdaq',
+          cache
+            .read({
+              source: 'nasdaq-forecast',
+              symbol,
+              ttlMs: NASDAQ_TTL_MS,
+              notBefore,
+              load: () => deps.fetchNasdaq(symbol),
+            })
+            .then((x) => track('Nasdaq', x)),
+        )
       : null,
-    brReports,
+    brReports && inTime('BiznesRadar', brReports),
     Promise.all(
       [...foreign].map(async (c) => {
         const rate = await cache.read({
@@ -950,10 +978,11 @@ export async function collectCompany(
         return rate.status === 'ok' ? [[c, rate.data] as const] : [];
       }),
     ),
-    loadFiled(),
-    loadRecommendations(),
-    loadAnalystReport(),
+    inTime('Bankier', loadFiled()),
+    inTime('Bankier', loadRecommendations()).then(orNull),
+    inTime('GPW', loadAnalystReport()).then(orNull),
   ]);
+  clearTimeout(timer);
 
   return {
     status: 'ok',
@@ -971,6 +1000,7 @@ export async function collectCompany(
       recommendations,
       analystReport,
       ...(br?.status === 'ok' ? { brDate: isoDay(br.fetchedAt) } : {}),
+      pendingSources: [...pending],
       staleSources: [...staleSince].map(([source, since]) => ({ source, since: isoDay(since) })),
     }),
   };
@@ -990,7 +1020,8 @@ function freshen(yahoo: YahooCompany, quote: Quote, nowMs: number): void {
 }
 
 export interface SnapshotService {
-  get(symbol: string): Promise<SnapshotResult>;
+  /** Bez `waitMs` czeka na wszystkie źródła. */
+  get(symbol: string, options?: { waitMs?: number }): Promise<SnapshotResult>;
 }
 
 export function createSnapshotService(options: {
@@ -1001,9 +1032,9 @@ export function createSnapshotService(options: {
   const now = options.now ?? (() => Date.now());
   const cache = options.cache ?? createSourceCache({ now });
   return {
-    async get(symbol) {
+    async get(symbol, { waitMs } = {}) {
       const key = symbol.trim().toUpperCase();
-      const result = await collectCompany(key, options.deps, cache, now());
+      const result = await collectCompany(key, options.deps, cache, now(), waitMs);
       return result.status === 'ok'
         ? {
             status: 'ok',

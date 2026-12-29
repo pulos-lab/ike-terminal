@@ -99,6 +99,7 @@ const company = (
   quarterly: null,
   brokerForecast: null,
   notes: [],
+  loading: false,
   sources: [{ what: 'Liczba akcji', from: 'SEC, na 23.10.2026' }],
   quoteRefreshAt: '2027-01-01T00:00:00Z',
 });
@@ -160,6 +161,17 @@ describe('WatchlistPage', () => {
     expect(await screen.findByText('strata')).toBeTruthy();
     expect(screen.getByTitle('Źródła podają od 42,8× do 96,5×').textContent).toContain('50,0×');
     expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
+  });
+
+  it('pokazuje kafel, zanim odpowiedzą wszystkie źródła', async () => {
+    vi.spyOn(api, 'getResearchCompany').mockImplementation(async (s) => ({
+      ...companies[s],
+      loading: s === 'AAA',
+    }));
+    renderPage();
+    const tile = await screen.findByRole('button', { name: /^Alfa/ });
+    expect(within(tile).getByRole('img', { name: 'Uzupełniamy dane' })).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: 'Uzupełniamy dane' })).toHaveLength(1);
   });
 
   it('na liście sortuje kliknięcie nagłówka, a spółki bez wartości są na końcu', async () => {

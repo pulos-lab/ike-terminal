@@ -162,6 +162,8 @@ export interface ResearchCompany {
   brokerForecast: BrokerForecast | null;
   /** Co w danych jest nie tak, zdaniami dla użytkownika. */
   notes: string[];
+  /** Część źródeł jeszcze nie odpowiedziała: liczby mogą się zmienić, warto zapytać ponownie. */
+  loading: boolean;
   /** Skąd są pokazane liczby. */
   sources: DataSource[];
   /** ISO: wcześniej kurs się nie zmieni, więc nie ma po co pytać. */

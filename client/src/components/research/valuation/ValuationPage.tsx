@@ -23,7 +23,7 @@ import {
 import { api, ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/formatters';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { untilQuoteRefresh } from '@/lib/quote-refresh';
+import { untilResearchRefresh } from '@/lib/quote-refresh';
 import { useLocalStorage } from '@/lib/use-local-storage';
 import { cn } from '@/lib/utils';
 import { isKnownField, withValue } from '@/lib/valuation-format';
@@ -45,7 +45,7 @@ export function ValuationPage() {
     queryKey: QUERY_KEYS.valuation(symbol ?? ''),
     queryFn: () => api.getValuation(symbol!),
     enabled: symbol != null,
-    refetchInterval: (query) => untilQuoteRefresh(query.state.data?.quoteRefreshAt, false),
+    refetchInterval: untilResearchRefresh,
     retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status < 500),
   });
   const { data } = valuation;
@@ -109,6 +109,9 @@ export function ValuationPage() {
         data.sheet ? (
           // Inna spółka albo nowy rok obrotowy = arkusz od nowa, bez cudzych wpisów.
           <Sheet key={`${data.symbol}|${data.sheet.firstYearEnd}`} data={data} sheet={data.sheet} />
+        ) : data.loading ? (
+          // Kontrola mogła zablokować wycenę tylko dlatego, że brakuje drugiego źródła.
+          <Loading />
         ) : (
           <Blocked data={data} />
         )

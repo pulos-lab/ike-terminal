@@ -65,6 +65,14 @@ export function getBankierGuard(): SourceGuard {
   return getGuard('bankier');
 }
 
+/**
+ * Treść raportów spółek na Bankierze. Te strony odmawiają serwerowi (403), gdy reszta
+ * serwisu działa, więc ich odcięcie nie może wstrzymywać terminów wyników.
+ */
+export function getBankierReportGuard(): SourceGuard {
+  return getGuard('bankier-report');
+}
+
 /** Raporty analityczne z gpw.pl. */
 export function getGpwGuard(): SourceGuard {
   return getGuard('gpw');

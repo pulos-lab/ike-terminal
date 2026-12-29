@@ -20,6 +20,7 @@ const response = (over: Partial<ValuationResponse> = {}): ValuationResponse => (
   findings: [{ level: 'warn', message: 'Mało analityków.' }],
   sources: [{ what: 'Kurs', from: 'Yahoo Finance' }],
   saved: null,
+  loading: false,
   quoteRefreshAt: '2027-01-01T00:00:00Z',
   sheet: {
     currency: 'USD',
@@ -191,6 +192,20 @@ describe('ValuationPage', () => {
     expect(baseReturn()).toBe('0,0%');
     unmount();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('nie ogłasza blokady, dopóki brakuje części źródeł', async () => {
+    const get = vi.spyOn(api, 'getValuation').mockResolvedValue(
+      response({
+        sheet: null,
+        loading: true,
+        findings: [{ level: 'block', message: 'Tylko jedno źródło.' }],
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    await waitFor(() => expect(localStorage.getItem('valuation-last')).toContain('AAA'));
+    expect(screen.queryByText('Tylko jedno źródło.')).toBeNull();
   });
 
   it('zablokowana spółka pokazuje powód zamiast wyniku', async () => {

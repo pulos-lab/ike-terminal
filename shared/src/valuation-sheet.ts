@@ -106,6 +106,8 @@ export interface ValuationResponse {
   /** `null` = kontrole danych zablokowały wycenę, powody są w `findings`. */
   sheet: ValuationSheet | null;
   saved: SavedValuation | null;
+  /** Część źródeł jeszcze nie odpowiedziała, więc propozycje mogą się zmienić. */
+  loading: boolean;
   quoteRefreshAt: string;
 }
 
