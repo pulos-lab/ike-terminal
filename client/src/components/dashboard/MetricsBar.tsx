@@ -1,16 +1,15 @@
+import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useMetricsQuery } from '@/lib/use-metrics-query';
 import { plColor } from '@/components/ui/pl-badge';
-import { formatCurrency, formatNumber, formatPercent, formatPLN } from '@/lib/formatters';
-import { InfoPopover } from '@/components/ui/info-popover';
 import {
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Target,
-  ArrowLeftRight,
-  Gauge,
-  CalendarDays,
-} from 'lucide-react';
+  formatCurrency,
+  formatCurrencyShort,
+  formatNumber,
+  formatPercent,
+  formatPLN,
+} from '@/lib/formatters';
+import { InfoPopover } from '@/components/ui/info-popover';
+import { ChevronDown, Gauge } from 'lucide-react';
 import { useMatch } from 'react-router-dom';
 import type { FxImpact, LeverageInfo, PortfolioPositionsResponse } from 'shared';
 import { usePositionsQuery } from '@/lib/use-positions-query';
@@ -18,28 +17,31 @@ import { describeDayChange, quoteFreshnessText, type DayChangeView } from '@/lib
 import { cn } from '@/lib/utils';
 
 /**
- * Progi układu paska, liczone od szerokości SAMEGO paska (zapytania kontenerowe),
- * bo ile miejsca zostaje, zależy od sidebaru, a nie od okna.
- *
- * Od najszerszego: komplet z „Wpłatami” → bez „Wpłat” → bez ikon czysto ozdobnych
- * (etykieta obok mówi to samo; ikona dźwigni zostaje zawsze — jej kolor niesie
- * ostrzeżenie) → ciaśniejsze odstępy i krój o 1 px mniejszy. Progi wynikają
- * z pomiaru na portfelu ~220 tys. zł: bez „Wpłat” i ikon wiersz zajmuje ~1020 px,
- * z ikonami ~1130 px, z „Wpłatami” ~1360 px; zapas jest na dłuższe kwoty.
- * Znaczek dźwigni dokłada ~160 px, więc portfel z dźwignią ma progi o tyle wyżej.
+ * Wynik w pasku: kwota neutralna, kolor tylko na procencie. Pogrubione i w całości
+ * kolorowe liczby biły po oczach, a żadna nie wychodziła na pierwszy plan.
+ * Bez procentu (brak podstawy) kolor przejmuje kwota.
  */
-const LAYOUT = {
-  base: {
-    row: 'gap-x-4 text-[13px] @min-[1040px]:gap-x-5 @min-[1040px]:text-sm @min-[1180px]:gap-x-6 @min-[1420px]:gap-x-8',
-    decorIcon: 'h-3.5 w-3.5 hidden @min-[1180px]:block',
-    deposits: 'hidden @min-[1420px]:flex',
-  },
-  withLeverage: {
-    row: 'gap-x-4 text-[13px] @min-[1200px]:gap-x-5 @min-[1200px]:text-sm @min-[1340px]:gap-x-6 @min-[1580px]:gap-x-8',
-    decorIcon: 'h-3.5 w-3.5 hidden @min-[1340px]:block',
-    deposits: 'hidden @min-[1580px]:flex',
-  },
-} as const;
+function ResultValue({
+  amount,
+  pct,
+  currency,
+}: {
+  amount: number;
+  pct: number | null;
+  currency: string;
+}) {
+  return (
+    <span className="flex items-baseline gap-2 tabular-nums">
+      <span className={cn('font-medium', pct === null && plColor(amount))}>
+        {formatCurrencyShort(amount, currency, true)}
+      </span>
+      {pct !== null && <span className={plColor(pct)}>{formatPercent(pct)}</span>}
+    </span>
+  );
+}
+
+const METRIC = 'flex items-baseline gap-2';
+const METRIC_LABEL = 'text-xs text-muted-foreground';
 
 export function MetricsBar() {
   const { data, isError } = useMetricsQuery();
@@ -66,8 +68,7 @@ export function MetricsBar() {
 
   // Badge dźwigni tylko przy realnej dźwigni — próg 1.01× odcina drobne ujemne
   // rezydua gotówkowe (literówki cen itp.) na kontach bez marginu.
-  const showLeverage = !!data.leverage && data.leverage.ratio >= 1.01;
-  const layout = showLeverage ? LAYOUT.withLeverage : LAYOUT.base;
+  const leverage = data.leverage && data.leverage.ratio >= 1.01 ? data.leverage : null;
 
   // Waluta portfela — PLN dla polskich/mixed, USD/EUR dla XTB single-currency.
   const ccy: string = data.baseCurrency || 'PLN';
@@ -75,75 +76,41 @@ export function MetricsBar() {
   // Procent zysku liczy się względem wpłat netto — bez wpłat (kupno „na kredyt”,
   // świeży portfel) nie ma podstawy i serwer oddaje 0, co przy zysku 584 zł
   // czytało się jak „0,00%”. Wtedy zostaje sama kwota.
-  const returnPctLabel = data.totalInvested > 0 ? formatPercent(data.totalReturnPct) : '';
+  const returnPct = data.totalInvested > 0 ? data.totalReturnPct : null;
 
   return (
     // Zewnętrzny element jest kontenerem zapytań, wiersz metryk — jego dzieckiem:
-    // element nie może odpytywać sam siebie, a odstępy i krój też zależą od progów.
-    <div className={cn(barVisibility, '@container border-b px-4 md:px-6')}>
+    // element nie może odpytywać sam siebie, a odstępy zależą od szerokości paska.
+    <div className={cn(barVisibility, '@container items-center gap-3 border-b px-4 md:px-6')}>
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center py-3',
+          'flex min-w-0 flex-1 items-baseline py-3 text-sm',
           // Pasek to ZAWSZE jeden wiersz — zawinięty do dwóch zabierał wysokość każdej
-          // stronie. Co ustępuje miejsca i kiedy: patrz LAYOUT. Gdy mimo to brakuje
-          // szerokości (telefon, tablet, wąskie okno), wiersz przewija się w poziomie.
-          layout.row,
+          // stronie. Stoją w nim tylko trzy liczby i ostrzeżenie o dźwigni, reszta jest
+          // pod „Więcej”. Gdy mimo to brakuje szerokości (telefon, wąskie okno), wiersz
+          // przewija się w poziomie, a „Więcej” zostaje na miejscu.
+          'gap-x-5 @min-[820px]:gap-x-10',
           'flex-nowrap overflow-x-auto whitespace-nowrap [&>*]:shrink-0',
           '[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]',
         )}
       >
-        <div className="flex items-center gap-2">
-          <DollarSign className={cn(layout.decorIcon, 'text-muted-foreground')} />
-          <span className="text-xs text-muted-foreground">Wartość</span>
-          <span className="font-semibold tabular-nums">{fmt(data.currentValue)}</span>
+        <div className={METRIC}>
+          <span className={METRIC_LABEL}>Wartość</span>
+          <span className="font-semibold tabular-nums">
+            {formatCurrencyShort(data.currentValue, ccy)}
+          </span>
         </div>
         <DayChangeSlot
           view={describeDayChange(positions?.dayChange, positions?.quotes, new Date())}
           quotes={positions?.quotes}
-          iconClassName={layout.decorIcon}
         />
-        {showLeverage && data.leverage && (
-          <InfoPopover
-            label="Dźwignia — szczegóły"
-            triggerClassName="flex items-center gap-2"
-            trigger={
-              <>
-                <Gauge
-                  className={`h-3.5 w-3.5 ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-warning'}`}
-                />
-                <span className="text-xs text-muted-foreground">Dźwignia</span>
-                <span
-                  className={`font-semibold tabular-nums ${data.leverage.ratio >= 2 ? 'text-loss' : 'text-warning'}`}
-                >
-                  {formatNumber(data.leverage.ratio, 2)}×
-                </span>
-              </>
-            }
-          >
-            <LeverageTooltipBody leverage={data.leverage} />
-          </InfoPopover>
-        )}
-        {/* Najniższy priorytet w pasku: widoczne tylko, gdy starcza miejsca na komplet. */}
-        <div className={cn(layout.deposits, 'items-center gap-2')}>
-          <Target className="h-3.5 w-3.5 text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Wpłaty</span>
-          <span className="font-medium tabular-nums">{fmt(data.totalInvested)}</span>
-        </div>
         <InfoPopover
           label="Zysk od początku — z czego wynika"
-          triggerClassName="flex items-center gap-2"
+          triggerClassName={METRIC}
           trigger={
             <>
-              {data.totalReturn >= 0 ? (
-                <TrendingUp className={cn(layout.decorIcon, 'text-gain')} />
-              ) : (
-                <TrendingDown className={cn(layout.decorIcon, 'text-loss')} />
-              )}
-              <span className="text-xs text-muted-foreground">Zysk od początku</span>
-              <span className={`font-semibold tabular-nums ${plColor(data.totalReturn)}`}>
-                {fmt(data.totalReturn)}
-                {returnPctLabel && ` (${returnPctLabel})`}
-              </span>
+              <span className={METRIC_LABEL}>Zysk od początku</span>
+              <ResultValue amount={data.totalReturn} pct={returnPct} currency={ccy} />
             </>
           }
         >
@@ -151,67 +118,139 @@ export function MetricsBar() {
             currentValue={fmt(data.currentValue)}
             invested={fmt(data.totalInvested)}
             totalReturn={fmt(data.totalReturn)}
-            totalReturnPct={returnPctLabel}
+            totalReturnPct={returnPct !== null ? formatPercent(returnPct) : ''}
           />
         </InfoPopover>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">XIRR rocznie</span>
-          <span className={`font-semibold tabular-nums ${plColor(data.xirr)}`}>
-            {formatPercent(data.xirr)}
-          </span>
-        </div>
-        {data.fxImpact && (
+        {/* Ostrzeżenie, nie wskaźnik: nie wolno go schować pod „Więcej”. */}
+        {leverage && (
           <InfoPopover
-            label="Wpływ walut — szczegóły"
-            triggerClassName="flex items-center gap-2"
+            label="Dźwignia — szczegóły"
+            triggerClassName={METRIC}
             trigger={
               <>
-                <ArrowLeftRight className={cn(layout.decorIcon, 'text-muted-foreground')} />
-                <span className="text-xs text-muted-foreground">Wpływ walut</span>
+                <Gauge
+                  className={cn(
+                    'h-3.5 w-3.5 self-center',
+                    leverage.ratio >= 2 ? 'text-loss' : 'text-warning',
+                  )}
+                />
+                <span className={METRIC_LABEL}>Dźwignia</span>
                 <span
-                  className={`font-semibold tabular-nums ${plColor(data.fxImpact.fxImpactPct)}`}
+                  className={cn(
+                    'font-medium tabular-nums',
+                    leverage.ratio >= 2 ? 'text-loss' : 'text-warning',
+                  )}
                 >
-                  {formatPercent(data.fxImpact.fxImpactPct)}
+                  {formatNumber(leverage.ratio, 2)}×
                 </span>
               </>
             }
           >
-            <FxImpactTooltipBody fxImpact={data.fxImpact} />
+            <LeverageTooltipBody leverage={leverage} />
           </InfoPopover>
         )}
       </div>
+      <MoreMetrics
+        currentValue={fmt(data.currentValue)}
+        invested={fmt(data.totalInvested)}
+        xirr={formatPercent(data.xirr)}
+        fxImpact={data.fxImpact ?? null}
+      />
     </div>
   );
 }
 
+/** Reszta wskaźników pod przyciskiem: potrzebne rzadziej niż trzy liczby z paska. */
+function MoreMetrics({
+  currentValue,
+  invested,
+  xirr,
+  fxImpact,
+}: {
+  currentValue: string;
+  invested: string;
+  xirr: string;
+  fxImpact: FxImpact | null;
+}) {
+  const row = 'flex items-baseline justify-between gap-6 py-1';
+  return (
+    <PopoverPrimitive.Root>
+      <PopoverPrimitive.Trigger
+        aria-label="Więcej wskaźników"
+        className="group flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        Więcej
+        <ChevronDown
+          className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+          aria-hidden
+        />
+      </PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          aria-label="Więcej wskaźników"
+          className="z-50 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border bg-popover px-4 py-2.5 text-sm text-popover-foreground shadow-md outline-none animate-in fade-in-0 zoom-in-95"
+        >
+          <dl className="tabular-nums [&_dd]:font-medium [&_dt]:text-muted-foreground">
+            <div className={row}>
+              <dt>Dokładna wartość</dt>
+              <dd>{currentValue}</dd>
+            </div>
+            <div className={row}>
+              <dt>Wpłaty netto</dt>
+              <dd>{invested}</dd>
+            </div>
+            <div className={row}>
+              <dt>XIRR rocznie</dt>
+              <dd>{xirr}</dd>
+            </div>
+            {fxImpact && (
+              <div className={row}>
+                <dt>Wpływ walut</dt>
+                <dd>{formatPercent(fxImpact.fxImpactPct)}</dd>
+              </div>
+            )}
+          </dl>
+          {/* Rozwijane na miejscu, nie w drugim dymku nad pierwszym. */}
+          {fxImpact && (
+            <details className="mt-1 border-t border-border pt-1.5">
+              <summary className="cursor-pointer rounded-sm py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                Skąd wpływ walut
+              </summary>
+              <div className="pt-1.5 pb-1">
+                <FxImpactTooltipBody fxImpact={fxImpact} />
+              </div>
+            </details>
+          )}
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  );
+}
+
 /**
- * „Dziś +1 234,56 zł (+0,62%)” — z dopiskiem pokrycia, gdy część pozycji nie
+ * „Dziś +1 235 zł +0,62%” — z dopiskiem pokrycia, gdy część pozycji nie
  * ma danych. Przy zerowym pokryciu pokazujemy „brak danych”, nigdy 0.
  */
 function DayChangeSlot({
   view,
   quotes,
-  iconClassName,
 }: {
   view: DayChangeView | null;
   quotes: PortfolioPositionsResponse['quotes'];
-  iconClassName: string;
 }) {
   if (!view) return null;
   return (
     <InfoPopover
       label={`${view.label} — jak liczona jest zmiana`}
-      triggerClassName="flex items-center gap-2"
+      triggerClassName={METRIC}
       trigger={
         <>
-          <CalendarDays className={cn(iconClassName, 'text-muted-foreground')} />
-          <span className="text-xs text-muted-foreground">{view.label}</span>
+          <span className={METRIC_LABEL}>{view.label}</span>
           {view.amount !== null ? (
-            <span className={`font-semibold tabular-nums ${plColor(view.amount)}`}>
-              {view.amount > 0 ? '+' : ''}
-              {formatCurrency(view.amount, view.currency)}
-              {view.pct !== null && ` (${formatPercent(view.pct)})`}
-            </span>
+            <ResultValue amount={view.amount} pct={view.pct} currency={view.currency} />
           ) : (
             <span className="text-muted-foreground">brak danych</span>
           )}
@@ -259,10 +298,7 @@ function DayChangeSlot({
   );
 }
 
-/**
- * Rozbicie zysku od początku. Trzyma „Wpłaty” zawsze pod ręką — w samym pasku
- * widać je tylko na bardzo szerokim ekranie.
- */
+/** Rozbicie zysku od początku, z dokładnymi kwotami (pasek pokazuje je bez groszy). */
 function ReturnTooltipBody({
   currentValue,
   invested,

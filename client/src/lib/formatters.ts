@@ -41,6 +41,23 @@ export function formatCurrency(value: number, currency: string): string {
 }
 
 /**
+ * Kwota do wiersza podsumowań: od 1000 w górę bez groszy („223 095 zł”), niżej
+ * dokładnie („584,12 zł”). `signed` dokłada plus przy zysku.
+ */
+export function formatCurrencyShort(value: number, currency: string, signed = false): string {
+  const digits = Math.abs(value) >= 1000 ? 0 : 2;
+  return nf({
+    style: 'currency',
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  })
+    .format(value)
+    .replace('-', MINUS);
+}
+
+/**
  * Format number with Polish locale
  */
 export function formatNumber(value: number, decimals = 2): string {

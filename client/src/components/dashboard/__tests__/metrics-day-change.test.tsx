@@ -54,8 +54,8 @@ describe('dzienna zmiana w pasku metryk', () => {
   it('pokazuje kwotę ze znakiem i procent', () => {
     positionsMock.mockReturnValue({ dayChange: dayChange() });
     renderBar();
-    expect(screen.getByText(/\+1\s?234,56/)).toBeTruthy();
-    expect(screen.getByText(/\(\+0[.,]62%\)/)).toBeTruthy();
+    expect(screen.getByText(/^\+1\s235\szł$/)).toBeTruthy();
+    expect(screen.getByText('+0,62%')).toBeTruthy();
   });
 
   it('niepełne pokrycie ma jawny dopisek', () => {
