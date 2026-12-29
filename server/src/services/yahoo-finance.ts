@@ -25,6 +25,19 @@ import {
   noteYahooHistoryFloor,
   noteYahooHistoryNotFound,
 } from './yahoo-history-dead-ends.js';
+import {
+  isIdleBar,
+  splitFrozenBars,
+  type DailyClose,
+  type YahooDailyBar,
+} from './yahoo-frozen-bars.js';
+import {
+  fillFrozenSessions,
+  getPriceGaps,
+  hasSecondSource,
+  shiftIsoDays,
+  updatePriceGaps,
+} from './frozen-session-fill.js';
 
 const YAHOO_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
 const YAHOO_V10_BASE = 'https://query2.finance.yahoo.com/v10/finance/quoteSummary';
@@ -366,18 +379,121 @@ export async function fetchYahooHistory(
   return promise;
 }
 
+/** Z luką czekającą na drugie źródło serii nie trzymamy 12 godzin. */
+const GAP_RETRY_TTL_SECONDS = 3600;
+/** Zakres sięgający wstecz po sesje do porównania, gdy seria zaczyna się zamrożona. */
+const ANCHOR_LOOKBACK_DAYS = 120;
+
+/**
+ * Zakończone sesje z odpowiedzi v8 chart, rosnąco po dacie.
+ *
+ * Data SESJI w strefie giełdy, nie data UTC stempla: latem słupek pary walutowej
+ * ma stempel 23:00 UTC dnia poprzedniego (yahoo-bar-date.ts). Słupek z DZISIAJ
+ * jest częściowy: `close` to cena śróddzienna, nie zamknięcie. Zapisany do
+ * price_history uchodziłby nazajutrz za komplet (history-tail-freshness.ts), więc
+ * nikt by go nie poprawił i wchodziłby w łańcuch TWR oraz na wykres. Cena bieżąca
+ * ma własną ścieżkę (live_quotes).
+ */
+function settledDailyBars(result: any, todayUtc: string): YahooDailyBar[] {
+  const timestamps: number[] = result.timestamp || [];
+  const quote = result.indicators?.quote?.[0] ?? {};
+  const zone: string | undefined = result.meta?.exchangeTimezoneName;
+  return timestamps
+    .flatMap((ts, i): YahooDailyBar[] => {
+      const close: number | null | undefined = quote.close?.[i];
+      if (close == null || !isSettledYahooBar(ts, zone, todayUtc)) return [];
+      const idle = isIdleBar(
+        close,
+        quote.open?.[i],
+        quote.high?.[i],
+        quote.low?.[i],
+        quote.volume?.[i],
+      );
+      return [{ date: yahooBarDate(ts, zone), close, idle }];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Zapisuje świeżą odpowiedź Yahoo bez zamrożonych słupków, a ich sesje uzupełnia
+ * z drugiego źródła (yahoo-frozen-bars.ts, frozen-session-fill.ts).
+ */
+async function storeYahooBars(ticker: string, bars: YahooDailyBar[], today: string): Promise<void> {
+  if (bars.length === 0) return;
+  const { real, frozen } = splitFrozenBars(bars);
+  storeHistoricalPrices(ticker, real, 'yahoo');
+  if (frozen.length === 0) return;
+
+  // Zapisanego dnia nie ruszamy: zamrożona kopia nie jest lepsza od niczego.
+  const stored = loadHistoricalPrices(ticker);
+  const storedDates = new Set(stored.map((r) => r.date));
+  const missing = frozen.map((r) => r.date).filter((d) => !storedDates.has(d));
+  if (missing.length === 0) return;
+
+  const startsFrozen = frozen[0].date === bars[0].date && !(stored[0]?.date < bars[0].date);
+  const waiting = new Set(getPriceGaps(ticker));
+  const own = stored.filter((r) => !waiting.has(r.date));
+  if (startsFrozen && hasSecondSource(ticker)) {
+    own.unshift(...(await realClosesBefore(ticker, bars[0].date, today)));
+  }
+  const fill = await fillFrozenSessions(ticker, missing, own, today);
+  storeHistoricalPrices(ticker, fill.filled, 'biznesradar');
+  updatePriceGaps(ticker, missing, fill.pending);
+
+  // Seria zaczyna się zamrożona i nic tego dnia nie zastąpiło: powtórzony kurs to
+  // jedyna znana cena sprzed pierwszej sesji, bez niego papier nie miałby żadnej.
+  const first = frozen[0];
+  if (
+    startsFrozen &&
+    !fill.noSession.includes(first.date) &&
+    !fill.filled.some((r) => r.date === first.date)
+  ) {
+    storeHistoricalPrices(ticker, [first], 'yahoo');
+  }
+}
+
+async function realClosesBefore(
+  ticker: string,
+  date: string,
+  today: string,
+): Promise<DailyClose[]> {
+  try {
+    const from = shiftIsoDays(date, -ANCHOR_LOOKBACK_DAYS);
+    const bars = await fetchYahooDailyBarsDirect(ticker, from, date, today);
+    return splitFrozenBars(bars ?? []).real.filter((r) => r.date < date);
+  } catch {
+    return []; // debiut w tym zakresie albo błąd — zostają sesje po luce
+  }
+}
+
+/** Ponawia sesje, na które drugie źródło poprzednio nie odpowiedziało. */
+async function retryPriceGaps(ticker: string, today: string): Promise<boolean> {
+  const gaps = getPriceGaps(ticker);
+  if (gaps.length === 0) return false;
+  const waiting = new Set(gaps);
+  const own = loadHistoricalPrices(ticker).filter((r) => !waiting.has(r.date));
+  const fill = await fillFrozenSessions(ticker, gaps, own, today);
+  storeHistoricalPrices(ticker, fill.filled, 'biznesradar');
+  updatePriceGaps(ticker, gaps, fill.pending);
+  return fill.pending.length > 0;
+}
+
 async function fetchYahooHistoryUncached(
   ticker: string,
   startDate: string,
   end: string,
   cacheKey: string,
 ): Promise<Array<{ date: string; close: number }>> {
+  const today = new Date().toISOString().split('T')[0];
+  const nowMs = Date.now();
+  const gapsWaiting = await retryPriceGaps(ticker, today);
+  const ttl = (seconds: number) =>
+    gapsWaiting ? Math.min(seconds, GAP_RETRY_TTL_SECONDS) : seconds;
+
   // Check persistent SQLite cache first
   const cachedData = loadHistoricalPrices(ticker, startDate);
   const lastCached = getLastCachedDate(ticker);
   const firstCached = getFirstCachedDate(ticker);
-  const today = new Date().toISOString().split('T')[0];
-  const nowMs = Date.now();
 
   // Ślepe zaułki (yahoo-history-dead-ends.ts): wygasła opcja i świeże 404 —
   // Yahoo i tak nic nie odda, zostaje to, co mamy w trwałym cache'u.
@@ -399,7 +515,7 @@ async function fetchYahooHistoryUncached(
   const tailKey = `yahoo:${ticker}`;
   const tail = getHistoryTailStatus(tailKey, lastCached);
   if (cachedData.length > 10 && tail.fresh && cacheCoversStart) {
-    setCached(cacheKey, cachedData, tail.cacheTtlSeconds);
+    setCached(cacheKey, cachedData, ttl(tail.cacheTtlSeconds));
     return cachedData;
   }
 
@@ -427,7 +543,7 @@ async function fetchYahooHistoryUncached(
     // Cache is complete — return it
     const mergedData = loadHistoricalPrices(ticker, startDate);
     mergedData.sort((a, b) => a.date.localeCompare(b.date));
-    setCached(cacheKey, mergedData, 12 * 3600);
+    setCached(cacheKey, mergedData, ttl(12 * 3600));
     return mergedData;
   }
 
@@ -473,31 +589,9 @@ async function fetchYahooHistoryUncached(
         continue;
       }
 
-      const timestamps: number[] = result.timestamp || [];
-      const closes: (number | null)[] = result.indicators?.quote?.[0]?.close || [];
-      const barTimeZone: string | undefined = result.meta?.exchangeTimezoneName;
-
-      const freshData = timestamps
-        .map((ts, i) => ({
-          // Data SESJI w strefie giełdy, nie data UTC stempla: latem słupek pary
-          // walutowej ma stempel 23:00 UTC dnia poprzedniego (yahoo-bar-date.ts).
-          date: yahooBarDate(ts, barTimeZone),
-          // Słupek trwającej sesji odpada już tutaj (`null` = brak zamknięcia):
-          // rozpoznanie wymaga stempla, a dalej płynie sama data sesji.
-          close: isSettledYahooBar(ts, barTimeZone, today) ? closes[i] : null,
-        }))
-        .filter((r): r is { date: string; close: number } => r.close != null)
-        // Słupek z DZISIAJ jest częściowy — sesja jeszcze trwa, więc `close` to
-        // cena śróddzienna, nie zamknięcie. Zapisany do price_history uchodziłby
-        // nazajutrz za komplet („cache sięga wczorajszej sesji" — patrz
-        // history-tail-freshness.ts), więc nikt by go nie poprawił i jako
-        // oficjalne zamknięcie wchodziłby w łańcuch TWR oraz na wykres. Historia
-        // bierze się z zamknięć; cena bieżąca ma własną ścieżkę (live_quotes).
-        .filter((r) => r.date < today)
-        .sort((a, b) => a.date.localeCompare(b.date));
-
+      const freshData = settledDailyBars(result, today);
       if (freshData.length > 0) {
-        storeHistoricalPrices(ticker, freshData, 'yahoo');
+        await storeYahooBars(ticker, freshData, today);
         clearYahooHistoryNotFound(ticker);
       }
       if (floorProbe && !freshData.some((r) => r.date < floorProbe)) {
@@ -510,7 +604,8 @@ async function fetchYahooHistoryUncached(
     // Merge: load full range from persistent cache (now includes fresh data)
     const mergedData = loadHistoricalPrices(ticker, startDate);
     mergedData.sort((a, b) => a.date.localeCompare(b.date));
-    setCached(cacheKey, mergedData, 12 * 3600);
+    const stillWaiting = getPriceGaps(ticker).length > 0;
+    setCached(cacheKey, mergedData, stillWaiting ? GAP_RETRY_TTL_SECONDS : 12 * 3600);
     return mergedData;
   } catch (error) {
     console.error(`Yahoo history fetch failed for ${ticker}:`, error);
@@ -672,47 +767,43 @@ export async function fetchYahooHistoryDirect(
 }
 
 /**
- * Dzienne zamknięcia prosto z Yahoo, z pominięciem WSZYSTKICH warstw cache —
- * niczego nie czyta i niczego nie zapisuje. Daty i odsiew słupka trwającej
- * sesji idą tą samą regułą co w `fetchYahooHistory` (`yahoo-bar-date.ts`).
+ * Dzienne słupki prosto z Yahoo, z pominięciem WSZYSTKICH warstw cache — niczego
+ * nie czyta i niczego nie zapisuje. Daty i odsiew słupka trwającej sesji idą tą
+ * samą regułą co w `fetchYahooHistory`.
  *
  * Dla skryptów, które muszą najpierw ZOBACZYĆ serię, a dopiero potem zdecydować
- * o zapisie (`fix-yahoo-bar-dates.ts` podmienia historię w jednej transakcji
- * i tylko wtedy, gdy Yahoo odpowiedziało kompletem).
+ * o zapisie (`fix-yahoo-bar-dates.ts`, `fix-yahoo-frozen-closes.ts`).
  *
  * @param todayUtc bieżąca data UTC — wstrzykiwana, żeby testy nie czytały zegara
  * @returns `null`, gdy Yahoo nie zna symbolu albo bezpiecznik jest otwarty;
  *   błąd HTTP rzuca wyjątek (wołający sam decyduje, czy to przerywa pracę)
  */
-export async function fetchYahooDailyClosesDirect(
+export async function fetchYahooDailyBarsDirect(
   ticker: string,
   startDate: string,
   endDate: string,
   todayUtc: string = new Date().toISOString().split('T')[0],
-): Promise<Array<{ date: string; close: number }> | null> {
+): Promise<YahooDailyBar[] | null> {
   const period1 = String(Math.floor(new Date(startDate).getTime() / 1000));
   const period2 = String(Math.floor(new Date(endDate).getTime() / 1000));
-
   const result = await yahooChart(ticker, { interval: '1d', period1, period2 });
-  if (!result) return null;
+  return result ? settledDailyBars(result, todayUtc) : null;
+}
 
-  const timestamps: number[] = result.timestamp || [];
-  const closes: (number | null)[] = result.indicators?.quote?.[0]?.close || [];
-  const barTimeZone: string | undefined = result.meta?.exchangeTimezoneName;
-
+/** Jak `fetchYahooDailyBarsDirect`, ale same zamknięcia, bez zamrożonych słupków. */
+export async function fetchYahooDailyClosesDirect(
+  ticker: string,
+  startDate: string,
+  endDate: string,
+  todayUtc?: string,
+): Promise<DailyClose[] | null> {
+  const bars = await fetchYahooDailyBarsDirect(ticker, startDate, endDate, todayUtc);
+  if (!bars) return null;
   // Yahoo potrafi oddać DWA słupki tej samej sesji (zamknięty, stemplowany jej
   // początkiem, i drugi ze stemplem ostatniego notowania — zmierzone na BHP.AX).
   // Mapa po dacie zostawia późniejszy, tak jak `INSERT OR REPLACE` w historii.
-  const byDate = new Map<string, number>();
-  timestamps.forEach((ts, i) => {
-    const close = closes[i];
-    if (close == null || !isSettledYahooBar(ts, barTimeZone, todayUtc)) return;
-    byDate.set(yahooBarDate(ts, barTimeZone), close);
-  });
-
-  return [...byDate]
-    .map(([date, close]) => ({ date, close }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const byDate = new Map(splitFrozenBars(bars).real.map((r) => [r.date, r.close]));
+  return [...byDate].map(([date, close]) => ({ date, close }));
 }
 
 /**
