@@ -50,7 +50,7 @@ export function AddCompanyDialog() {
         <DialogHeader>
           <DialogTitle>Dodaj spółkę</DialogTitle>
           <DialogDescription>
-            Spółki z Twoich portfeli są na liście od razu. Tu dodasz te, które chcesz obserwować.
+            Spółki z Twoich portfeli są na liście od razu. Tu dodasz inne albo przywrócisz usunięte.
           </DialogDescription>
         </DialogHeader>
         <form

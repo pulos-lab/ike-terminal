@@ -1,22 +1,17 @@
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import type { ResearchCompany, WatchlistItem } from 'shared';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { describeError } from '@/lib/error-toast';
 import { formatNumber } from '@/lib/formatters';
-import {
-  formatChange,
-  formatMultiple,
-  peCell,
-  salesGrowthCell,
-  type MetricCell,
-} from '@/lib/research-metrics';
+import { formatChange, WATCHLIST_COLUMNS } from '@/lib/research-metrics';
 import { cn } from '@/lib/utils';
 import { CompanyDetails } from './CompanyDetails';
 import { MetricValue } from './MetricValue';
 import { Sparkline } from './Sparkline';
 
-export interface CompanyTileProps {
+/** Wspólne dla kafla i wiersza listy. */
+export interface CompanyViewProps {
   item: WatchlistItem;
   company: ResearchCompany | undefined;
   error: unknown;
@@ -27,6 +22,8 @@ export interface CompanyTileProps {
   onRemove: () => void;
   removing: boolean;
 }
+
+const TILE_METRICS = [WATCHLIST_COLUMNS.pe, WATCHLIST_COLUMNS.forwardPe, WATCHLIST_COLUMNS.sales];
 
 /** Trasy research odpowiadają pełnym zdaniem po polsku; reszta idzie przez wspólny słownik. */
 export const researchError = (error: unknown): string =>
@@ -44,7 +41,7 @@ export function CompanyTile({
   onToggle,
   onRemove,
   removing,
-}: CompanyTileProps) {
+}: CompanyViewProps) {
   const open = expanded && company != null;
   const name = company?.name || item.name;
 
@@ -94,11 +91,9 @@ export function CompanyTile({
                 <RefreshCw className={cn('h-3.5 w-3.5', retrying && 'animate-spin')} aria-hidden />
                 Spróbuj ponownie
               </Button>
-              {item.watched && (
-                <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
-                  Usuń
-                </Button>
-              )}
+              <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
+                Usuń
+              </Button>
             </div>
           </div>
         ) : (
@@ -108,17 +103,11 @@ export function CompanyTile({
     );
   }
 
-  const tileMetrics: [string, MetricCell][] = [
-    ['P/E', peCell(company)],
-    ['Forward P/E', { text: formatMultiple(company.valuation.forwardPe) }],
-    ['Sales Q/Q', salesGrowthCell(company)],
-  ];
-
   return (
     <section
       data-symbol={item.symbol}
       className={cn(
-        'scroll-mt-3 overflow-hidden rounded-xl border border-border bg-card',
+        'group relative scroll-mt-3 rounded-xl border border-border bg-card',
         open ? 'col-span-full' : 'transition-colors hover:border-muted-foreground/60',
       )}
     >
@@ -126,7 +115,7 @@ export function CompanyTile({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="block w-full cursor-pointer px-4 pb-3 pt-3.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="block w-full cursor-pointer rounded-xl px-4 pb-3 pt-3.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         {heading}
         {!open && (
@@ -135,22 +124,30 @@ export function CompanyTile({
               <Sparkline points={company.spark} />
             </span>
             <span className="grid grid-cols-3 gap-2 text-sm">
-              {tileMetrics.map(([label, cell]) => (
+              {TILE_METRICS.map(({ label, cell }) => (
                 <span key={label} className="min-w-0">
                   <span className="block text-xs text-muted-foreground">{label}</span>
-                  <MetricValue cell={cell} />
+                  <MetricValue cell={cell(company)} />
                 </span>
               ))}
             </span>
           </>
         )}
       </button>
-      {open && (
-        <CompanyDetails
-          company={company}
-          onRemove={item.watched ? onRemove : undefined}
-          removing={removing}
-        />
+      {open ? (
+        <CompanyDetails company={company} onRemove={onRemove} removing={removing} />
+      ) : (
+        // Na telefonie nie ma najechania, tam usuwa się w otwartej spółce.
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={removing}
+          aria-label={`Usuń ${name} z watchlisty`}
+          title="Usuń z watchlisty"
+          className="absolute -right-2 -top-2 hidden h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground group-focus-within:flex group-hover:flex focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden />
+        </button>
       )}
     </section>
   );

@@ -1,4 +1,5 @@
 import { penceFactor, type CheckedMetric, type ResearchCompany } from 'shared';
+import type { SortDir } from '@/hooks/useSortableData';
 import { formatDate, formatNumber } from './formatters';
 
 const NBSP = '\u00a0';
@@ -180,22 +181,74 @@ export function metricGroups(c: ResearchCompany): MetricGroup[] {
   ];
 }
 
-export type WatchlistSort = 'name' | 'day' | 'sales' | 'forwardPe' | 'earnings';
+/** Kolumna listy. Kwot tu nie ma: spółki mają różne waluty, więc nie da się ich porównać. */
+export interface WatchlistColumn {
+  label: string;
+  cell: (c: ResearchCompany) => MetricCell;
+  /** Liczba do sortowania; `null` = brak danych. */
+  value: (c: ResearchCompany) => number | null;
+  /** Kolejność po pierwszym kliknięciu nagłówka. */
+  first: SortDir;
+}
 
-/** Klucz sortowania rosnąco; `null` = brak danych, zawsze na końcu. */
-export function sortValue(c: ResearchCompany | undefined, sort: WatchlistSort): number | null {
-  if (!c) return null;
-  const descending = (v: number | null) => (v == null ? null : -v);
-  switch (sort) {
-    case 'name':
-      return 0;
-    case 'day':
-      return descending(c.dayChange);
-    case 'sales':
-      return descending(c.results.salesGrowthQuarter.value);
-    case 'forwardPe':
-      return c.valuation.forwardPe;
-    case 'earnings':
-      return c.results.nextEarnings ? Date.parse(c.results.nextEarnings) : null;
-  }
+export const WATCHLIST_COLUMNS = {
+  day: {
+    label: 'Dziś',
+    cell: (c) => change(c.dayChange, 2),
+    value: (c) => c.dayChange,
+    first: 'desc',
+  },
+  pe: { label: 'P/E', cell: peCell, value: (c) => c.valuation.pe.value, first: 'asc' },
+  forwardPe: {
+    label: 'Forward P/E',
+    cell: (c) => ({ text: formatMultiple(c.valuation.forwardPe) }),
+    value: (c) => c.valuation.forwardPe,
+    first: 'asc',
+  },
+  sales: {
+    label: 'Sales Q/Q',
+    cell: salesGrowthCell,
+    value: (c) => c.results.salesGrowthQuarter.value,
+    first: 'desc',
+  },
+  margin: {
+    label: 'Oper. Margin',
+    cell: (c) => ({ text: formatShare(c.profitability.operatingMargin) }),
+    value: (c) => c.profitability.operatingMargin,
+    first: 'desc',
+  },
+  earnings: {
+    label: 'Wyniki',
+    cell: (c) => ({ text: c.results.nextEarnings ? formatDate(c.results.nextEarnings) : '—' }),
+    value: (c) => (c.results.nextEarnings ? Date.parse(c.results.nextEarnings) : null),
+    first: 'asc',
+  },
+} as const satisfies Record<string, WatchlistColumn>;
+
+export type WatchlistColumnId = keyof typeof WATCHLIST_COLUMNS;
+
+export interface WatchlistSort {
+  by: 'name' | WatchlistColumnId;
+  dir: SortDir;
+}
+
+export const BY_NAME: WatchlistSort = { by: 'name', dir: 'asc' };
+
+interface Sortable {
+  name: string;
+  company: ResearchCompany | undefined;
+}
+
+/** Spółki bez wartości są na końcu w obu kierunkach. */
+export function compareCompanies({ by, dir }: WatchlistSort): (a: Sortable, b: Sortable) => number {
+  const sign = dir === 'asc' ? 1 : -1;
+  const byName = (a: Sortable, b: Sortable) => a.name.localeCompare(b.name, 'pl');
+  // Kolumna zapisana w przeglądarce mogła zniknąć w nowszej wersji.
+  if (by === 'name' || !(by in WATCHLIST_COLUMNS)) return (a, b) => sign * byName(a, b);
+  const value = ({ company }: Sortable) => (company ? WATCHLIST_COLUMNS[by].value(company) : null);
+  return (a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (x == null || y == null) return Number(x == null) - Number(y == null) || byName(a, b);
+    return sign * (x - y) || byName(a, b);
+  };
 }

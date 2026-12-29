@@ -1,4 +1,4 @@
-/** Watchlista = akcje z portfeli użytkownika + spółki dodane ręcznie. */
+/** Watchlista = akcje z portfeli użytkownika bez tych, które usunął, + spółki dodane ręcznie. */
 import type { PortfolioPositionsResponse, WatchlistItem } from 'shared';
 import type { WatchedCompany } from '../../db/watchlist-repo.js';
 
@@ -19,6 +19,7 @@ export async function buildWatchlist(
   portfolioIds: string[],
   watched: WatchedCompany[],
   loadPositions: (portfolioId: string) => Promise<PortfolioPositionsResponse>,
+  hidden: ReadonlySet<string> = new Set(),
 ): Promise<{ items: WatchlistItem[]; incomplete: boolean }> {
   const views = await Promise.allSettled(portfolioIds.map((id) => loadPositions(id)));
   const items = new Map<string, WatchlistItem>();
@@ -29,7 +30,7 @@ export async function buildWatchlist(
     }
     for (const position of view.value.positions) {
       const symbol = isCompany(position) ? normalizeSymbol(position.ticker) : null;
-      if (!symbol || items.has(symbol)) continue;
+      if (!symbol || items.has(symbol) || hidden.has(symbol)) continue;
       items.set(symbol, { symbol, name: position.paperName, owned: true, watched: false });
     }
   }

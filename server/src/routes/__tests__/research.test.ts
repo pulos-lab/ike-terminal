@@ -107,6 +107,28 @@ describe('watchlista', () => {
     expect(await symbols()).toEqual(['NVDA']);
   });
 
+  it('usunięta spółka z portfela nie wraca sama, a po dodaniu jest znów „z portfela”', async () => {
+    user = 'ukrywa';
+    await call('DELETE', '/watchlist/NVDA');
+    expect(await symbols()).toEqual([]);
+    snapshotGet.mockClear();
+    expect((await call('POST', '/watchlist', { symbol: 'NVDA' })).status).toBe(201);
+    expect(snapshotGet).not.toHaveBeenCalled();
+    expect((await call('GET', '/watchlist')).body.items).toEqual([
+      { symbol: 'NVDA', name: 'NVIDIA', owned: true, watched: false },
+    ]);
+  });
+
+  it('usuniętą i sprzedaną spółkę da się dodać do obserwowanych', async () => {
+    user = 'sprzedal';
+    await call('DELETE', '/watchlist/NVDA');
+    loadPositions.mockResolvedValue({ positions: [] });
+    expect((await call('POST', '/watchlist', { symbol: 'NVDA' })).status).toBe(201);
+    expect((await call('GET', '/watchlist')).body.items).toMatchObject([
+      { symbol: 'NVDA', owned: false, watched: true },
+    ]);
+  });
+
   it('nie dodaje tego, czego nie umiemy pokazać, i mówi dlaczego', async () => {
     for (const [status, code] of [
       ['unknown', 404],

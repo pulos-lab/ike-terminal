@@ -38,10 +38,38 @@ export function addToWatchlist(userId: string, company: WatchedCompany): boolean
   })();
 }
 
-export function removeFromWatchlist(userId: string, symbol: string): boolean {
+/**
+ * Usuwa spółkę z listy. Spółka z portfela wróciłaby przy następnym odczycie,
+ * bo portfel jest źródłem listy, więc zapamiętujemy, że ma się nie pokazywać.
+ */
+export function removeFromWatchlist(userId: string, symbol: string, owned: boolean): void {
+  const db = getAuthDb();
+  db.transaction(() => {
+    db.prepare('DELETE FROM research_watchlist WHERE userId = ? AND symbol = ?').run(
+      userId,
+      symbol,
+    );
+    if (owned) {
+      db.prepare(
+        'INSERT OR IGNORE INTO research_watchlist_hidden (userId, symbol) VALUES (?, ?)',
+      ).run(userId, symbol);
+    }
+  })();
+}
+
+/** Spółki z portfela, które użytkownik usunął z listy. */
+export function getHiddenCompanies(userId: string): Set<string> {
+  const rows = getAuthDb()
+    .prepare('SELECT symbol FROM research_watchlist_hidden WHERE userId = ?')
+    .all(userId) as { symbol: string }[];
+  return new Set(rows.map((r) => r.symbol));
+}
+
+/** `true`, gdy spółka była ukryta. */
+export function unhideCompany(userId: string, symbol: string): boolean {
   return (
     getAuthDb()
-      .prepare('DELETE FROM research_watchlist WHERE userId = ? AND symbol = ?')
+      .prepare('DELETE FROM research_watchlist_hidden WHERE userId = ? AND symbol = ?')
       .run(userId, symbol).changes > 0
   );
 }
