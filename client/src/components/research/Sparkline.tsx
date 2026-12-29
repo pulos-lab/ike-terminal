@@ -5,8 +5,14 @@ const H = 52;
 const PAD = 2;
 
 /** Miniatura kursu z ostatniego roku; kolor = zmiana w tym okresie. */
-export function Sparkline({ points }: { points: number[] }) {
-  if (points.length < 2) return <div className="h-[52px]" />;
+export function Sparkline({
+  points,
+  className = 'h-[52px] w-full',
+}: {
+  points: number[];
+  className?: string;
+}) {
+  if (points.length < 2) return <div className={className} />;
   const low = Math.min(...points);
   const span = Math.max(...points) - low || 1;
   const change = points[points.length - 1] / points[0] - 1;
@@ -23,7 +29,7 @@ export function Sparkline({ points }: { points: number[] }) {
       preserveAspectRatio="none"
       role="img"
       aria-label={`Kurs przez ostatni rok: ${formatChange(change)}`}
-      className={`block h-[52px] w-full ${change >= 0 ? 'text-gain' : 'text-loss'}`}
+      className={`block ${className} ${change >= 0 ? 'text-gain' : 'text-loss'}`}
     >
       <path
         d={d}

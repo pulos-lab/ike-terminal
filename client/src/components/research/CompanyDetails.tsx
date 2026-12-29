@@ -26,8 +26,7 @@ export function CompanyDetails({
   removing,
 }: {
   company: ResearchCompany;
-  /** Brak = spółka jest z portfela, nie ma czego usuwać. */
-  onRemove?: () => void;
+  onRemove: () => void;
   removing: boolean;
 }) {
   const chart = useQuery({
@@ -40,12 +39,18 @@ export function CompanyDetails({
 
   return (
     <div className="border-t border-border px-4 pb-4 pt-3">
-      <Button asChild size="sm" className="mb-3">
-        <Link to={`/app/research/valuation/${encodeURIComponent(company.symbol)}`}>
-          <Calculator aria-hidden />
-          Wyceń spółkę
-        </Link>
-      </Button>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Button asChild size="sm">
+          <Link to={`/app/research/valuation/${encodeURIComponent(company.symbol)}`}>
+            <Calculator aria-hidden />
+            Wyceń spółkę
+          </Link>
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+          Usuń z watchlisty
+        </Button>
+      </div>
       {chart.data ? (
         <PriceMarkerChart
           points={chart.data.points}
@@ -101,17 +106,9 @@ export function CompanyDetails({
           ))}
         </ul>
       )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          Kurs z {formatDate(company.priceDate)}. Kwoty w {company.currency}.
-        </p>
-        {onRemove && (
-          <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
-            <Trash2 className="h-3.5 w-3.5" aria-hidden />
-            Usuń z watchlisty
-          </Button>
-        )}
-      </div>
+      <p className="mt-4 text-xs text-muted-foreground">
+        Kurs z {formatDate(company.priceDate)}. Kwoty w {company.currency}.
+      </p>
       <details open={allOpen} className="mt-3 border-t border-border pt-2">
         <summary className="cursor-pointer py-1.5 text-sm font-semibold">Skąd dane</summary>
         <Facts

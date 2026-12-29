@@ -11,8 +11,10 @@ import { asyncHandler } from '../middleware/async-handler.js';
 import { getAllPortfolios } from '../db/portfolio-registry.js';
 import {
   addToWatchlist,
+  getHiddenCompanies,
   getWatchlist,
   removeFromWatchlist,
+  unhideCompany,
   WATCHLIST_LIMIT,
 } from '../db/watchlist-repo.js';
 import { getSavedValuation, saveValuation } from '../db/valuation-repo.js';
@@ -37,6 +39,7 @@ const list = (userId: string) =>
     getAllPortfolios(userId).map((p) => p.id),
     userId === DEMO_USER_ID ? [] : getWatchlist(userId),
     (id) => buildPositionsViewMemoized(id),
+    getHiddenCompanies(userId),
   );
 
 /**
@@ -74,6 +77,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const symbol = normalizeSymbol(req.body?.symbol);
     if (!symbol) return res.status(400).json({ error: 'Nieprawidłowy symbol.' });
+    // Usunięta spółka z portfela wraca sama, bez zajmowania miejsca wśród dodanych.
+    if (unhideCompany(req.userId!, symbol)) {
+      const { items } = await list(req.userId!);
+      if (items.some((i) => i.symbol === symbol)) return res.status(201).json({ symbol });
+    }
     const result = await getSnapshotService().get(symbol);
     if (result.status !== 'ok') {
       const [status, error] = PROBLEMS[result.status];
@@ -89,12 +97,17 @@ router.post(
 );
 
 // DELETE /api/research/watchlist/:symbol
-router.delete('/watchlist/:symbol', (req, res) => {
-  const symbol = normalizeSymbol(req.params.symbol);
-  if (!symbol) return res.status(400).json({ error: 'Nieprawidłowy symbol.' });
-  removeFromWatchlist(req.userId!, symbol);
-  res.json({ success: true });
-});
+router.delete(
+  '/watchlist/:symbol',
+  asyncHandler(async (req, res) => {
+    const symbol = normalizeSymbol(req.params.symbol);
+    if (!symbol) return res.status(400).json({ error: 'Nieprawidłowy symbol.' });
+    const { items } = await list(req.userId!);
+    const owned = items.some((i) => i.symbol === symbol && i.owned);
+    removeFromWatchlist(req.userId!, symbol, owned);
+    res.json({ success: true });
+  }),
+);
 
 // GET /api/research/company/:symbol — wszystko na kafel i jego rozwinięcie
 router.get(

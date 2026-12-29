@@ -6,49 +6,51 @@ import {
   useQueryClient,
   type Query,
 } from '@tanstack/react-query';
-import type { ResearchCompany } from 'shared';
+import { LayoutGrid, List } from 'lucide-react';
+import { toast } from 'sonner';
+import type { ResearchCompany, WatchlistItem } from 'shared';
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { QueryErrorState } from '@/components/ui/query-error-state';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api-client';
 import { errorToast } from '@/lib/error-toast';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import { untilQuoteRefresh } from '@/lib/quote-refresh';
-import { sortValue, type WatchlistSort } from '@/lib/research-metrics';
+import { BY_NAME, compareCompanies, type WatchlistSort } from '@/lib/research-metrics';
 import { useLocalStorage } from '@/lib/use-local-storage';
 import { cn } from '@/lib/utils';
 import { AddCompanyDialog } from './AddCompanyDialog';
-import { CompanyTile } from './CompanyTile';
+import { CompanyTable } from './CompanyTable';
+import { CompanyTile, type CompanyViewProps } from './CompanyTile';
 
 const FILTERS = [
   ['all', 'Wszystkie'],
   ['owned', 'W portfelu'],
-  ['watched', 'Obserwowane'],
+  ['other', 'Spoza portfela'],
 ] as const;
 type Filter = (typeof FILTERS)[number][0];
 
-const SORTS: [WatchlistSort, string][] = [
-  ['name', 'Nazwa'],
-  ['day', 'Zmiana dziś'],
-  ['sales', 'Sales Q/Q'],
-  ['forwardPe', 'Forward P/E'],
-  ['earnings', 'Najbliższe wyniki'],
-];
+const VIEWS = [
+  ['tiles', 'Kafle', LayoutGrid],
+  ['list', 'Lista', List],
+] as const;
+type View = (typeof VIEWS)[number][0];
+
+const SEGMENTS = 'flex rounded-lg bg-muted p-0.5';
+const segment = (active: boolean) =>
+  cn(
+    'h-8 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors',
+    active ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground',
+  );
 
 export function WatchlistPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [sort, setSort] = useLocalStorage<WatchlistSort>('watchlist-sort', 'name');
+  const [view, setView] = useLocalStorage<View>('watchlist-view', 'tiles');
+  const [sort, setSort] = useLocalStorage<WatchlistSort>('watchlist-list-sort', BY_NAME);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const watchlist = useQuery({ queryKey: QUERY_KEYS.watchlist, queryFn: api.getWatchlist });
   const items = useMemo(() => watchlist.data?.items ?? [], [watchlist.data]);
@@ -64,19 +66,30 @@ export function WatchlistPage() {
     })),
   });
 
+  const reload = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.watchlist });
+  const restore = useMutation({
+    mutationFn: api.addToWatchlist,
+    onSuccess: reload,
+    onError: (err) => errorToast('Nie udało się przywrócić spółki', err),
+  });
   const remove = useMutation({
-    mutationFn: api.removeFromWatchlist,
-    onSuccess: () => {
-      setExpanded(null);
-      return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.watchlist });
+    mutationFn: ({ symbol }: WatchlistItem) => api.removeFromWatchlist(symbol),
+    onSuccess: (_, { symbol, name, owned }) => {
+      setExpanded((s) => (s === symbol ? null : s));
+      toast(`Usunięto z watchlisty: ${name}`, {
+        description: owned ? 'Pozycja w portfelu zostaje bez zmian.' : undefined,
+        action: { label: 'Cofnij', onClick: () => restore.mutate(symbol) },
+      });
+      return reload();
     },
     onError: (err) => errorToast('Nie udało się usunąć spółki', err),
   });
 
-  // Rozwinięty kafel przeskakuje do własnego wiersza — bez tego ucieka sprzed oczu.
+  // Rozwinięty kafel przeskakuje do własnego wiersza, a w liście zamyka się poprzednia
+  // spółka — bez przewinięcia otwarta uciekałaby sprzed oczu.
   useEffect(() => {
     if (!expanded) return;
-    gridRef.current
+    listRef.current
       ?.querySelector(`[data-symbol="${CSS.escape(expanded)}"]`)
       ?.scrollIntoView?.({ block: 'start' });
   }, [expanded]);
@@ -93,17 +106,28 @@ export function WatchlistPage() {
   }
 
   const needle = search.trim().toLowerCase();
-  const visible = items
-    .map((item, i) => ({ item, query: companies[i], name: companies[i]?.data?.name || item.name }))
+  // Bez spółek spoza portfela nie ma czego filtrować.
+  const mixed = items.some((i) => i.owned) && items.some((i) => !i.owned);
+  const rows: CompanyViewProps[] = items
+    .map((item, i) => ({ item, query: companies[i], company: companies[i]?.data }))
+    .map((row) => ({ ...row, name: row.company?.name || row.item.name }))
     .filter(
       ({ item, name }) =>
-        (filter === 'all' || (filter === 'owned') === item.owned) &&
+        (!mixed || filter === 'all' || (filter === 'owned') === item.owned) &&
         `${name} ${item.name} ${item.symbol}`.toLowerCase().includes(needle),
     )
-    .sort((a, b) => {
-      const [x, y] = [a, b].map(({ query }) => sortValue(query?.data, sort) ?? Infinity);
-      return (x === y ? 0 : x - y) || a.name.localeCompare(b.name, 'pl');
-    });
+    .sort(compareCompanies(view === 'list' ? sort : BY_NAME))
+    .map(({ item, query, company, name }) => ({
+      item,
+      company,
+      error: company ? null : query?.error,
+      retrying: query?.isFetching ?? false,
+      onRetry: () => query?.refetch(),
+      expanded: expanded === item.symbol,
+      onToggle: () => setExpanded((s) => (s === item.symbol ? null : item.symbol)),
+      onRemove: () => remove.mutate({ ...item, name }),
+      removing: remove.isPending,
+    }));
 
   return (
     <div className="space-y-4">
@@ -118,40 +142,40 @@ export function WatchlistPage() {
             aria-label="Szukaj na liście"
             className="h-9 w-full md:w-44"
           />
-          <div
-            role="group"
-            aria-label="Które spółki"
-            className="flex flex-1 rounded-lg bg-muted p-0.5 md:flex-none"
-          >
-            {FILTERS.map(([id, label]) => (
+          {mixed && (
+            <div
+              role="group"
+              aria-label="Które spółki"
+              className={cn(SEGMENTS, 'w-full md:w-auto')}
+            >
+              {FILTERS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filter === id}
+                  onClick={() => setFilter(id)}
+                  className={cn(segment(filter === id), 'flex-1')}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="group" aria-label="Widok" className={SEGMENTS}>
+            {VIEWS.map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
-                aria-pressed={filter === id}
-                onClick={() => setFilter(id)}
-                className={cn(
-                  'h-8 flex-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors',
-                  filter === id
-                    ? 'bg-primary/15 text-primary'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
+                aria-pressed={view === id}
+                aria-label={label}
+                title={label}
+                onClick={() => setView(id)}
+                className={segment(view === id)}
               >
-                {label}
+                <Icon className="h-4 w-4" aria-hidden />
               </button>
             ))}
           </div>
-          <Select value={sort} onValueChange={(v) => setSort(v as WatchlistSort)}>
-            <SelectTrigger className="h-9 w-40 flex-1 md:flex-none" aria-label="Kolejność">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORTS.map(([id, label]) => (
-                <SelectItem key={id} value={id}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <AddCompanyDialog />
         </div>
       </div>
@@ -166,31 +190,23 @@ export function WatchlistPage() {
         <div className="flex justify-center py-16">
           <LoadingSpinner />
         </div>
-      ) : visible.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
           {items.length === 0
             ? 'Lista jest pusta. Dodaj pierwszą spółkę albo zaimportuj portfel.'
             : 'Żadna spółka nie pasuje do wyboru.'}
         </p>
       ) : (
-        <div
-          ref={gridRef}
-          className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-3.5"
-        >
-          {visible.map(({ item, query }) => (
-            <CompanyTile
-              key={item.symbol}
-              item={item}
-              company={query?.data}
-              error={query?.data ? null : query?.error}
-              retrying={query?.isFetching ?? false}
-              onRetry={() => query?.refetch()}
-              expanded={expanded === item.symbol}
-              onToggle={() => setExpanded((s) => (s === item.symbol ? null : item.symbol))}
-              onRemove={() => remove.mutate(item.symbol)}
-              removing={remove.isPending}
-            />
-          ))}
+        <div ref={listRef}>
+          {view === 'list' ? (
+            <CompanyTable rows={rows} sort={sort} onSort={setSort} />
+          ) : (
+            <div className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-3.5">
+              {rows.map((row) => (
+                <CompanyTile key={row.item.symbol} {...row} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

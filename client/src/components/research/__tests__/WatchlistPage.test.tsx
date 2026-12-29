@@ -10,6 +10,9 @@ vi.mock('@/components/shared/PriceMarkerChart', () => ({
   PriceMarkerChart: ({ ariaLabel }: { ariaLabel: string }) => <div>{ariaLabel}</div>,
 }));
 
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast }));
+
 // W środowisku testowym `localStorage` bywa atrapą Node'a bez metod (jak w use-theme.test.ts).
 const stored = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -124,6 +127,7 @@ const names = () =>
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  toast.mockClear();
   stored.clear();
   vi.spyOn(api, 'getWatchlist').mockResolvedValue({
     items: [
@@ -146,7 +150,7 @@ beforeEach(() => {
 describe('WatchlistPage', () => {
   it('po rozwinięciu spółki podaje źródła danych', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /Alfa/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Alfa/ }));
     expect(await screen.findByText('Skąd dane')).toBeTruthy();
     expect(screen.getByText('SEC, na 23.10.2026')).toBeTruthy();
   });
@@ -158,40 +162,80 @@ describe('WatchlistPage', () => {
     expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
   });
 
-  it('sortuje po Forward P/E, a spółki bez wartości daje na koniec', async () => {
-    localStorage.setItem('watchlist-sort', JSON.stringify('forwardPe'));
+  it('na liście sortuje kliknięcie nagłówka, a spółki bez wartości są na końcu', async () => {
     renderPage();
     await screen.findByText('strata');
+    fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
+    const header = () => screen.getByRole('columnheader', { name: 'Forward P/E' });
+    fireEvent.click(within(header()).getByRole('button'));
     expect(names()).toEqual(['Gamma', 'Alfa', 'Beta']);
+    fireEvent.click(within(header()).getByRole('button'));
+    expect(header().getAttribute('aria-sort')).toBe('descending');
+    expect(names()).toEqual(['Alfa', 'Gamma', 'Beta']);
+
+    // Kafle nie mają nagłówków, więc zawsze stoją po nazwie.
+    fireEvent.click(screen.getByRole('button', { name: 'Kafle' }));
+    expect(names()).toEqual(['Alfa', 'Beta', 'Gamma']);
+  });
+
+  it('wiersz listy otwiera spółkę, a jego kosz tylko ją usuwa', async () => {
+    localStorage.setItem('watchlist-view', JSON.stringify('list'));
+    const remove = vi.spyOn(api, 'removeFromWatchlist').mockResolvedValue({ success: true });
+    renderPage();
+    await screen.findByText('strata');
+    fireEvent.click(screen.getByRole('button', { name: /^Alfa/ }));
+    expect(screen.getByText('EV/EBITDA')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Alfa/ }));
+    expect(screen.queryByText('EV/EBITDA')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń Alfa z watchlisty' }));
+    await waitFor(() => expect(remove.mock.calls[0][0]).toBe('AAA'));
+    expect(screen.queryByText('EV/EBITDA')).toBeNull();
   });
 
   it('filtruje i szuka po nazwie oraz symbolu', async () => {
     renderPage();
     await screen.findByText('strata');
-    fireEvent.click(screen.getByRole('button', { name: 'Obserwowane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Spoza portfela' }));
     expect(names()).toEqual(['Beta']);
     fireEvent.click(screen.getByRole('button', { name: 'Wszystkie' }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ccc' } });
     expect(names()).toEqual(['Gamma']);
   });
 
-  it('po kliknięciu pokazuje wskaźniki; usunąć można tylko dodaną spółkę', async () => {
+  it('bez spółek spoza portfela nie pokazuje filtra', async () => {
+    vi.spyOn(api, 'getWatchlist').mockResolvedValue({
+      items: [{ symbol: 'AAA', name: 'Alfa', owned: true, watched: false }],
+      limit: 50,
+      incomplete: false,
+    });
+    renderPage();
+    await screen.findByRole('button', { name: /^Alfa/ });
+    expect(screen.queryByRole('group', { name: 'Które spółki' })).toBeNull();
+  });
+
+  it('po kliknięciu pokazuje wskaźniki; usunąć można też spółkę z portfela i to cofnąć', async () => {
     const remove = vi.spyOn(api, 'removeFromWatchlist').mockResolvedValue({ success: true });
     renderPage();
     await screen.findByText('strata');
-    fireEvent.click(screen.getByRole('button', { name: /Alfa/ }));
-    const alfa = screen.getByRole('button', { name: /Alfa/ }).closest('section')!;
+    fireEvent.click(screen.getByRole('button', { name: /^Alfa/ }));
+    const alfa = screen.getByRole('button', { name: /^Alfa/ }).closest('section')!;
     expect(within(alfa).getByText('EV/EBITDA')).toBeTruthy();
     expect(within(alfa).getByRole('link', { name: 'Wyceń spółkę' }).getAttribute('href')).toBe(
       '/app/research/valuation/AAA',
     );
     expect(within(alfa).getByText(/3,40\sbln/)).toBeTruthy();
     expect(within(alfa).queryByText('Short Float')).toBeNull();
-    expect(within(alfa).queryByRole('button', { name: /Usuń/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Beta/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Usuń z watchlisty/ }));
-    await waitFor(() => expect(remove.mock.calls[0][0]).toBe('BBB'));
+    const restore = vi.spyOn(api, 'addToWatchlist').mockResolvedValue({ symbol: 'AAA' });
+    fireEvent.click(within(alfa).getByRole('button', { name: 'Usuń z watchlisty' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(remove.mock.calls[0][0]).toBe('AAA');
+    const [message, options] = toast.mock.calls[0];
+    expect(message).toBe('Usunięto z watchlisty: Alfa');
+    expect(options.description).toMatch(/Pozycja w portfelu zostaje/);
+    options.action.onClick();
+    await waitFor(() => expect(restore.mock.calls[0][0]).toBe('AAA'));
   });
 
   it('błąd jednej spółki zostaje w jej kaflu', async () => {

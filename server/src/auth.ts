@@ -92,6 +92,13 @@ db.exec(`
     PRIMARY KEY (userId, symbol)
   );
 
+  CREATE TABLE IF NOT EXISTS "research_watchlist_hidden" (
+    userId TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (userId, symbol)
+  );
+
   CREATE TABLE IF NOT EXISTS "research_valuation" (
     userId TEXT NOT NULL,
     symbol TEXT NOT NULL,
