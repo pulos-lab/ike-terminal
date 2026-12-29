@@ -96,7 +96,7 @@ export function PortfolioPositionCardMobile({
             ) : (
               <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
             )}
-            <span className="font-mono font-semibold text-sm truncate">{position.ticker}</span>
+            <span className="font-semibold text-sm truncate">{position.ticker}</span>
             <CategoryBadge category={position.category} />
             <EarningsBadge earnings={earningsInfo} size="sm" stopPropagation />
             {splitInfo && splitLabel && (

@@ -146,16 +146,23 @@ export function TodayPanel({ history, benchmark, benchmarkLabel }: TodayPanelPro
       <CardContent className="space-y-5">
         <div className="grid grid-cols-1 gap-x-10 gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,17rem)] md:items-end">
           <div className="min-w-0">
-            {/* Kwota i plakietka w osobnych elementach flex z odstępem — przy
-                dłuższej kwocie plakietka zawija się pod spód zamiast na nią wchodzić. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {/* Kwota neutralna, kolor niesie procent (bez procentu — kwota). Osobne
+                elementy flex: przy dłuższej kwocie procent zawija się pod spód. */}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span
-                className="text-3xl font-semibold leading-tight tracking-tight tabular-nums"
-                style={{ color: directionColor(dayView.amount) }}
+                className="text-2xl font-semibold tracking-tight tabular-nums"
+                style={dayView.pct === null ? { color: directionColor(dayView.amount) } : undefined}
               >
                 {signed(dayView.amount, dayView.currency)}
               </span>
-              {dayView.pct !== null && <PctPill value={dayView.pct} />}
+              {dayView.pct !== null && (
+                <span
+                  className="text-base font-medium tabular-nums"
+                  style={{ color: directionColor(dayView.pct) }}
+                >
+                  {formatDayPct(dayView.pct)}
+                </span>
+              )}
             </div>
             {notes && <p className="mt-1 text-[11px] text-muted-foreground">{notes}</p>}
           </div>
@@ -229,18 +236,6 @@ function formatDayPct(value: number | null | undefined): string {
 /** Kwota ze znakiem; minus dostawia formatter, plus trzeba dopisać. */
 function signed(amount: number, currency: string): string {
   return `${amount > 0 ? '+' : ''}${formatCurrency(amount, currency)}`;
-}
-
-function PctPill({ value }: { value: number }) {
-  const color = directionColor(value);
-  return (
-    <span
-      className="rounded-full px-2.5 py-0.5 text-base font-semibold tabular-nums"
-      style={{ color, backgroundColor: wash(color, 16) }}
-    >
-      {formatDayPct(value)}
-    </span>
-  );
 }
 
 /**

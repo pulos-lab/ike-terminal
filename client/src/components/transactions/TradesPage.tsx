@@ -347,7 +347,7 @@ export function TradesPage() {
                                     : undefined
                                 }
                               >
-                                <TableCell className="font-mono font-medium">
+                                <TableCell className="font-medium">
                                   <div className="flex items-center gap-1">
                                     {isMultiLot &&
                                       (isExpanded ? (
@@ -415,7 +415,7 @@ export function TradesPage() {
                               {isExpanded &&
                                 lots.map((lot, j) => (
                                   <TableRow key={`${pos.ticker}-lot-${j}`} className="bg-muted/30">
-                                    <TableCell className="font-mono text-muted-foreground pl-9 text-sm">
+                                    <TableCell className="text-muted-foreground pl-9 text-sm">
                                       └ lot {j + 1}
                                     </TableCell>
                                     <TableCell className="text-right text-muted-foreground">

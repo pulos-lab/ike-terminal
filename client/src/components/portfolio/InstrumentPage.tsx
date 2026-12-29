@@ -65,7 +65,7 @@ export function InstrumentPage() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <h1 className="flex items-center gap-2 min-w-0 text-lg font-semibold">
-          <span className="font-mono">{ticker}</span>
+          <span>{ticker}</span>
           {position && <CategoryBadge category={position.category} />}
           <span className="truncate text-sm font-normal text-muted-foreground">{name}</span>
         </h1>

@@ -198,9 +198,7 @@ function LegRow({
   const isShort = pos.shares < 0;
   return (
     <TableRow className={indent ? 'bg-muted/30' : undefined}>
-      <TableCell
-        className={`font-mono font-medium whitespace-nowrap ${indent ? 'pl-9 text-sm' : ''}`}
-      >
+      <TableCell className={`font-medium whitespace-nowrap ${indent ? 'pl-9 text-sm' : ''}`}>
         {indent && <span className="text-muted-foreground mr-1">└</span>}
         {legLabel(pos)}
         {isShort && (
@@ -339,7 +337,7 @@ export function PortfolioOptionsCard({
                           }
                         }}
                       >
-                        <TableCell className="font-mono font-medium whitespace-nowrap">
+                        <TableCell className="font-medium whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">
                             {isOpen ? (
                               <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />

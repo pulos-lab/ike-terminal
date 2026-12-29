@@ -147,7 +147,6 @@ export function AddDividendDialog({
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value.toUpperCase())}
                 placeholder="np. AAPL"
-                className="font-mono"
                 aria-invalid={!!fieldError('ticker')}
               />
               <FieldError error={fieldError('ticker')} />

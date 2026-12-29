@@ -4,6 +4,7 @@ import { api } from '@/lib/api-client';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import { countPl, formatNumber, formatPercent, formatPLN, pluralPl } from '@/lib/formatters';
 import { plColor } from '@/components/ui/pl-badge';
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { cn } from '@/lib/utils';
 import { groupClosedTrades, lotCostBasis } from '@/lib/closed-trades-grouping';
 import type { Position } from 'shared';
@@ -155,7 +156,7 @@ function OpenTilesView({ positions }: { positions: Position[] }) {
       <Tile
         label="P/L niezrealizowany"
         value={formatPLN(stats.totalPL)}
-        valueClass={plColor(stats.totalPL)}
+        valueClass={stats.invested > 0 ? undefined : plColor(stats.totalPL)}
         sub={stats.invested > 0 ? formatPercent(stats.plPct) : undefined}
         subClass={plColor(stats.plPct)}
       />
@@ -184,12 +185,12 @@ function BestWorstTile({ best, worst }: { best: Position | null; worst: Position
       <dl className="space-y-0.5">
         {[best, worst].map((p) => (
           <div key={p.ticker} className="flex items-baseline justify-between gap-2">
-            <dt className="min-w-0 truncate font-mono text-xs font-semibold">
+            <dt className="min-w-0 truncate text-xs font-semibold">
               {displayOptionTicker(p.ticker)}
             </dt>
             <dd
               className={cn(
-                'shrink-0 text-sm font-bold tabular-nums tracking-tight',
+                'shrink-0 text-sm font-medium tabular-nums tracking-tight',
                 plColor(p.profitLossPct),
               )}
             >
@@ -298,7 +299,10 @@ function ClosedTilesView({
       <Tile
         label="P/L zrealizowany"
         value={formatPLN(stats.totalPnl)}
-        valueClass={plColor(stats.totalPnl)}
+        // Dopisek bywa bez koloru (pominięte pozycje) albo bez procentu — wtedy kwota.
+        valueClass={
+          stats.unconvertible > 0 || stats.pnlPct === 0 ? plColor(stats.totalPnl) : undefined
+        }
         sub={
           [
             stats.pnlPct !== 0 ? formatPercent(stats.pnlPct) : '',
@@ -350,9 +354,7 @@ function Tile({ label, value, valueClass, sub, subClass }: TileProps) {
   return (
     <div className="rounded-xl bg-card border border-border px-3 py-2.5 md:px-4 md:py-3">
       <p className="text-xs font-medium text-muted-foreground mb-1">{label}</p>
-      <p className={cn('text-sm md:text-base font-bold tabular-nums tracking-tight', valueClass)}>
-        {value}
-      </p>
+      <p className={cn(TILE_NUMBER, valueClass)}>{value}</p>
       {sub && (
         <p className={cn('text-[10px] md:text-xs text-muted-foreground mt-0.5', subClass)}>{sub}</p>
       )}

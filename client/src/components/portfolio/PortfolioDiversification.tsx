@@ -1,3 +1,4 @@
+import { TILE_NUMBER } from '@/lib/number-styles';
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTheme } from '@/lib/use-theme';
@@ -472,7 +473,7 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   return (
     <div className="rounded-lg border bg-card p-3 text-center">
       <div className="text-xs text-muted-foreground mb-1">{label}</div>
-      <div className="text-lg font-bold">{value}</div>
+      <div className={TILE_NUMBER}>{value}</div>
       {sub && <div className="text-xs text-muted-foreground mt-0.5">{sub}</div>}
     </div>
   );

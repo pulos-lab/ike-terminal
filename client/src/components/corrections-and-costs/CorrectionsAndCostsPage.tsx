@@ -350,11 +350,7 @@ const SOURCE_SHORT_LABELS: Record<string, string> = {
  */
 function SourceBadge({ source }: { source: string }) {
   if (source === 'manual') {
-    return (
-      <Badge variant="secondary" className="text-xs bg-info/10 text-info">
-        ręczna
-      </Badge>
-    );
+    return <Badge variant="muted">Ręczne</Badge>;
   }
   return (
     <span className="text-xs text-muted-foreground whitespace-nowrap">
@@ -748,14 +744,14 @@ export function CorrectionsAndCostsPage() {
                         onToggle={() => toggleCA(a.id)}
                         headerLeft={
                           <>
-                            <span className="font-mono font-semibold text-sm truncate">
+                            <span className="font-semibold text-sm truncate">
                               {a.ticker ?? '—'}
                             </span>
                             <SubkindBadge subkind={a.subkind} />
                           </>
                         }
                         headerRight={
-                          <span className="font-mono font-semibold text-sm tabular-nums shrink-0">
+                          <span className="font-semibold text-sm tabular-nums shrink-0">
                             {formatCurrency(a.amount, a.currency)}
                           </span>
                         }
@@ -815,11 +811,11 @@ export function CorrectionsAndCostsPage() {
                           <TableCell>
                             <SubkindBadge subkind={a.subkind} />
                           </TableCell>
-                          <TableCell className="font-mono text-xs">{a.ticker ?? '—'}</TableCell>
+                          <TableCell className="font-medium">{a.ticker ?? '—'}</TableCell>
                           <TableCell className="text-sm whitespace-normal min-w-40">
                             {a.description}
                           </TableCell>
-                          <TableCell className="text-right font-mono tabular-nums">
+                          <TableCell className="text-right tabular-nums">
                             {formatCurrency(a.amount, a.currency)}
                           </TableCell>
                           <TableCell>
@@ -833,7 +829,7 @@ export function CorrectionsAndCostsPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="ml-1 text-destructive hover:text-destructive"
+                              className="ml-1 text-muted-foreground hover:text-destructive"
                               onClick={() => setDeletingCA(a)}
                             >
                               <Trash2 className="h-3 w-3" />
@@ -876,7 +872,7 @@ export function CorrectionsAndCostsPage() {
                           onToggle={() => toggleCA(a.id)}
                           headerLeft={
                             <>
-                              <span className="font-mono font-semibold text-sm truncate">
+                              <span className="font-semibold text-sm truncate">
                                 {a.ticker ?? '—'}
                               </span>
                               <SubkindBadge subkind={a.subkind} />
@@ -884,7 +880,7 @@ export function CorrectionsAndCostsPage() {
                           }
                           headerRight={
                             <span
-                              className={`font-mono font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
+                              className={`font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
                             >
                               {formatCurrency(a.amount, a.currency)}
                             </span>
@@ -938,12 +934,12 @@ export function CorrectionsAndCostsPage() {
                             <TableCell>
                               <SubkindBadge subkind={a.subkind} />
                             </TableCell>
-                            <TableCell className="font-mono text-xs">{a.ticker ?? '—'}</TableCell>
+                            <TableCell className="font-medium">{a.ticker ?? '—'}</TableCell>
                             <TableCell className="text-sm whitespace-normal min-w-40">
                               {a.description}
                             </TableCell>
                             <TableCell
-                              className={`text-right font-mono tabular-nums ${
+                              className={`text-right tabular-nums ${
                                 a.amount < 0 ? 'text-loss' : a.amount > 0 ? 'text-gain' : ''
                               }`}
                             >
@@ -958,7 +954,7 @@ export function CorrectionsAndCostsPage() {
                                 <Button
                                   size="icon"
                                   variant="ghost"
-                                  className="h-7 w-7 text-destructive"
+                                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
                                   onClick={() => setDeletingCA(a)}
                                   aria-label="Usuń zdarzenie"
                                 >
@@ -1081,7 +1077,7 @@ export function CorrectionsAndCostsPage() {
                         <>
                           <CostCategoryBadge category={vCat} />
                           {c.ticker && (
-                            <span className="font-mono text-[11px] text-muted-foreground truncate">
+                            <span className="text-[11px] text-muted-foreground truncate">
                               {c.ticker}
                             </span>
                           )}
@@ -1089,7 +1085,7 @@ export function CorrectionsAndCostsPage() {
                       }
                       headerRight={
                         <span
-                          className={`font-mono font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
+                          className={`font-semibold text-sm tabular-nums shrink-0 ${amountColor}`}
                         >
                           {formatCurrency(c.amount, c.currency)}
                         </span>
@@ -1147,7 +1143,7 @@ export function CorrectionsAndCostsPage() {
                           {c.description}
                         </TableCell>
                         <TableCell
-                          className={`text-right font-mono tabular-nums ${
+                          className={`text-right tabular-nums ${
                             c.amount < 0 ? 'text-loss' : c.amount > 0 ? 'text-gain' : ''
                           }`}
                         >
@@ -1161,7 +1157,7 @@ export function CorrectionsAndCostsPage() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7 text-destructive"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
                               onClick={() => setDeletingCost(c)}
                               aria-label="Usuń koszt"
                               disabled={deleteCostMut.isPending}

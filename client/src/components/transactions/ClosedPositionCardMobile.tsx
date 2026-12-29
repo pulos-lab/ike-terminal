@@ -27,9 +27,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[10px] uppercase tracking-wider text-muted-foreground/70 font-semibold mt-2 first:mt-0">
-      {children}
-    </div>
+    <div className="text-xs font-medium text-muted-foreground mt-2 first:mt-0">{children}</div>
   );
 }
 
@@ -97,12 +95,9 @@ export function ClosedPositionCardMobile({
               <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
             )}
             {group.spreadLabel ? (
-              <span className="font-mono font-semibold text-sm truncate">{group.spreadLabel}</span>
+              <span className="font-semibold text-sm truncate">{group.spreadLabel}</span>
             ) : (
-              <TickerLabel
-                ticker={group.ticker}
-                className="font-mono font-semibold text-sm truncate"
-              />
+              <TickerLabel ticker={group.ticker} className="font-semibold text-sm truncate" />
             )}
             <CategoryBadge category={category} />
             {anyShort && (
@@ -204,7 +199,7 @@ export function ClosedPositionCardMobile({
                     key={j}
                     className="flex items-center justify-between gap-2 text-muted-foreground"
                   >
-                    <span className="font-mono tabular-nums truncate">
+                    <span className="tabular-nums truncate">
                       └ {formatQuantity(trade.quantity)} szt. · {formatNumber(trade.buyPrice)} →{' '}
                       {formatNumber(trade.sellPrice)} · {trade.holdingDays}d
                       {trade.isShort && (
