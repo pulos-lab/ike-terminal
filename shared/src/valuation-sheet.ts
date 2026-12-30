@@ -2,11 +2,11 @@
  * Arkusz wyceny spółki: dane z serwera, propozycje założeń i to, co użytkownik
  * wpisał sam. Kwoty w walucie `currency` i pełnych jednostkach, procenty jako ułamki.
  */
-import type { DataSource } from './research.js';
+import type { BrokerRecommendation, DataSource } from './research.js';
 import { valueCompany, type ValuationInputs, type ValuationResult } from './valuation.js';
 
 type Maybe = number | null;
-/** Wariant niski, bazowy, wysoki — w prognozach: minimum, średnia, maksimum. */
+/** Wariant pesymistyczny, bazowy, optymistyczny — w prognozach: minimum, średnia, maksimum. */
 export type Triple<T = Maybe> = [T, T, T];
 
 export const SCENARIO_FIELDS = [
@@ -73,7 +73,13 @@ export interface ValuationSheet {
     /** `latest` = najnowsza rekomendacja, o ile źródło podaje daty. */
     priceTarget: { values: Triple<number>; analysts: number; latest: string | null } | null;
     /** Ceny docelowe z rekomendacji polskich domów maklerskich. */
-    brokerTarget: { values: Triple<number>; brokers: number; latest: string } | null;
+    brokerTarget: {
+      values: Triple<number>;
+      brokers: number;
+      latest: string;
+      /** Rekomendacje, z których jest średnia, od najnowszej. */
+      items: (BrokerRecommendation & { target: number })[];
+    } | null;
   };
   hints: {
     /** Marża, przy której wychodzi średni EPS analityków, w dwóch pierwszych latach. */

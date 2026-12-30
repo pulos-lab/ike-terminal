@@ -10,6 +10,7 @@ import {
   plain,
   SCENARIOS,
   sheetTools,
+  UNDERLINE,
   type Index,
   type SheetProps,
 } from './sheet-ui';
@@ -19,7 +20,6 @@ type Cells = [ReactNode, ReactNode, ReactNode, ReactNode];
 
 const GROWTH = ['growth1', 'growth2', 'growth3'] as const satisfies ScenarioField[];
 const MARGIN = ['margin1', 'margin2', 'margin3'] as const satisfies ScenarioField[];
-const UNDERLINE = 'underline decoration-muted-foreground decoration-dotted underline-offset-4';
 
 /** Lata w kolumnach; przy każdym wskaźniku prognoza analityków i trzy warianty. */
 export function ForecastTable(props: SheetProps) {
@@ -53,10 +53,10 @@ export function ForecastTable(props: SheetProps) {
           Brak prognoz analityków dla tej spółki. Wpisz własne założenia.
         </p>
       )}
-      <table className="w-full min-w-[532px] table-fixed border-separate border-spacing-0 text-right text-sm tabular-nums md:min-w-[620px]">
+      <table className="w-full min-w-[520px] table-fixed border-separate border-spacing-0 text-right text-sm tabular-nums md:min-w-[620px]">
         <colgroup>
           <col className="w-24 md:w-[21%]" />
-          <col className="w-20 md:w-[16%]" />
+          <col className="w-[92px] md:w-[16%]" />
           <col span={4} />
         </colgroup>
         <thead className="text-[13px]">
@@ -184,7 +184,7 @@ export function ForecastTable(props: SheetProps) {
 
 const CELL = 'px-[5px] py-1 md:px-2';
 const SCENARIO_CELL =
-  'sticky left-24 border-l border-border bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] py-1 pl-2.5 pr-1 text-left font-normal md:static md:pl-3.5';
+  'sticky left-24 border-l border-border bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] py-1 pl-2 pr-1 text-left text-xs font-normal md:static md:pl-3.5 md:text-sm';
 const END_CELL = cn(CELL, 'border-l border-border bg-muted/40 pr-3 md:pr-[18px]');
 const AVERAGE = 'Analitycy, średnia';
 const NONE = <span className="text-xs text-muted-foreground">brak prognoz</span>;
@@ -200,7 +200,7 @@ function Group({
   unit: string;
   note: string | null;
   analysts?: { label: ReactNode; cells: ReactNode[] } | null;
-  /** Wariant niski, bazowy i wysoki. */
+  /** Wariant pesymistyczny, bazowy i optymistyczny. */
   rows: ReactNode[][];
 }) {
   const all = [

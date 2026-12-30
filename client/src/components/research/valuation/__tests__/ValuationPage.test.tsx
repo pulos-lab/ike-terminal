@@ -158,7 +158,7 @@ describe('ValuationPage', () => {
     fireEvent.blur(field('Kurs'));
     expect(field('Kurs').value).toBe('10,00');
     fireEvent.click(screen.getByRole('button', { name: 'Wyczyść żółte' }));
-    expect(field('P/E na koniec, niski').value).toBe('');
+    expect(field('P/E na koniec, pesymistyczny').value).toBe('');
     expect(baseReturn()).toBe('—');
     fireEvent.click(screen.getByRole('button', { name: 'Wstaw propozycje' }));
     expect(baseReturn()).toBe('100,0%');
@@ -180,13 +180,13 @@ describe('ValuationPage', () => {
   it('Enter przechodzi do następnego pola', async () => {
     renderPage();
     await screen.findByText('Mało analityków.');
-    field('P/E na koniec, niski').focus();
-    fireEvent.keyDown(field('P/E na koniec, niski'), { key: 'Enter' });
-    expect(document.activeElement).toBe(field('Wolna gotówka rocznie, niski'));
+    field('P/E na koniec, pesymistyczny').focus();
+    fireEvent.keyDown(field('P/E na koniec, pesymistyczny'), { key: 'Enter' });
+    expect(document.activeElement).toBe(field('Wolna gotówka rocznie, pesymistyczny'));
     // Także między tabelami.
-    field('Marża operacyjna na koniec, wysoki').focus();
+    field('Marża operacyjna na koniec, optymistyczny').focus();
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
-    expect(document.activeElement).toBe(field('P/E na koniec, niski'));
+    expect(document.activeElement).toBe(field('P/E na koniec, pesymistyczny'));
   });
 
   it('przy średniej analityków dymek podaje zakres, liczbę osób i źródło', async () => {
@@ -229,6 +229,28 @@ describe('ValuationPage', () => {
     expect(field('P/E na koniec, bazowy').value).toBe('20,0');
     expect(field('Kurs').value).toBe('20,00');
     expect(screen.getByRole('button', { name: 'Kurs: Przywróć dane: 10,00' })).toBeTruthy();
+  });
+
+  it('przy cenie docelowej domów maklerskich dymek wymienia, kto co zalecił', async () => {
+    const base = response();
+    const [a, b] = [
+      { broker: 'Dom A', date: '2026-11-26', rating: 'Sprzedaj', target: 80, priceAtIssue: 110.08 },
+      { broker: 'Dom B', date: '2026-07-30', rating: 'Kupuj', target: 120, priceAtIssue: null },
+    ];
+    base.sheet!.forecasts.brokerTarget = {
+      values: [80, 100, 120],
+      brokers: 2,
+      latest: a.date,
+      items: [a, b],
+    };
+    vi.spyOn(api, 'getValuation').mockResolvedValue(base);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '100,00, lista rekomendacji' }));
+    const rows = within(screen.getByText('Dom maklerski').closest('table')!).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(rows[1].textContent).toContain('przy kursie 110,08');
+    expect(rows[1].textContent).toContain('Sprzedaj80,00');
+    expect(rows[2].textContent).toContain('Kupuj120,00');
   });
 
   it('w demo liczy, ale nie zapisuje', async () => {

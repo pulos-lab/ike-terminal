@@ -390,6 +390,7 @@ function sheetOf(
               values: [Math.min(...brokerTargets), mean(brokerTargets), Math.max(...brokerTargets)],
               brokers: brokers.length,
               latest: brokers[0].date,
+              items: brokers,
             }
           : null,
     },
