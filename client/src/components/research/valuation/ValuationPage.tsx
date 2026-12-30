@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type KeyboardEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -21,16 +21,20 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api-client';
-import { formatDate } from '@/lib/formatters';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import { untilResearchRefresh } from '@/lib/quote-refresh';
 import { useLocalStorage } from '@/lib/use-local-storage';
 import { cn } from '@/lib/utils';
 import { isKnownField, withValue } from '@/lib/valuation-format';
 import { researchError } from '../CompanyTile';
+import { ForecastTable } from './ForecastTable';
+import { HistoryCard } from './HistoryCard';
+import { ResultTable } from './ResultTable';
+import { ReturnBar } from './ReturnBar';
+import { Card } from './sheet-ui';
+import { TodayCard } from './TodayCard';
 import { useSheetValues, type SaveState } from './use-sheet-values';
-import { ValuationSidebar } from './ValuationSidebar';
-import { ValuationTable } from './ValuationTable';
+import { ValuationInfo, Warnings } from './ValuationInfo';
 
 const pagePath = (symbol: string) => `/app/research/valuation/${encodeURIComponent(symbol)}`;
 
@@ -100,9 +104,6 @@ export function ValuationPage() {
             ))}
           </SelectContent>
         </Select>
-        {data?.sheet && (
-          <p className="text-xs text-muted-foreground">Kurs z {formatDate(data.sheet.priceDate)}</p>
-        )}
       </div>
 
       {data ? (
@@ -141,11 +142,9 @@ const Loading = () => (
   </div>
 );
 
-const LAYOUT = 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start';
-
 function Blocked({ data }: { data: ValuationResponse }) {
   return (
-    <div className={LAYOUT}>
+    <div className="space-y-4">
       <section className="rounded-xl border border-border bg-card p-5 text-sm">
         <h2 className="text-[15px] font-semibold">Tej spółki nie wyceniamy</h2>
         <p className="mt-1 text-muted-foreground">
@@ -159,7 +158,8 @@ function Blocked({ data }: { data: ValuationResponse }) {
             ))}
         </ul>
       </section>
-      <ValuationSidebar data={data} shifted={0} />
+      <Warnings data={data} shifted={0} />
+      <ValuationInfo data={data} />
     </div>
   );
 }
@@ -171,6 +171,15 @@ const SAVE_TEXT: Record<SaveState, string> = {
   failed: 'Nie zapisano',
   demo: 'W demo zmiany nie są zapisywane',
 };
+
+/** Enter przechodzi do następnego pola, jak w arkuszu. */
+function focusNext(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+  const fields = [...e.currentTarget.querySelectorAll<HTMLInputElement>('[data-sheet-field]')];
+  const next = fields[fields.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+  if (next) next.focus();
+  else e.target.blur();
+}
 
 function Sheet({ data, sheet }: { data: ValuationResponse; sheet: ValuationSheet }) {
   const { values, update, state, retry, shifted } = useSheetValues(data, sheet.firstYearEnd);
@@ -192,9 +201,19 @@ function Sheet({ data, sheet }: { data: ValuationResponse; sheet: ValuationSheet
     replace(next, 'Założenia wyczyszczone');
   };
 
+  const props = {
+    sheet,
+    values,
+    onChange: (key: SheetKey, value: number | null) => update(withValue(sheet, values, key, value)),
+  };
+
   return (
-    <div className={LAYOUT}>
-      <section className="rounded-xl border border-border bg-card">
+    <div className="space-y-4" onKeyDown={focusNext}>
+      <ReturnBar {...props} />
+      <Warnings data={data} shifted={shifted} />
+      <TodayCard {...props} />
+      <HistoryCard sheet={sheet} />
+      <Card title="Prognoza i Twoje założenia" className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-3 pb-2 pt-3.5 md:px-[18px]">
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground">
             <span className="flex items-center gap-1.5">
@@ -228,16 +247,10 @@ function Sheet({ data, sheet }: { data: ValuationResponse; sheet: ValuationSheet
             </Button>
           </div>
         </div>
-        <ValuationTable
-          sheet={sheet}
-          values={values}
-          onChange={(key, value) => update(withValue(sheet, values, key, value))}
-        />
-        <p className="px-3 pb-4 pt-3 text-xs text-muted-foreground md:px-[18px]">
-          To kalkulator, a nie rekomendacja. Wynik zależy od wpisanych założeń.
-        </p>
-      </section>
-      <ValuationSidebar data={data} shifted={shifted} />
+        <ForecastTable {...props} />
+      </Card>
+      <ResultTable {...props} />
+      <ValuationInfo data={data} />
     </div>
   );
 }

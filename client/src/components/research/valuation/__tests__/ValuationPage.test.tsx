@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ValuationResponse } from 'shared';
@@ -83,7 +83,8 @@ const renderPage = (path = '/app/research/valuation/AAA') =>
   );
 const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
 const baseReturn = () =>
-  screen.getByRole('columnheader', { name: /^Bazowy ?[−\d—]/ }).textContent!.replace('Bazowy', '');
+  within(screen.getByRole('region', { name: 'Zwrot roczny' })).getByText('Bazowy')
+    .nextElementSibling!.textContent;
 const type = (name: string, value: string) => {
   fireEvent.focus(field(name));
   fireEvent.change(field(name), { target: { value } });
@@ -181,7 +182,37 @@ describe('ValuationPage', () => {
     await screen.findByText('Mało analityków.');
     field('P/E na koniec, niski').focus();
     fireEvent.keyDown(field('P/E na koniec, niski'), { key: 'Enter' });
-    expect(document.activeElement).toBe(field('P/E na koniec, bazowy'));
+    expect(document.activeElement).toBe(field('Wolna gotówka rocznie, niski'));
+    // Także między tabelami.
+    field('Marża operacyjna na koniec, wysoki').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(document.activeElement).toBe(field('P/E na koniec, niski'));
+  });
+
+  it('przy średniej analityków dymek podaje zakres, liczbę osób i źródło', async () => {
+    const base = response();
+    const row = { end: '2026-12-31', growth: [0.1, 0.2, 0.3] as [number, number, number] };
+    base.sheet!.forecasts.revenue = [
+      { ...row, values: [110e6, 120e6, 130e6], analysts: 12, broker: null },
+    ];
+    base.sheet!.forecasts.epsThirdYear = {
+      ...row,
+      end: '2028-12-31',
+      values: [2, 2, 2],
+      analysts: 1,
+      from: 'nasdaq',
+    };
+    vi.spyOn(api, 'getValuation').mockResolvedValue(base);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '120, szczegóły prognozy na 2026' }));
+    const hint = screen.getByText('Prognozy 12 analityków').parentElement!;
+    expect(hint.textContent).toContain('Najniższa110');
+    expect(hint.textContent).toContain('Najwyższa130');
+    expect(hint.textContent).toContain('Yahoo Finance');
+    fireEvent.click(screen.getByRole('button', { name: '2,00, szczegóły prognozy na 2028' }));
+    const single = screen.getByText('Jedna prognoza').parentElement!;
+    expect(single.textContent).toContain('Nasdaq');
+    expect(single.textContent).not.toContain('Najniższa');
   });
 
   it('w demo liczy, ale nie zapisuje', async () => {
