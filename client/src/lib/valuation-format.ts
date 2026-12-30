@@ -78,6 +78,28 @@ export function formatOwn(value: number, decimals: number): string {
   return formatNumber(value, 4);
 }
 
+/** Wartość pola tak, jak widać ją w arkuszu; puste pole = pusty tekst. */
+export function fieldText(
+  sheet: ValuationSheet,
+  values: SheetValues,
+  key: SheetKey,
+  unit: number,
+): string {
+  const { divisor, decimals } = fieldFormat(key, unit);
+  const value = currentValue(sheet, values, key);
+  if (value == null) return '';
+  return values[key] != null
+    ? formatOwn(value / divisor, decimals)
+    : formatNumber(value / divisor, decimals);
+}
+
+/** Arkusz bez własnej wartości w tym polu. */
+export function withoutOwn(values: SheetValues, key: SheetKey): SheetValues {
+  const next = { ...values };
+  delete next[key];
+  return next;
+}
+
 export const isKnownField = (key: string): boolean =>
   (KNOWN_FIELDS as readonly string[]).includes(key);
 

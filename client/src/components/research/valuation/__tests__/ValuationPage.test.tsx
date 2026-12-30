@@ -215,6 +215,22 @@ describe('ValuationPage', () => {
     expect(single.textContent).not.toContain('Najniższa');
   });
 
+  it('strzałka przywraca jedno pole, a pozostałe zmiany zostają', async () => {
+    renderPage();
+    await screen.findByText('Mało analityków.');
+    expect(screen.queryByRole('button', { name: /Przywróć/ })).toBeNull();
+    type('P/E na koniec, bazowy', '10');
+    fireEvent.blur(field('P/E na koniec, bazowy'));
+    type('Kurs', '20');
+    fireEvent.blur(field('Kurs'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'P/E na koniec, bazowy: Przywróć propozycję: 20,0' }),
+    );
+    expect(field('P/E na koniec, bazowy').value).toBe('20,0');
+    expect(field('Kurs').value).toBe('20,00');
+    expect(screen.getByRole('button', { name: 'Kurs: Przywróć dane: 10,00' })).toBeTruthy();
+  });
+
   it('w demo liczy, ale nie zapisuje', async () => {
     vi.spyOn(demo, 'isDemoMode').mockReturnValue(true);
     const { unmount } = renderPage();

@@ -1,7 +1,7 @@
 import { useEffect, type KeyboardEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   SCENARIO_FIELDS,
@@ -224,6 +224,14 @@ function Sheet({ data, sheet }: { data: ValuationResponse; sheet: ValuationSheet
               <span className="h-3.5 w-[22px] rounded border border-warning/50 bg-warning/15" />
               Twoje założenia
             </span>
+            {Object.keys(values).length > 0 && (
+              <span className="flex items-center gap-1.5">
+                <span className="flex h-3.5 w-[22px] items-center justify-center rounded border border-primary text-primary ring-1 ring-primary">
+                  <RotateCcw className="size-2.5" aria-hidden />
+                </span>
+                zmienione, strzałka przywraca
+              </span>
+            )}
             <span role="status">
               {SAVE_TEXT[state]}
               {state === 'failed' && (

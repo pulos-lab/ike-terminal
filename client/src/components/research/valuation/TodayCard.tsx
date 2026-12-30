@@ -15,7 +15,7 @@ export function TodayCard(props: SheetProps) {
 
   /** Wartość z danych pod polem, gdy użytkownik wpisał własną. */
   const hint = (name: KnownField, text: string, usual: string) =>
-    values[name] == null ? usual : `z danych: ${text}. Puste pole ją przywraca`;
+    values[name] == null ? usual : `z danych: ${text}`;
 
   return (
     <section
