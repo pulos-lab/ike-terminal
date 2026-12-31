@@ -54,7 +54,7 @@ describe('bulkImport — strażnik układu eksportu', () => {
     expect(txRepo.getTransactionsCount('layout-critical')).toBe(0);
   });
 
-  it('Bossa bez kolumny „waluta": polskie papiery wchodzą, zagraniczne zatrzymują import', async () => {
+  it('Bossa bez kolumny „waluta": polskie papiery wchodzą, same zagraniczne zatrzymują import', async () => {
     const strip = (line: string) => line.slice(0, line.lastIndexOf(';'));
     const polish = await run(
       'layout-no-currency',
@@ -66,7 +66,7 @@ describe('bulkImport — strażnik układu eksportu', () => {
 
     const foreign = await run(
       'layout-no-currency-usd',
-      file('h.csv', strip(HEADER), ROWS.map(strip)),
+      file('h.csv', strip(HEADER), [strip(ROWS[1])]),
     );
     expect(foreign.success).toBe(false);
     expect(foreign.layoutChanges).toMatchObject([{ kind: 'critical', missing: ['waluta'] }]);

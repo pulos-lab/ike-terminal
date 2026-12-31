@@ -18,8 +18,21 @@ const FOREIGN_CURRENCY = /\b(USD|EUR|GBP|CHF|CAD|AUD|JPY|NOK|SEK|DKK|CZK|HUF)\b|
 const FOREIGN_MARKET = /\(X(?!WAR|NCO)[A-Z0-9]{3}\)/;
 
 /** Zagraniczny ISIN nie wystarcza: Kernel czy Pepco są notowane na GPW w złotych. */
-export const isForeignPaper = (name = '', isin = ''): boolean =>
-  !!isin.trim() && !isin.trim().startsWith('PL') && !GPW_NAME.test(name.trim());
+const isForeignPaper = (name: string, isin: string): boolean =>
+  !!isin && !isin.startsWith('PL') && !GPW_NAME.test(name);
+
+/**
+ * Transakcje Bossa eksportuje osobno dla każdej waluty, więc jeden polski papier dowodzi, że
+ * cały plik jest złotowy, razem z Netfliksem kupionym za złotówki. Dowodem jest tylko polski
+ * ISIN: sam skrót nazwy to za słaba podstawa, by przyjąć PLN dla pozostałych wierszy.
+ */
+export function hasForeignPapersOnly(rows: string[][], paperCol: number, isinCol: number): boolean {
+  const papers = rows.map((r) => [r[paperCol]?.trim() ?? '', r[isinCol]?.trim() ?? '']);
+  return (
+    papers.some(([name, isin]) => isForeignPaper(name, isin)) &&
+    !papers.some(([, isin]) => isin.startsWith('PL'))
+  );
+}
 
 /** ISIN-u szukamy tylko w szczegółach: w tytule jego kształt mają certyfikaty (INTLW2012104). */
 export const isForeignOperation = (title = '', details = ''): boolean =>
@@ -28,13 +41,13 @@ export const isForeignOperation = (title = '', details = ''): boolean =>
 
 /**
  * Zatrzymuje import pliku bez kolumny „waluta", jeśli kwoty mogą nie być w PLN.
- * Śladów obcej waluty szukamy we wszystkich wierszach, także pominiętych przez parser.
+ * `mayBeForeign` liczyć ze wszystkich wierszy pliku, także pominiętych przez parser.
  */
 export function guardMissingCurrency(
   layout: LayoutReport,
   col: Record<string, number>,
   rows: string[][],
-  isForeign: (row: string[]) => boolean,
+  mayBeForeign: boolean,
 ): void {
   // Brak waluty RAZEM z nową kolumną zatrzymał już strażnik układu (rola `expected`).
   if (col.currency >= 0 || layout.missing.includes('waluta')) return;
@@ -42,15 +55,15 @@ export function guardMissingCurrency(
   const read = new Set(Object.values(col));
   // Kody walut mogły zostać w pliku bez nagłówka; kolumny bez liczb strażnik nie zgłasza.
   const hasUnnamed = rows.some((r) => r.some((cell, i) => !read.has(i) && cell.trim() !== ''));
-  if (!hasUnnamed && !rows.some(isForeign)) return;
+  if (!hasUnnamed && !mayBeForeign) return;
 
   layout.missing.push('waluta');
   markCritical(
     layout,
     hasUnnamed
       ? 'nie ma kolumny „waluta", a w pliku są dane w kolumnie bez nazwy.'
-      : 'nie ma kolumny „waluta", a w pliku są zagraniczne papiery lub operacje w obcej ' +
-          'walucie, więc nie wiadomo, w jakiej walucie są kwoty.',
+      : 'nie ma kolumny „waluta", a w pliku są same zagraniczne papiery lub operacje w ' +
+          'obcej walucie, więc nie wiadomo, w jakiej walucie są kwoty.',
   );
 }
 

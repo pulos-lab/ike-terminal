@@ -14,7 +14,7 @@ import {
   normalizeQuantity,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
-import { assumedPlnWarning, guardMissingCurrency, isForeignPaper } from './bossa-currency.js';
+import { assumedPlnWarning, guardMissingCurrency, hasForeignPapersOnly } from './bossa-currency.js';
 import type { ParserContext } from './registry.js';
 import { unknownSideRow } from './alias-ops.js';
 
@@ -262,7 +262,7 @@ export function parseBossaTransactions(
     warnings.push(assumedPlnWarning(blankCurrency, 'transakcji', col.currency >= 0));
   }
   evidence.applyTo(layout);
-  guardMissingCurrency(layout, col, rows, (r) => isForeignPaper(r[col.paper], r[col.isin]));
+  guardMissingCurrency(layout, col, rows, hasForeignPapersOnly(rows, col.paper, col.isin));
   return {
     data: transactions,
     skipped,

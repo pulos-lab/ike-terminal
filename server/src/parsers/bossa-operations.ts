@@ -654,7 +654,8 @@ export function parseBossaOperations(
     warnings.push(assumedPlnWarning(blankCurrency, 'operacji', col.currency >= 0));
   }
   evidence.applyTo(layout);
-  guardMissingCurrency(layout, col, rows, (r) => isForeignOperation(r[col.title], r[col.details]));
+  const mayBeForeign = rows.some((r) => isForeignOperation(r[col.title], r[col.details]));
+  guardMissingCurrency(layout, col, rows, mayBeForeign);
   return {
     data: operations,
     skipped,

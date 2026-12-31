@@ -54,10 +54,19 @@ describe('Bossa — eksport bez kolumny „waluta"', () => {
     ]);
   });
 
-  it('papier z zagranicznej giełdy zatrzymuje import, także w wierszu pominiętym przez parser', () => {
+  it('papier z zagranicznej giełdy obok polskiego: plik jest złotowy', () => {
+    const lines = [TX_HEADER, CROCS, KGHM];
+    const result = tx(...lines);
+    expect(result.layout?.status).toBe('ok');
+    expect(result.data).toEqual(tx(...withPln(lines)).data);
+  });
+
+  it('same papiery z zagranicznych giełd zatrzymują import (eksport w USD lub EUR)', () => {
     const invalid = CROCS.replace(';K;', ';?;');
+    // Sam skrót nazwy (KERNEL) nie dowodzi, że pozostałe wiersze są w PLN.
+    expect(tx(TX_HEADER, KERNEL, CROCS).layout?.status).toBe('critical');
     for (const row of [CROCS, invalid]) {
-      const { layout } = tx(TX_HEADER, KGHM, row);
+      const { layout } = tx(TX_HEADER, row);
       expect(layout).toMatchObject({ status: 'critical', missing: ['waluta'] });
       expect(layout?.problems.join()).toContain('zagraniczne papiery');
     }
