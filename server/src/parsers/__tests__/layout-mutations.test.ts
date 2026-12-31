@@ -158,7 +158,7 @@ const CSV: Record<string, { delimiter: string; table: Table }> = {
     table: split(
       `data;papier;isin;ilość;-;cena;wartość;prowizja;po prowizji;waluta
        15.03.2023 10:00:00;CDPROJEKT;PLOPTTC00011;10;K;100,50;1005,00;3,90;1008,90;PLN
-       20.05.2024 11:00:00;APPLE;US0378331005;7;K;180,25;1261,75;5,00;1266,75;USD
+       20.05.2024 11:00:00;Apple Inc.;US0378331005;7;K;180,25;1261,75;5,00;1266,75;USD
        10.02.2025 12:00:00;KGHM;PLKGHM000017;5;S;150,40;752,00;3,90;748,10;PLN`,
       ';',
     ),

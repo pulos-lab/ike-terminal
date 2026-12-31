@@ -14,10 +14,11 @@ import {
   normalizeQuantity,
 } from './utils.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import { assumedPlnWarning, guardMissingCurrency, isForeignPaper } from './bossa-currency.js';
 import type { ParserContext } from './registry.js';
 import { unknownSideRow } from './alias-ops.js';
 
-/** Kolumny hisPW.csv — wszystkie obecne w każdym znanym eksporcie. */
+/** Kolumny hisPW.csv — poza walutą obecne w każdym znanym eksporcie. */
 export const BOSSA_TX_SPEC = {
   broker: 'Bossa',
   columns: {
@@ -30,7 +31,8 @@ export const BOSSA_TX_SPEC = {
     value: { label: 'wartość', names: ['wartosc'], role: 'critical' },
     commission: { label: 'prowizja', names: ['prowizja'], role: 'critical' },
     total: { label: 'po prowizji', names: ['po prowizji'], role: 'critical' },
-    currency: { label: 'waluta', names: ['waluta'], role: 'critical' },
+    // Bywa eksport bez waluty — o przyjęciu PLN decyduje `guardMissingCurrency`.
+    currency: { label: 'waluta', names: ['waluta'], role: 'expected' },
   },
   arithmetic: {
     value: 'value',
@@ -257,11 +259,10 @@ export function parseBossaTransactions(
     );
   }
   if (blankCurrency > 0) {
-    warnings.push(
-      `Bossa: ${blankCurrency} transakcji bez podanej waluty — przyjęto PLN. Sprawdź je w historii.`,
-    );
+    warnings.push(assumedPlnWarning(blankCurrency, 'transakcji', col.currency >= 0));
   }
   evidence.applyTo(layout);
+  guardMissingCurrency(layout, col, rows, (r) => isForeignPaper(r[col.paper], r[col.isin]));
   return {
     data: transactions,
     skipped,
