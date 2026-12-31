@@ -27,6 +27,7 @@ import type { AliasedRow, LayoutReport } from 'shared';
 import type { ParserContext } from './registry.js';
 import { operationTypeKey, routeUnknownOperation } from './alias-ops.js';
 import { resolveTable, RowEvidence, type TableSpec } from './layout-guard.js';
+import { assumedPlnWarning, guardMissingCurrency, isForeignOperation } from './bossa-currency.js';
 
 export const BOSSA_OPS_SPEC = {
   broker: 'Bossa',
@@ -35,7 +36,8 @@ export const BOSSA_OPS_SPEC = {
     title: { label: 'tytuł operacji', names: ['tytul operacji'], role: 'critical' },
     details: { label: 'szczegóły', names: ['szczegoly'], role: 'critical' },
     amount: { label: 'kwota', names: ['kwota'], role: 'critical' },
-    currency: { label: 'waluta', names: ['waluta'], role: 'critical' },
+    // Bywa eksport bez waluty — o przyjęciu PLN decyduje `guardMissingCurrency`.
+    currency: { label: 'waluta', names: ['waluta'], role: 'expected' },
   },
 } as const satisfies TableSpec<string>;
 
@@ -649,11 +651,11 @@ export function parseBossaOperations(
   }
 
   if (blankCurrency > 0) {
-    warnings.push(
-      `Bossa: ${blankCurrency} operacji bez podanej waluty — przyjęto PLN. Sprawdź je w historii.`,
-    );
+    warnings.push(assumedPlnWarning(blankCurrency, 'operacji', col.currency >= 0));
   }
   evidence.applyTo(layout);
+  const mayBeForeign = rows.some((r) => isForeignOperation(r[col.title], r[col.details]));
+  guardMissingCurrency(layout, col, rows, mayBeForeign);
   return {
     data: operations,
     skipped,

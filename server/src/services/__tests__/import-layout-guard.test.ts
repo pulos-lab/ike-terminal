@@ -15,7 +15,7 @@ vi.mock('../isin-resolver.js', () => ({
 const HEADER = 'data;papier;isin;ilość;-;cena;wartość;prowizja;po prowizji;waluta';
 const ROWS = [
   '15.03.2023 10:00:00;CDPROJEKT;PLOPTTC00011;10;K;100,00;1000,00;3,90;1003,90;PLN',
-  '20.05.2024 11:00:00;APPLE;US0378331005;7;K;180,00;1260,00;5,00;1265,00;USD',
+  '20.05.2024 11:00:00;Apple Inc.;US0378331005;7;K;180,00;1260,00;5,00;1265,00;USD',
 ];
 const file = (name: string, header: string, rows: string[]) => ({
   buffer: Buffer.from([header, ...rows].join('\n'), 'utf-8'),
@@ -52,6 +52,25 @@ describe('bulkImport — strażnik układu eksportu', () => {
     expect(result.errors.join()).toContain('„waluta"');
     expect(result.errors.join()).toContain('„waluta notowania"');
     expect(txRepo.getTransactionsCount('layout-critical')).toBe(0);
+  });
+
+  it('Bossa bez kolumny „waluta": polskie papiery wchodzą, same zagraniczne zatrzymują import', async () => {
+    const strip = (line: string) => line.slice(0, line.lastIndexOf(';'));
+    const polish = await run(
+      'layout-no-currency',
+      file('hisPW.csv', strip(HEADER), [strip(ROWS[0])]),
+    );
+    expect(polish).toMatchObject({ success: true, transactionsImported: 1 });
+    expect(polish.layoutChanges).toBeUndefined();
+    expect(polish.crossFileWarnings?.join()).toContain('przyjęto PLN');
+
+    const foreign = await run(
+      'layout-no-currency-usd',
+      file('h.csv', strip(HEADER), [strip(ROWS[1])]),
+    );
+    expect(foreign.success).toBe(false);
+    expect(foreign.layoutChanges).toMatchObject([{ kind: 'critical', missing: ['waluta'] }]);
+    expect(txRepo.getTransactionsCount('layout-no-currency-usd')).toBe(0);
   });
 
   it('jeden zmieniony plik w paczce zatrzymuje całą paczkę', async () => {
