@@ -1,25 +1,13 @@
 /**
- * Raporty okresowe spółek z GPW z Bankiera: tabela „Wybrane dane finansowe”, którą
- * spółka wypełnia w systemie ESPI. Kwoty są od początku roku, a obok nich te same
- * z poprzedniego roku, już przeliczone po zmianach w firmie.
+ * Raport okresowy spółki z GPW: tabela „Wybrane dane finansowe”, którą spółka wypełnia
+ * w systemie ESPI. Kwoty są od początku roku, a obok nich te same z poprzedniego roku,
+ * już przeliczone po zmianach w firmie. Serwisy przedrukowują tę samą tabelę, więc czytnik
+ * jest jeden, a listy raportów osobne (`money-reports.ts`, `br-reports.ts`).
  *
  * NewConnect składa raporty przez EBI jako same załączniki, więc tabeli tam nie ma.
  * Nie ma jej też część raportów z GPW (PZU za półrocze dał tylko PDF).
  */
 import * as cheerio from 'cheerio';
-import {
-  detectEarningsSourceBlock,
-  getBankierGuard,
-  getBankierReportGuard,
-} from '../../earnings/earnings-guards.js';
-import type { SourceGuard } from '../../source-guard.js';
-import { createPacer } from '../pacer.js';
-import type { SourceResult } from './source-result.js';
-
-const FETCH_TIMEOUT_MS = 15_000;
-const USER_AGENT =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
-const paced = createPacer(1000);
 
 export interface ReportLink {
   url: string;
@@ -30,36 +18,16 @@ export interface ReportLink {
   published: string;
 }
 
-/** Lista komunikatów spółki, od najnowszych. Inne komunikaty pomijamy. */
-export function parseReportList(html: string): ReportLink[] {
-  const $ = cheerio.load(html);
-  return $('.m-quotes-announcements-item')
-    .toArray()
-    .flatMap((item): ReportLink[] => {
-      const link = $(item).find('a.m-quotes-announcements-item__anchor').first();
-      const day = /(\d{2})\.(\d{2})\.(\d{4})/.exec(
-        $(item).find('.m-quotes-announcements-item__date').first().text(),
-      );
-      // „Wyniki finansowe QSr 3/2026”, „… PSr /2026”, „… SRR /2025”, „P /2026: formularz raportu…”.
-      // Bez „S” to raport spółki, która nie ma grupy, albo jednostkowy obok skonsolidowanego.
-      const kind =
-        /^(?:Wyniki finansowe )?(S?RR?|PSr?|P|QSr?|Q)\s*([1-4])?\s*\/\s*\d{4}(?::|$)/i.exec(
-          link.text().replace(/\s+/g, ' ').trim(),
-        );
-      const url = link.attr('href') ?? '';
-      if (!day || !kind || !url.startsWith('https://www.bankier.pl/wiadomosc/')) return [];
-      const [type, quarter] = [kind[1].toUpperCase(), Number(kind[2])];
-      const months = type.startsWith('Q') ? 3 * quarter : type.startsWith('P') ? 6 : 12;
-      if (!months) return [];
-      return [
-        {
-          url,
-          months,
-          consolidated: type.includes('S'),
-          published: `${day[3]}-${day[2]}-${day[1]}`,
-        },
-      ];
-    });
+/**
+ * Rodzaj raportu z tytułu: „QSr 3/2026: …”, „PSr /2026: …”, „SRR /2025: …”. Bez „S” to
+ * raport spółki, która nie ma grupy, albo jednostkowy obok skonsolidowanego.
+ */
+export function reportKind(title: string): Pick<ReportLink, 'months' | 'consolidated'> | null {
+  const kind = /^(S?RR?|PSr?|P|QSr?|Q)\s*([1-4])?\s*\/\s*\d{4}(?::|$)/i.exec(title);
+  if (!kind) return null;
+  const [type, quarter] = [kind[1].toUpperCase(), Number(kind[2])];
+  const months = type.startsWith('Q') ? 3 * quarter : type.startsWith('P') ? 6 : 12;
+  return months ? { months, consolidated: type.includes('S') } : null;
 }
 
 /** Kwota od początku roku i ta sama z poprzedniego roku. */
@@ -154,8 +122,15 @@ export function parseReport(html: string): FiledReport | null {
   const rows: { label: string; values: (number | null)[] }[] = [];
   let unit: number | null = null;
   let end: string | null = null;
-  for (const tr of $(table).find('tr').toArray()) {
-    const cells = $(tr).children('td, th').toArray().map(text);
+  const grid = $(table)
+    .find('tr')
+    .toArray()
+    .map((tr) => $(tr).children('td, th').toArray().map(text));
+  // BiznesRadar rozdziela kwoty pustymi kolumnami. Kolumna z samym nagłówkiem zostaje, bo
+  // znaczy „brak danych za poprzedni rok” i nie może oddać miejsca kwotom w euro.
+  const used = new Set(grid.flatMap((cells) => cells.flatMap((c, i) => (c === '' ? [] : [i]))));
+  for (const row of grid) {
+    const cells = row.filter((_, i) => used.has(i));
     while (cells[0] === '') cells.shift();
     if (cells.length === 0) continue;
     const line = cells.join(' ');
@@ -206,69 +181,3 @@ export function parseReport(html: string): FiledReport | null {
   };
   return report.revenue || report.netIncome ? report : null;
 }
-
-export interface FetchOptions {
-  fetchFn?: typeof fetch;
-  guard?: SourceGuard;
-}
-
-export async function bankierPage<T>(
-  url: string,
-  options: FetchOptions,
-  read: (html: string, guard: SourceGuard) => SourceResult<T>,
-): Promise<SourceResult<T>> {
-  const guard = options.guard ?? getBankierGuard();
-  try {
-    return await paced(async (): Promise<SourceResult<T>> => {
-      if (guard.isBlocked()) return { status: 'failed' };
-      const resp = await (options.fetchFn ?? fetch)(url, {
-        headers: { 'User-Agent': USER_AGENT },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      const html = await resp.text();
-      if (detectEarningsSourceBlock(resp.status, resp.ok ? '' : html)) {
-        guard.registerBlock();
-        return { status: 'failed' };
-      }
-      if (resp.status === 404) return { status: 'missing' };
-      return resp.ok ? read(html, guard) : { status: 'failed' };
-    });
-  } catch (err) {
-    console.warn(`[valuation/bankier] ${url}:`, (err as Error).message);
-    return { status: 'failed' };
-  }
-}
-
-export const fetchReportList = (
-  slug: string,
-  options: FetchOptions = {},
-): Promise<SourceResult<ReportLink[]>> =>
-  bankierPage<ReportLink[]>(
-    `https://www.bankier.pl/gielda/notowania/akcje/${encodeURIComponent(slug)}/komunikaty`,
-    options,
-    (html, guard) => {
-      const data = parseReportList(html);
-      if (data.length > 0) {
-        guard.registerSuccess('reports:pl');
-        return { status: 'ok', data };
-      }
-      if (html.includes('m-quotes-announcements-item__anchor')) return { status: 'missing' };
-      guard.registerParseMiss('reports:pl', { structural: true });
-      return { status: 'failed' };
-    },
-  );
-
-export const fetchReport = (
-  url: string,
-  options: FetchOptions = {},
-): Promise<SourceResult<FiledReport>> =>
-  bankierPage<FiledReport>(
-    url,
-    { ...options, guard: options.guard ?? getBankierReportGuard() },
-    (html, guard) => {
-      const data = parseReport(html);
-      if (data) guard.registerSuccess('report:pl');
-      return data ? { status: 'ok', data } : { status: 'missing' };
-    },
-  );

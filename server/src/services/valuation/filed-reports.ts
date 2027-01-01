@@ -1,5 +1,5 @@
 /**
- * Bieżące wartości spółki z GPW z jej raportów okresowych (`sources/bankier-reports.ts`).
+ * Bieżące wartości spółki z GPW z jej raportów okresowych (`sources/espi-report.ts`).
  *
  * Raport podaje kwoty od początku roku, więc kwartał to różnica dwóch raportów, a
  * ostatnie 4 kwartały = ostatni rok + od początku roku − ten sam okres rok temu.
@@ -8,12 +8,16 @@
  * nazwie bywa czymś innym.
  */
 import type { BrCompany } from './sources/biznesradar.js';
-import type { FiledReport, ReportedPair, ReportLink } from './sources/bankier-reports.js';
+import type { FiledReport, ReportedPair, ReportLink } from './sources/espi-report.js';
 import type { QuarterPair, SecCurrent } from './sources/sec.js';
 import { daysBetween, monthEnd, samePeriodEnd, type DatedValue } from './sources/source-result.js';
 
+export type ReportSite = 'Money.pl' | 'BiznesRadar';
+
 export interface FiledCurrent extends SecCurrent {
-  source: 'SEC' | 'Bankier';
+  source: 'SEC' | 'ESPI';
+  /** Serwis, z którego pochodzi treść raportu ESPI. */
+  via?: ReportSite;
   /** Zysk z działalności zaniechanej w ostatnich 4 kwartałach, jeśli dało się go policzyć. */
   discontinued?: number | null;
 }
@@ -132,6 +136,7 @@ export function needsYearReport(newest: DatedReport, witness: Witness): boolean 
 }
 
 export function currentFromReports(input: {
+  via?: ReportSite;
   newest: DatedReport;
   previous: DatedReport | null;
   /** Ostatni raport roczny; potrzebny tylko, gdy spółka przeliczyła poprzedni rok. */
@@ -219,7 +224,8 @@ export function currentFromReports(input: {
   const netQuarter = quarter('netIncome');
   const shareChange = averageShareChange(newest);
   return {
-    source: 'Bankier',
+    source: 'ESPI',
+    ...(input.via ? { via: input.via } : {}),
     end: newest.end,
     revenue: lastFourQuarters('revenue'),
     grossProfit: null,

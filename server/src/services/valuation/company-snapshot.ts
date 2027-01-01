@@ -1,12 +1,17 @@
 /**
- * Dane spółki do wyceny: pobranie z Yahoo, SEC, Nasdaq, BiznesRadaru i Bankiera, złożenie
+ * Dane spółki do wyceny: pobranie z Yahoo, SEC, Nasdaq, BiznesRadaru, Money.pl i Bankiera, złożenie
  * w jeden komplet i przepuszczenie przez `checkCompanyData`.
  *
  * Odpowiedzi serwisów trzyma `source-cache.ts`, każdą z własnym terminem ważności.
  * Komplet i kontrole liczymy przy każdym odczycie: dane poprawne wczoraj mogą dziś
  * być za stare. Zapasowe źródła pytamy tylko wtedy, gdy główne zawiedzie.
  */
-import { currencyBucket, type BrokerForecast, type Recommendations } from 'shared';
+import {
+  currencyBucket,
+  type BrokerForecast,
+  type CompanyReport,
+  type Recommendations,
+} from 'shared';
 import { getLiveQuote, type Quote } from '../research/live-quote.js';
 import { fetchPriceChart, type PriceChart } from '../research/price-chart.js';
 import {
@@ -35,14 +40,16 @@ import {
   reportEnd,
   type DatedReport,
   type FiledCurrent,
+  type ReportSite,
   type Witness,
 } from './filed-reports.js';
 import {
-  fetchReport,
-  fetchReportList,
-  type FiledReport,
-  type ReportLink,
-} from './sources/bankier-reports.js';
+  fetchMoneyCompanies,
+  fetchMoneyReport,
+  fetchMoneyReportList,
+} from './sources/money-reports.js';
+import type { FiledReport, ReportLink } from './sources/espi-report.js';
+import { fetchBrReport, fetchBrReportList } from './sources/br-reports.js';
 import {
   fetchLatestRecommendations,
   fetchRecommendations,
@@ -102,7 +109,7 @@ const TICKERS_TTL_MS = 30 * DAY_MS;
 /** Taki ruch od ostatniego zamknięcia bywa splitem, więc warto odświeżyć wykres. */
 const JUMP = 0.2;
 
-export type SourceName = 'Yahoo' | 'SEC' | 'Nasdaq' | 'BiznesRadar' | 'Bankier';
+export type SourceName = 'Yahoo' | 'SEC' | 'Nasdaq' | 'BiznesRadar' | 'ESPI';
 
 /** Kwoty w walucie sprawozdań, o ile nie zaznaczono inaczej. */
 export interface CompanyFacts {
@@ -132,6 +139,7 @@ export interface CompanyFacts {
   stats: YahooStats;
   /** Zysk z działalności zaniechanej w ostatnich 4 kwartałach, wliczony w zysk netto. */
   discontinuedTtm: DatedValue | null;
+  companyReport: CompanyReport | null;
   /** Bieżące wartości wprost z raportów spółki: z SEC albo z komunikatów ESPI. */
   current: FiledCurrent | null;
 }
@@ -165,7 +173,9 @@ export interface SourceInputs {
   sec: SourceResult<SecCompany> | Pending | null;
   nasdaq: SourceResult<EpsForecast[]> | Pending | null;
   br: SourceResult<BrCompany> | Pending | null;
-  bankier?: SourceResult<FiledReports> | Pending | null;
+  espi?: SourceResult<FiledReports> | Pending | null;
+  /** Strona najnowszego raportu ESPI, także wtedy, gdy nie ma w nim tabeli. */
+  filedReport?: CompanyReport | null;
   recommendations?: CompanyFacts['recommendations'];
   analystReport?: (AnalystReport & { tables: ForecastTable[] }) | null;
   /** Dzień pobrania z BiznesRadaru — jego liczba akcji nie ma własnej daty. */
@@ -176,6 +186,7 @@ export interface SourceInputs {
 
 /** Raporty okresowe spółki z GPW potrzebne do policzenia bieżących wartości. */
 export interface FiledReports {
+  via: ReportSite;
   newest: DatedReport;
   previous: DatedReport | null;
   year: DatedReport | null;
@@ -199,6 +210,40 @@ function reportedShares(
     : null;
 }
 
+/**
+ * Strona z raportem spółki, a gdy konkretnego nie znamy, lista jej komunikatów. Na
+ * NewConnect zawsze lista: BiznesRadar miesza komunikaty spółek o tej samej nazwie
+ * (AQUA z Bielska-Białej i z Poznania), a na liście widać, czyj to raport.
+ * Lista także wtedy, gdy inne źródło zna nowszy kwartał: TSM składa kwartalne jako
+ * dokumenty bez danych, więc „ostatni” raport w SEC ma sprzed dwóch lat.
+ */
+function reportPage(input: SourceInputs): CompanyReport | null {
+  const { symbol, espi, sec, br, yahoo } = input;
+  const quarters = br?.status === 'ok' ? br.data.quarterlyRevenue : [];
+  const isNewest = (r: { end: string | null }) =>
+    [quarters.at(-1)?.end, yahoo.mostRecentQuarter].every((q) => coversQuarter(r.end!, q ?? null));
+  if (symbol.endsWith('.WA')) {
+    if (input.filedReport && isNewest(input.filedReport)) return input.filedReport;
+    if (espi?.status === 'pending') return null;
+    const ticker = encodeURIComponent(symbol.replace('.WA', ''));
+    return {
+      site: 'BiznesRadar',
+      url: `https://www.biznesradar.pl/wiadomosci/${ticker}`,
+      end: null,
+    };
+  }
+  if (sec?.status === 'ok' && sec.data.report && isNewest(sec.data.report))
+    return { site: 'SEC', ...sec.data.report };
+  return sec?.status === 'ok' || sec?.status === 'failed'
+    ? {
+        site: 'SEC',
+        // Nowsza strona `/edgar/browse/` nie rozpoznaje tickerów, tylko numery CIK.
+        url: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&owner=exclude&CIK=${encodeURIComponent(symbol)}`,
+        end: null,
+      }
+    : null;
+}
+
 export function assembleCompany(input: SourceInputs): CollectedCompany {
   const { yahoo } = input;
   const secCompany = input.sec?.status === 'ok' ? input.sec.data : null;
@@ -211,11 +256,11 @@ export function assembleCompany(input: SourceInputs): CollectedCompany {
     SEC: input.sec?.status ?? 'not-applicable',
     Nasdaq: input.nasdaq?.status ?? 'not-applicable',
     BiznesRadar: input.br?.status ?? 'not-applicable',
-    Bankier: input.bankier?.status ?? 'not-applicable',
+    ESPI: input.espi?.status ?? 'not-applicable',
   };
   const current: FiledCurrent | null =
-    input.bankier?.status === 'ok'
-      ? currentFromReports({ ...input.bankier.data, witness: witnessOf(br, yahoo) })
+    input.espi?.status === 'ok'
+      ? currentFromReports({ ...input.espi.data, witness: witnessOf(br, yahoo) })
       : secCompany?.current
         ? { ...secCompany.current, source: 'SEC' }
         : null;
@@ -335,7 +380,7 @@ export function assembleCompany(input: SourceInputs): CollectedCompany {
       epsSecondSource: nasdaq.map(({ end, avg, currency }) => ({ end, avg, currency })),
       ...(sec?.reportedPeriods ? { reportedPeriods: sec.reportedPeriods } : {}),
       ...(lastYearQuarters ? { lastYearQuarters } : {}),
-      ttmFromReports: current?.source === 'Bankier' && current.revenue != null,
+      ttmFromReports: current?.source === 'ESPI' && current.revenue != null,
       balance: { cashAsOf: cash?.end ?? null, debtAsOf: debt?.end ?? null },
       lastReportEnd: latest([
         sec?.lastReportEnd,
@@ -346,9 +391,9 @@ export function assembleCompany(input: SourceInputs): CollectedCompany {
       isFinancial: yahoo.isFinancial,
       staleSources: input.staleSources ?? [],
       pendingSources: input.pendingSources ?? [],
-      // Bez Bankiera te same wartości mamy z BiznesRadaru i Yahoo, więc niczego nie brakuje.
+      // Bez raportów spółki te same wartości mamy z BiznesRadaru i Yahoo, więc niczego nie brakuje.
       failedSources: (Object.keys(sources) as SourceName[]).filter(
-        (s) => s !== 'Bankier' && sources[s] === 'failed',
+        (s) => s !== 'ESPI' && sources[s] === 'failed',
       ),
     },
     facts: {
@@ -359,11 +404,12 @@ export function assembleCompany(input: SourceInputs): CollectedCompany {
       priceTarget: yahoo.priceTarget,
       recommendations: input.recommendations ?? null,
       brokerForecast,
+      companyReport: reportPage(input),
       estimatesFromBroker,
       epsOutlook: nasdaq,
       ttm: [
-        ...(current?.source === 'Bankier' && current.revenue != null
-          ? [{ end: current.end, value: current.revenue, source: 'Bankier' as const }]
+        ...(current?.source === 'ESPI' && current.revenue != null
+          ? [{ end: current.end, value: current.revenue, source: 'ESPI' as const }]
           : []),
         ...ttmCandidates(sec, br, yahoo),
       ],
@@ -568,7 +614,7 @@ export function toSnapshot(
       : (collected.facts.ttm.find((t) => {
           // Źródło, które pomyliło się w przychodach rocznych, nie daje też TTM.
           // Rok do sumy z raportów bierzemy z BiznesRadaru.
-          const from = t.source === 'Bankier' ? 'BiznesRadar' : t.source;
+          const from = t.source === 'ESPI' ? 'BiznesRadar' : t.source;
           const annual = (lastYear.revenue as Record<string, number>)[from];
           return (
             t.end > lastYear.end &&
@@ -592,8 +638,12 @@ export interface SnapshotDeps {
   fetchNasdaq: (symbol: string) => Promise<SourceResult<EpsForecast[]>>;
   fetchNasdaqMarket: (symbol: string) => Promise<SourceResult<NasdaqMarket>>;
   fetchBr: (symbol: string, withReports: boolean) => Promise<SourceResult<BrCompany>>;
-  fetchReportList: (slug: string) => Promise<SourceResult<ReportLink[]>>;
-  fetchReport: (url: string) => Promise<SourceResult<FiledReport>>;
+  /** Ticker → ISIN, którym Money.pl adresuje spółkę. */
+  fetchMoneyCompanies: () => Promise<SourceResult<Record<string, string>>>;
+  fetchMoneyReportList: (isin: string) => Promise<SourceResult<ReportLink[]>>;
+  fetchMoneyReport: (url: string) => Promise<SourceResult<FiledReport>>;
+  fetchBrReportList: (symbol: string) => Promise<SourceResult<ReportLink[]>>;
+  fetchBrReport: (url: string) => Promise<SourceResult<FiledReport>>;
   fetchRecommendations: (slug: string) => Promise<SourceResult<RawRecommendation[]>>;
   fetchLatestRecommendations: () => Promise<SourceResult<Record<string, RawRecommendation[]>>>;
   fetchAnalystReports: () => Promise<SourceResult<Record<string, AnalystReport>>>;
@@ -861,42 +911,81 @@ export async function collectCompany(
     return tables.status === 'ok' ? { ...report, tables: tables.data } : null;
   }
 
-  /** Raporty z Bankiera: lista, a z niej 2 raporty na kwartał. Raz pobrany się nie zmienia. */
+  /** ISIN spółki dla Money.pl; świeży debiut może być jeszcze nieznany zapisanej liście. */
+  async function moneyReportList(): Promise<SourceResult<ReportLink[]>> {
+    const ticker = symbol.replace('.WA', '');
+    const readCompanies = (ttlMs: number) =>
+      cache.read({
+        source: 'money-companies',
+        symbol: '*',
+        ttlMs,
+        load: deps.fetchMoneyCompanies,
+      });
+    let companies = await readCompanies(TICKERS_TTL_MS);
+    if (companies.status === 'ok' && !companies.data[ticker])
+      companies = await readCompanies(DAY_MS);
+    if (companies.status !== 'ok') return { status: 'failed' };
+    const isin = companies.data[ticker];
+    return isin ? deps.fetchMoneyReportList(isin) : { status: 'missing' };
+  }
+
+  /** Raporty spółki z Money.pl, a gdy nie odpowiada — z BiznesRadaru. */
   async function loadFiled(): Promise<SourceResult<FiledReports> | null> {
     if (!isWarsaw || !inZloty) return null;
+    const main = await loadFiledFrom({
+      via: 'Money.pl',
+      listSource: 'money-list',
+      fetchList: moneyReportList,
+      fetchReport: deps.fetchMoneyReport,
+    });
+    if (main.status !== 'failed') return main;
+    return loadFiledFrom({
+      via: 'BiznesRadar',
+      listSource: 'biznesradar-list',
+      fetchList: () => deps.fetchBrReportList(symbol),
+      fetchReport: deps.fetchBrReport,
+    });
+  }
+
+  let filedReport: CompanyReport | null = null;
+
+  /** Lista, a z niej 2 raporty na kwartał. Raz pobrany raport się nie zmienia. */
+  async function loadFiledFrom(site: {
+    via: ReportSite;
+    listSource: string;
+    fetchList: () => Promise<SourceResult<ReportLink[]>>;
+    fetchReport: (url: string) => Promise<SourceResult<FiledReport>>;
+  }): Promise<SourceResult<FiledReports>> {
     const known = await brReports;
     const br = known?.status === 'ok' ? known.data : null;
     const yearEnd = br?.annual.at(-1)?.end ?? yahoo!.annual.at(-1)?.end;
-    const slug = await bankierSlug();
-    if (!yearEnd || !slug) return { status: 'missing' };
+    if (!yearEnd) return { status: 'missing' };
     const newest = [br?.quarterlyRevenue.at(-1)?.end, newestQuarter]
       .filter((d) => d != null)
       .reduce<string | null>((max, d) => (!max || d > max ? d : max), null);
-    const list = track(
-      'Bankier',
-      await cache.read({
-        source: 'bankier-list',
-        symbol,
-        // O nowym raporcie wiemy z BiznesRadaru i Yahoo; bez niego lista jest nam zbędna.
-        ttlMs: (links: ReportLink[]) =>
-          links.some((l) => coversQuarter(reportEnd(l, yearEnd), newest)) ? 30 * DAY_MS : DAY_MS,
-        missingTtlMs: 30 * DAY_MS,
-        load: () => deps.fetchReportList(slug),
-      }),
-    );
+    const list = await cache.read({
+      source: site.listSource,
+      symbol,
+      // O nowym raporcie wiemy z BiznesRadaru i Yahoo; bez niego lista jest nam zbędna.
+      ttlMs: (links: ReportLink[]) =>
+        links.some((l) => coversQuarter(reportEnd(l, yearEnd), newest)) ? 30 * DAY_MS : DAY_MS,
+      missingTtlMs: 30 * DAY_MS,
+      load: site.fetchList,
+    });
     if (list.status !== 'ok') return { status: list.status };
     const picked = pickReports(list.data, yearEnd);
     if (!picked) return { status: 'missing' };
+    filedReport = { site: site.via, url: picked.newest.link.url, end: picked.newest.end };
     type Picked = typeof picked.newest | null;
     const read = async (report: Picked): Promise<Loaded<DatedReport>> => {
       if (!report) return { status: 'missing' };
       const { url, months } = report.link;
       const loaded = await cache.read({
-        source: 'bankier-report',
+        source: 'company-report',
         symbol: url,
         ttlMs: Infinity,
         missingTtlMs: Infinity,
-        load: () => deps.fetchReport(url),
+        load: () => site.fetchReport(url),
       });
       if (loaded.status !== 'ok') return loaded;
       // Okres z tabeli musi się zgadzać z tym, co wynika z rodzaju i daty raportu.
@@ -908,7 +997,7 @@ export async function collectCompany(
     if (newestReport.status !== 'ok') return { status: newestReport.status };
     const data = (r: Loaded<DatedReport>) => (r.status === 'ok' ? r.data : null);
     const previous = data(await read(picked.previous));
-    const reports = { newest: newestReport.data, previous, year: null };
+    const reports = { via: site.via, newest: newestReport.data, previous, year: null };
     // Raport roczny rozstrzyga tylko wtedy, gdy spółka przeliczyła poprzedni rok.
     const witness = witnessOf(br, yahoo!);
     return {
@@ -936,7 +1025,7 @@ export async function collectCompany(
   }
   const orNull = <T>(x: T | Pending): T | null => (x === late ? null : (x as T));
 
-  const [sec, nasdaq, br, rates, bankier, recommendations, analystReport] = await Promise.all([
+  const [sec, nasdaq, br, rates, espi, recommendations, analystReport] = await Promise.all([
     isUs
       ? inTime(
           'SEC',
@@ -978,7 +1067,7 @@ export async function collectCompany(
         return rate.status === 'ok' ? [[c, rate.data] as const] : [];
       }),
     ),
-    inTime('Bankier', loadFiled()),
+    inTime('ESPI', loadFiled()),
     inTime('Bankier', loadRecommendations()).then(orNull),
     inTime('GPW', loadAnalystReport()).then(orNull),
   ]);
@@ -996,7 +1085,8 @@ export async function collectCompany(
       sec,
       nasdaq,
       br,
-      bankier,
+      espi,
+      filedReport,
       recommendations,
       analystReport,
       ...(br?.status === 'ok' ? { brDate: isoDay(br.fetchedAt) } : {}),
@@ -1065,8 +1155,11 @@ export const liveDeps = (cache: SourceCache): SnapshotDeps => ({
   fetchNasdaq: (symbol) => fetchNasdaqForecast(symbol),
   fetchNasdaqMarket: (symbol) => fetchNasdaqMarket(symbol),
   fetchBr: (symbol, withReports) => fetchBrCompany(symbol, { withReports }),
-  fetchReportList: (slug) => fetchReportList(slug),
-  fetchReport: (url) => fetchReport(url),
+  fetchMoneyCompanies: () => fetchMoneyCompanies(),
+  fetchMoneyReportList: (isin) => fetchMoneyReportList(isin),
+  fetchMoneyReport: (url) => fetchMoneyReport(url),
+  fetchBrReportList: (symbol) => fetchBrReportList(symbol),
+  fetchBrReport: (url) => fetchBrReport(url),
   fetchRecommendations: (slug) => fetchRecommendations(slug),
   fetchLatestRecommendations: () => fetchLatestRecommendations(),
   fetchAnalystReports: () => fetchAnalystReports(),

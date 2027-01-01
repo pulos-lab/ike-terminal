@@ -1,4 +1,4 @@
-/** Raporty spółek z GPW: czytanie tabeli z Bankiera i liczenie z niej bieżących wartości. */
+/** Raporty spółek z GPW: czytanie list i tabel z Money.pl i BiznesRadaru oraz liczenie z niej bieżących wartości. */
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryGuardStore, createSourceGuard } from '../../source-guard.js';
 import {
@@ -9,17 +9,18 @@ import {
   type DatedReport,
   type Witness,
 } from '../filed-reports.js';
-import {
-  fetchReportList,
-  parseReport,
-  parseReportList,
-  type FiledReport,
-  type ReportLink,
-} from '../sources/bankier-reports.js';
+import { parseReport, type FiledReport, type ReportLink } from '../sources/espi-report.js';
+import { fetchMoneyReportList, parseCompanies, parseMoneyList } from '../sources/money-reports.js';
+import { fetchBrReportList } from '../sources/br-reports.js';
 
-const item = (date: string, title: string, slug = 'x') =>
-  `<div class="m-quotes-announcements-item"><span class="m-quotes-announcements-item__date">${date} 17:12</span>
-   <a class="m-quotes-announcements-item__anchor" href="https://www.bankier.pl/wiadomosc/${slug}.html">${title}</a></div>`;
+const row = (date: string, title: string, id = 1) =>
+  `<tr><td><div>${date}</div></td><td><a href="/gielda/spolki-gpw/plxxxxx00011.html">X</a></td>
+   <td><a href="/gielda/komunikaty/${id}.html"><div>${title}</div></a></td><td>1,00</td></tr>`;
+const moneyPage = (...rows: string[]) => `<table>${rows.join('')}</table>`;
+
+const record = (date: string, title: string, id = 1) =>
+  `<div class="record"><div class="record-header"><a href="/a/${id},x">${title}</a></div>
+   <div class="record-footer"><span class="record-date">${date} 17:12:36</span></div></div>`;
 
 const table = (rows: string[][]) =>
   `<table><tr><td>menu</td></tr></table><table><tr><td><table>${rows
@@ -33,33 +34,79 @@ const PERIOD = [
 const filler = ['Aktywa razem', '1,00', '1,00'];
 
 describe('lista raportów', () => {
-  it('bierze same raporty okresowe, z rodzajem i datą', () => {
-    const links = parseReportList(
-      [
-        item('24.11.2026', 'Wyniki finansowe QSr 3/2026', 'q3'),
-        item('09.11.2026', 'Wstępne wyniki finansowe i operacyjne za III kwartał 2026 roku'),
-        item('27.08.2026', 'P /2026: formularz raportu półrocznego', 'p'),
-        item('19.03.2026', 'Wyniki finansowe RR /2025', 'rr'),
-        item('19.03.2026', 'Wyniki finansowe SRR /2025', 'srr'),
-        item('10.11.2025', 'Raport kwartalny za III kwartał'),
-      ].join(''),
+  const newGuard = () => createSourceGuard({ name: 'test', store: createMemoryGuardStore() });
+
+  it('Money.pl: bierze same raporty okresowe, z rodzajem i datą', () => {
+    const links = parseMoneyList(
+      moneyPage(
+        row('2026-11-24', 'XYZ QSr 3/2026: formularz &quot;rozszerzonego&quot; raportu', 7),
+        row('2026-11-09', 'XYZ Wstępne wyniki finansowe za III kwartał 2026 roku'),
+        row('2026-08-27', 'XYZ P /2026: formularz raportu półrocznego'),
+        row('2026-03-19', 'XYZ RR /2025: formularz dla raportów rocznych'),
+        row('2026-03-19', 'XYZ SRR /2025: formularz dla skonsolidowanych raportów rocznych'),
+      ),
     );
-    expect(links.map((l) => [l.months, l.consolidated, l.published])).toEqual([
+    expect(links?.map((l) => [l.months, l.consolidated, l.published])).toEqual([
       [9, true, '2026-11-24'],
       [6, false, '2026-08-27'],
       [12, false, '2026-03-19'],
       [12, true, '2026-03-19'],
     ]);
+    expect(links?.[0].url).toBe('https://www.money.pl/gielda/komunikaty/7.html');
   });
 
-  it('spółka bez raportów w tej postaci (NewConnect) to brak danych, a nie awaria', async () => {
-    const guard = createSourceGuard({ name: 'test', store: createMemoryGuardStore() });
+  it('Money.pl: ticker i adres spółki czyta z danych strony, a nie z nazwy', () => {
+    const html = `[{"nazwaPelna":"Spółka A SA","urlRel":"/gielda/spolki-gpw/plaaaaa00011.html","kurs":1.5,"symbol":"AAA"},
+      {"nazwaPelna":"Spółka B SA","urlRel":"/gielda/spolki-gpw/plbbbbb00022.html","czas":null,"symbol":"1BB"}]`;
+    expect(parseCompanies(html)).toEqual({ AAA: 'plaaaaa00011', '1BB': 'plbbbbb00022' });
+  });
+
+  it('Money.pl: spółka bez raportów w tej postaci to brak danych, a nie awaria', async () => {
+    const guard = newGuard();
     const list = (html: string) =>
-      fetchReportList('X', { guard, fetchFn: vi.fn(async () => new Response(html)) });
-    expect(await list(item('10.11.2026', 'Raport kwartalny za III kwartał'))).toEqual({
-      status: 'missing',
-    });
+      fetchMoneyReportList('plx', { guard, fetchFn: vi.fn(async () => new Response(html)) });
+    expect(await list(moneyPage(row('2026-11-10', 'XYZ Raport kwartalny za III kwartał')))).toEqual(
+      { status: 'missing' },
+    );
     expect(await list('<html>nowy wygląd</html>')).toEqual({ status: 'failed' });
+  });
+
+  it('BiznesRadar: szuka po stronach do poprzedniego raportu i trzyma się adresu spółki', async () => {
+    const pages: Record<string, string> = {
+      '/wiadomosci/XYZ': record('2026-12-01', 'Artykuł o XYZ'),
+      '/wiadomosci/X-Y-Z,2':
+        record('2026-11-26', 'X SA (28/2026) Korekta Sprawozdania za III kwartał') +
+        record('2026-11-24', 'X SA Raport okresowy kwartalny skonsolidowany 3/2026 QSr', 9),
+      '/wiadomosci/X-Y-Z,3': record('2026-08-27', 'X SA Raport okresowy półroczny za PSr', 6),
+    };
+    const fetchFn = vi.fn(async (input: unknown) => {
+      const path = new URL(String(input)).pathname;
+      const response = new Response(pages[path] ?? '', { status: pages[path] ? 200 : 404 });
+      // Serwis przekierowuje z tickera na adres spółki.
+      Object.defineProperty(response, 'url', {
+        value: `https://www.biznesradar.pl${path.replace('XYZ', 'X-Y-Z')}`,
+      });
+      return response;
+    });
+    const result = await fetchBrReportList('XYZ.WA', { guard: newGuard(), fetchFn });
+    expect(result).toEqual({
+      status: 'ok',
+      data: [
+        {
+          url: 'https://www.biznesradar.pl/a/9,x',
+          months: 9,
+          consolidated: true,
+          published: '2026-11-24',
+        },
+        {
+          url: 'https://www.biznesradar.pl/a/6,x',
+          months: 6,
+          consolidated: true,
+          published: '2026-08-27',
+        },
+      ],
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -101,6 +148,25 @@ describe('tabela raportu', () => {
       equity: 148088,
       equityWithMinority: null,
     });
+  });
+
+  it('pomija puste kolumny BiznesRadaru, ale brak poprzedniego roku zostaje brakiem', () => {
+    const spaced = (before: string) =>
+      parseReport(
+        table([
+          ['WYBRANE DANE FINANSOWE', 'w tys.', '', 'PLN', '', 'EUR'],
+          ['', PERIOD[0], '', PERIOD[1], '', 'okres w euro'],
+          ['Przychody ze sprzedaży', '643 483,00', '', before, '', '150 000,00'],
+          ['Zysk netto', '357 660,00', '', '374 222,00', '', '80 000,00'],
+          ...Array(3).fill(['Aktywa razem', '1,00', '', '1,00', '', '1,00']),
+        ]),
+      );
+    expect(spaced('657 946,00')).toMatchObject({
+      end: '2026-09-30',
+      revenue: { now: 643483, before: 657946 },
+      netIncome: { now: 357660, before: 374222 },
+    });
+    expect(spaced('')).toMatchObject({ revenue: null, netIncome: { now: 357660 } });
   });
 
   it('nie zgaduje, ile kapitału należy do akcjonariuszy', () => {
@@ -231,7 +297,7 @@ describe('bieżące wartości z raportów', () => {
   it('kwartał to różnica raportów, a 4 kwartały sięgają do raportu rocznego', () => {
     const r = current({ newest: nine({ averageShares: pair(11, 10), equity: 400 }) })!;
     expect(r).toMatchObject({
-      source: 'Bankier',
+      source: 'ESPI',
       revenue: 1100e3,
       netIncome: 110e3,
       equity: 400e3,

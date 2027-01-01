@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import type { ResearchCompany } from 'shared';
 import { formatNumber } from '@/lib/formatters';
+import { CompanyReportLink } from './CompanyReportLink';
 import {
   byQuarter,
   chartUnit,
@@ -128,6 +129,7 @@ export function QuarterCharts({ company, open }: { company: ResearchCompany; ope
         )}
       </div>
       <QuarterTable {...view} measures={measures} />
+      <CompanyReportLink report={company.companyReport} />
     </details>
   );
 }

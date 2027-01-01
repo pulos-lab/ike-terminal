@@ -662,6 +662,32 @@ export interface SecCompany {
   statements: SecStatements;
   current: SecCurrent | null;
   quarters: SecQuarter[];
+  /** Strona ostatniego raportu. Zapis w `source-cache` sprzed tego pola go nie ma. */
+  report?: { url: string; end: string } | null;
+}
+
+/**
+ * Ostatni raport poznajemy po bilansie: ma go każdy, a jego datą jest koniec okresu.
+ * Przy korekcie bierzemy pierwszą wersję, bo korekta bywa samym uzupełnieniem.
+ */
+function latestReport(json: any): SecCompany['report'] {
+  const rows = ['us-gaap', 'ifrs-full'].flatMap((taxonomy) =>
+    Object.values<any>(json?.facts?.[taxonomy]?.Assets?.units ?? {}).flat(),
+  );
+  const last = rows
+    .filter((x) => x?.end && x.filed && PERIODIC_FORM.test(x.form ?? ''))
+    .reduce<any>(
+      (a, b) => (!a || b.end > a.end || (b.end === a.end && b.filed < a.filed) ? b : a),
+      null,
+    );
+  if (!last || !/^\d{10}-\d{2}-\d{6}$/.test(last.accn ?? '') || !Number.isInteger(json.cik)) {
+    return null;
+  }
+  const folder = `${json.cik}/${last.accn.replaceAll('-', '')}`;
+  return {
+    url: `https://www.sec.gov/Archives/edgar/data/${folder}/${last.accn}-index.htm`,
+    end: last.end,
+  };
 }
 
 export function parseSecCompany(json: any, currency: string): SecCompany | null {
@@ -679,6 +705,7 @@ export function parseSecCompany(json: any, currency: string): SecCompany | null 
     statements: parseSecStatements(json, currency, years),
     current: revenue ? parseSecCurrent(json, currency, revenue.lastReportEnd) : null,
     quarters: parseSecQuarters(json, currency),
+    report: latestReport(json),
   };
 }
 

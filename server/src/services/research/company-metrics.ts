@@ -303,6 +303,7 @@ export function computeCompanyMetrics(
     quarterly: quarterlyResults(),
     recommendations: facts.recommendations,
     brokerForecast: facts.brokerForecast,
+    companyReport: facts.companyReport,
     notes,
     loading: isLoading(snapshot),
     sources: describeCompanySources(snapshot, {

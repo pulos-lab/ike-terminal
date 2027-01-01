@@ -19,6 +19,7 @@ const response = (over: Partial<ValuationResponse> = {}): ValuationResponse => (
   name: 'Alfa',
   findings: [{ level: 'warn', message: 'Mało analityków.' }],
   sources: [{ what: 'Kurs', from: 'Yahoo Finance' }],
+  companyReport: null,
   saved: null,
   loading: false,
   quoteRefreshAt: '2027-01-01T00:00:00Z',

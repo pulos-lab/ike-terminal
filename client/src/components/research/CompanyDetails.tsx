@@ -13,6 +13,7 @@ import { QUERY_KEYS } from '@/lib/query-keys';
 import { untilQuoteRefresh } from '@/lib/quote-refresh';
 import { metricGroups } from '@/lib/research-metrics';
 import { BrokerForecast } from './BrokerForecast';
+import { CompanyReportLink } from './CompanyReportLink';
 import { Facts } from './Facts';
 import { MetricValue } from './MetricValue';
 import { QuarterCharts } from './QuarterCharts';
@@ -115,6 +116,7 @@ export function CompanyDetails({
           rows={company.sources.map(({ what, from }) => [what, from])}
           className="gap-x-8 text-[13px] md:columns-2 xl:columns-3"
         />
+        <CompanyReportLink report={company.companyReport} />
       </details>
     </div>
   );

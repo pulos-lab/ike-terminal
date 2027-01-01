@@ -10,7 +10,7 @@ import {
 } from '../company-snapshot.js';
 import type { RawRecommendation } from '../sources/bankier-recommendations.js';
 import type { AnalystReport, ForecastTable } from '../sources/gpw-reports.js';
-import type { FiledReport, ReportLink } from '../sources/bankier-reports.js';
+import type { FiledReport, ReportLink } from '../sources/espi-report.js';
 import type { BrCompany } from '../sources/biznesradar.js';
 import type { SourceResult } from '../sources/source-result.js';
 import type { SecCompany, SecRevenue } from '../sources/sec.js';
@@ -189,6 +189,33 @@ describe('quarterSeries', () => {
 });
 
 describe('assembleCompany', () => {
+  it('link do raportu: konkretny, a bez niego lista, na czas pobierania żaden', () => {
+    const link = (over: Parameters<typeof snapshot>[0]) => snapshot(over).facts.companyReport;
+    const report = { url: 'https://example.test/10-q', end: '2026-09-30' };
+    expect(link({ sec: { status: 'ok', data: sec({}, { report }) } })).toEqual({
+      site: 'SEC',
+      ...report,
+    });
+    expect(link({ sec: { status: 'ok', data: sec() } })).toMatchObject({ site: 'SEC', end: null });
+    // Inne źródło zna już nowszy kwartał, więc to nie jest ostatni raport.
+    expect(
+      link({
+        yahoo: yahoo({ mostRecentQuarter: '2026-09-30' }),
+        sec: { status: 'ok', data: sec({}, { report: { ...report, end: '2024-12-31' } }) },
+      }),
+    ).toMatchObject({ site: 'SEC', end: null });
+    expect(link({ sec: { status: 'missing' } })).toBeNull();
+    const nc = { symbol: 'ABC.WA', sec: null };
+    expect(link({ ...nc, espi: { status: 'missing' } })).toMatchObject({
+      url: 'https://www.biznesradar.pl/wiadomosci/ABC',
+      end: null,
+    });
+    expect(link({ ...nc, espi: { status: 'pending' } })).toBeNull();
+    // Raport jest, choć bez tabeli, z której czytamy liczby.
+    const filedReport = { site: 'Money.pl', url: 'https://example.test/r', end: '2026-09-30' };
+    expect(link({ ...nc, espi: { status: 'missing' }, filedReport })).toEqual(filedReport);
+  });
+
   it('łączy lata po dacie i dokłada starsze z SEC', () => {
     const s = snapshot();
     expect(s.report).toMatchObject({ status: 'ok', findings: [] });
@@ -423,12 +450,18 @@ describe('createSnapshotService', () => {
         ok({ marketCap: 100e6, isFinancial: false, priceTarget: null }),
       ),
       fetchBr: vi.fn(async () => ok(br())),
-      fetchReportList: vi.fn(
-        async (): Promise<SourceResult<ReportLink[]>> => ({
-          status: 'missing',
-        }),
+      fetchMoneyCompanies: vi.fn(
+        async (): Promise<SourceResult<Record<string, string>>> =>
+          ok({ CDR: 'isin-cdr', PKN: 'isin-pkn', KGH: 'isin-kgh' }),
       ),
-      fetchReport: vi.fn(async (_url: string): Promise<SourceResult<FiledReport>> => failed),
+      fetchMoneyReportList: vi.fn(
+        async (_isin: string): Promise<SourceResult<ReportLink[]>> => ({ status: 'missing' }),
+      ),
+      fetchMoneyReport: vi.fn(async (_url: string): Promise<SourceResult<FiledReport>> => failed),
+      fetchBrReportList: vi.fn(
+        async (_symbol: string): Promise<SourceResult<ReportLink[]>> => ({ status: 'missing' }),
+      ),
+      fetchBrReport: vi.fn(async (_url: string): Promise<SourceResult<FiledReport>> => failed),
       fetchRecommendations: vi.fn(
         async (_slug: string): Promise<SourceResult<RawRecommendation[]>> => ({
           status: 'missing',
@@ -588,7 +621,7 @@ describe('createSnapshotService', () => {
     expect(calls()).toMatchObject({ Br: 1, SecCompany: 0, NasdaqMarket: 0 });
   });
 
-  it('raporty z GPW pobiera raz, a awaria Bankiera niczego nie psuje', async () => {
+  it('raporty z GPW pobiera raz, a awarię Money.pl zastępuje BiznesRadar', async () => {
     const ENDS = ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31', '2026-03-31'];
     const rows = (values: number[]) =>
       [...ENDS, '2026-06-30', '2026-09-30'].map((end, i) => ({ end, value: values[i] }));
@@ -626,28 +659,48 @@ describe('createSnapshotService', () => {
         quoteTime: null,
       })),
       fetchBr: vi.fn(async () => ok(company)),
-      fetchReportList: vi.fn(async () =>
+      fetchMoneyReportList: vi.fn(async () =>
         ok([link(9, '2026-11-24'), link(6, '2026-08-27'), link(12, '2026-03-19')]),
       ),
-      fetchReport: vi.fn(async (url: string) =>
+      fetchMoneyReport: vi.fn(async (url: string) =>
         ok(url === 'r9' ? report(45_000, 35_000) : report(29_000, 22_000)),
       ),
     });
     const s = await get('CDR.WA');
-    expect(deps.fetchReportList).toHaveBeenCalledWith('CDPROJEKT');
-    expect(s.sources.Bankier).toBe('ok');
+    expect(deps.fetchMoneyReportList).toHaveBeenCalledWith('isin-cdr');
+    expect(s.sources.ESPI).toBe('ok');
+    expect(s.facts.current?.via).toBe('Money.pl');
+    expect(s.facts.companyReport).toEqual({ site: 'Money.pl', url: 'r9', end: '2026-09-30' });
     expect(s.facts.current?.quarter.revenue).toEqual({ value: 16e6, yearAgo: 13e6 });
-    expect(s.ttmRevenue).toEqual({ end: '2026-09-30', value: 60e6, source: 'Bankier' });
+    expect(s.ttmRevenue).toEqual({ end: '2026-09-30', value: 60e6, source: 'ESPI' });
     // Raport roczny jest zbędny, dopóki spółka nie przeliczyła poprzedniego roku.
-    expect(calls()).toMatchObject({ ReportList: 1, Report: 2 });
+    expect(calls()).toMatchObject({ MoneyReportList: 1, MoneyReport: 2, BrReportList: 0 });
     forward(8 * DAY_MS);
     await get('CDR.WA');
-    expect(calls()).toMatchObject({ ReportList: 1, Report: 2 });
+    expect(calls()).toMatchObject({ MoneyReportList: 1, MoneyReport: 2, BrReportList: 0 });
 
-    deps.fetchReportList.mockResolvedValue(failed);
+    // Money.pl nie odpowiada: te same raporty z BiznesRadaru.
+    deps.fetchMoneyReportList.mockResolvedValue(failed);
+    deps.fetchBrReportList.mockResolvedValue(ok([link(9, '2026-11-24'), link(6, '2026-08-27')]));
+    deps.fetchBrReport.mockImplementation(async (url: string) =>
+      ok(url === 'r9' ? report(45_000, 35_000) : report(29_000, 22_000)),
+    );
     const other = await get('PKN.WA');
-    expect(other.sources.Bankier).toBe('failed');
-    expect(other.report.findings.map((f) => f.message).join()).not.toContain('Bankier');
+    expect(other.sources.ESPI).toBe('ok');
+    expect(other.facts.current?.via).toBe('BiznesRadar');
+    expect(other.ttmRevenue?.value).toBe(60e6);
+
+    // Bez obu serwisów te same wartości mamy z tabel BiznesRadaru i Yahoo, więc nie ostrzegamy.
+    deps.fetchBrReportList.mockResolvedValue(failed);
+    const none = await get('KGH.WA');
+    expect(none.sources.ESPI).toBe('failed');
+    expect(none.facts.current).toBeNull();
+    expect(none.facts.companyReport).toEqual({
+      site: 'BiznesRadar',
+      url: 'https://www.biznesradar.pl/wiadomosci/KGH',
+      end: null,
+    });
+    expect(none.report.findings.map((f) => f.message).join()).not.toContain('ESPI');
   });
 
   it('o nowe rekomendacje pyta raz dziennie jedną listą dla wszystkich spółek', async () => {

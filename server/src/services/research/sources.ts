@@ -9,7 +9,7 @@ import type { PriceChart } from './price-chart.js';
 const date = (iso: string) => iso.split('-').reverse().join('.');
 const FULL_NAMES: Record<string, string> = {
   Yahoo: 'Yahoo Finance',
-  Bankier: 'raport spółki (z Bankiera)',
+  ESPI: 'raport spółki',
 };
 const fullName = (source: string) => FULL_NAMES[source] ?? source;
 
@@ -142,7 +142,7 @@ export function describeCompanySources(
     if (parts.length > 0) {
       add(
         'Z raportów spółki',
-        `${parts.join(', ')}: ${used.filed.source === 'SEC' ? 'SEC' : 'komunikaty ESPI z Bankiera'}, do ${date(used.filed.end)}`,
+        `${parts.join(', ')}: ${used.filed.source === 'SEC' ? 'SEC' : `komunikaty ESPI z ${used.filed.via === 'BiznesRadar' ? 'BiznesRadaru' : 'Money.pl'}`}, do ${date(used.filed.end)}`,
       );
     }
   }
