@@ -26,7 +26,7 @@ export function explainProposals(sheet: ValuationSheet): { what: string; how: st
   if (third && forecasts.broker) {
     out.push({
       what: `Wzrost ${y3}`,
-      how: `${formatShare(suggested.growth3[1])} według raportu ${forecasts.broker.name} z ${formatDate(forecasts.broker.date)}. Niski i wysoki wariant to 5 punktów mniej i więcej.`,
+      how: `${formatShare(suggested.growth3[1])} według raportu ${forecasts.broker.name} z ${formatDate(forecasts.broker.date)}. Wariant pesymistyczny to 5 punktów mniej, a optymistyczny 5 więcej.`,
     });
   }
 
@@ -52,7 +52,7 @@ export function explainProposals(sheet: ValuationSheet): { what: string; how: st
             : 'Zakładamy, że tak zostanie.';
     out.push({
       what: third ? 'Wzrost w dalszych latach' : `Wzrost ${y3} i później`,
-      how: `${formatShare(trend)} rocznie. Punkt odniesienia: ${parts.join(', a ')}. ${choice} Niski i wysoki wariant to 5 punktów mniej i więcej.`,
+      how: `${formatShare(trend)} rocznie. Punkt odniesienia: ${parts.join(', a ')}. ${choice} Wariant pesymistyczny to 5 punktów mniej, a optymistyczny 5 więcej.`,
     });
   }
 
@@ -81,7 +81,7 @@ export function explainProposals(sheet: ValuationSheet): { what: string; how: st
         what: 'P/E na koniec',
         how: `${formatMultiple(pe)}, czyli ${
           pe >= 25 ? 'mniej niż dziś, bo wyższego nie zakładamy na lata' : 'tyle, co dziś'
-        }. Niski i wysoki wariant to o jedną czwartą mniej i więcej.`,
+        }. Wariant pesymistyczny to o jedną czwartą mniej, a optymistyczny o jedną czwartą więcej.`,
       });
     }
   }

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import type { KnownField, Triple } from 'shared';
+import type { KnownField, Triple, ValuationSheet } from 'shared';
+import { InfoPopover } from '@/components/ui/info-popover';
 import { formatDate, formatNumber } from '@/lib/formatters';
 import { formatShare } from '@/lib/research-metrics';
 import { cn } from '@/lib/utils';
-import { plain, sheetTools, type SheetProps } from './sheet-ui';
+import { plain, sheetTools, UNDERLINE, type SheetProps } from './sheet-ui';
 
 /** Co wiemy o spółce dziś: wartość, dane do obliczeń i ceny docelowe. */
 export function TodayCard(props: SheetProps) {
@@ -108,7 +109,12 @@ export function TodayCard(props: SheetProps) {
             values={brokerTarget.values}
             count={brokerTarget.brokers}
             price={price}
-            note={`domów maklerskich: ${brokerTarget.brokers}, najnowsza ${formatDate(brokerTarget.latest)}`}
+            note={
+              brokerTarget.brokers > 1
+                ? `domów maklerskich: ${brokerTarget.brokers}, najnowsza ${formatDate(brokerTarget.latest)}`
+                : `${brokerTarget.items[0].broker}, „${brokerTarget.items[0].rating}”, ${formatDate(brokerTarget.latest)}`
+            }
+            details={<BrokerList items={brokerTarget.items} />}
           />
         )}
         {!priceTarget && !brokerTarget && (
@@ -164,12 +170,15 @@ function Target({
   count,
   price,
   note,
+  details,
 }: {
   label: string;
   values: Triple<number>;
   count: number;
   price: number | null;
   note: string;
+  /** Treść dymka przy średniej. */
+  details?: ReactNode;
 }) {
   // Kurs bywa poza widełkami, więc skala obejmuje i jego.
   const from = Math.min(low, price ?? low);
@@ -180,7 +189,19 @@ function Target({
     <div className="text-xs tabular-nums text-muted-foreground not-first:mt-3">
       <p className="flex min-h-8 items-baseline justify-between gap-3 text-[13px] text-foreground">
         {label}
-        <strong className="text-xl font-semibold">{plain(average)}</strong>
+        <strong className="text-xl font-semibold">
+          {details ? (
+            <InfoPopover
+              label={`${plain(average)}, lista rekomendacji`}
+              trigger={plain(average)}
+              triggerClassName={UNDERLINE}
+            >
+              {details}
+            </InfoPopover>
+          ) : (
+            plain(average)
+          )}
+        </strong>
       </p>
       {count > 1 && high > low && (
         <>
@@ -216,6 +237,41 @@ function Target({
     </div>
   );
 }
+
+type BrokerItems = NonNullable<ValuationSheet['forecasts']['brokerTarget']>['items'];
+
+/** Kto, kiedy i co zalecił. */
+const BrokerList = ({ items }: { items: BrokerItems }) => (
+  <>
+    <table className="tabular-nums">
+      <thead>
+        <tr className="[&>th]:pb-1 [&>th]:font-semibold">
+          <th className="text-left">Dom maklerski</th>
+          <th className="px-3 text-left">Zalecenie</th>
+          <th className="text-right">Cena docelowa</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((r) => (
+          <tr key={r.broker} className="align-top [&>td]:border-t [&>td]:border-border [&>td]:py-1">
+            <td>
+              {r.broker}
+              <span className="block opacity-70">
+                {formatDate(r.date)}
+                {r.priceAtIssue != null && `, przy kursie ${plain(r.priceAtIssue)}`}
+              </span>
+            </td>
+            <td className="px-3">{r.rating}</td>
+            <td className="text-right">{plain(r.target)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p className="mt-1 max-w-72 opacity-70">
+      Ostatnia rekomendacja każdego domu z 12 miesięcy. Źródło: Bankier
+    </p>
+  </>
+);
 
 const Tick = ({ at, className }: { at: number; className: string }) => (
   <span

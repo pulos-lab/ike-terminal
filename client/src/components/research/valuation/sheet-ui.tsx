@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { sheetUnit, yearLabel } from '@/lib/valuation-format';
 import { SheetField } from './SheetField';
 
-export const SCENARIOS = ['Niski', 'Bazowy', 'Wysoki'] as const;
+export const SCENARIOS = ['Pesymistyczny', 'Bazowy', 'Optymistyczny'] as const;
 export const INDEXES = [0, 1, 2] as const;
 export type Index = (typeof INDEXES)[number];
 
@@ -53,6 +53,10 @@ export function sheetTools({ sheet, values, onChange }: SheetProps) {
       field(`${key}.${i}`, `${label}, ${SCENARIOS[i].toLowerCase()}`),
   };
 }
+
+/** Pod liczbą jest dymek ze szczegółami. */
+export const UNDERLINE =
+  'underline decoration-muted-foreground decoration-dotted underline-offset-4';
 
 export const plain = (value: number | null) => (value == null ? '—' : formatNumber(value));
 /** Sama liczba, bo znak procentu stoi już w nagłówku. */

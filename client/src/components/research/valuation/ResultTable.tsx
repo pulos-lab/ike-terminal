@@ -13,9 +13,9 @@ export function ResultTable(props: SheetProps) {
   return (
     <Card title="Cena na koniec i zwrot">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] table-fixed border-separate border-spacing-0 text-right text-sm tabular-nums">
+        <table className="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-right text-sm tabular-nums">
           <colgroup>
-            <col className="w-[90px]" />
+            <col className="w-[118px] md:w-[136px]" />
           </colgroup>
           <thead className="text-[13px] leading-tight text-muted-foreground">
             <tr className="[&>*]:px-2 [&>*]:py-2 [&>*]:align-bottom [&>*]:font-normal [&>*:last-child]:pr-3 md:[&>*:last-child]:pr-[18px]">

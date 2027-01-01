@@ -148,10 +148,14 @@ describe('buildValuationSheet', () => {
         items: [rec('A', 120), rec('B', null), rec('C', 90)],
       };
     });
-    expect(sheet!.forecasts.brokerTarget).toEqual({
+    expect(sheet!.forecasts.brokerTarget).toMatchObject({
       values: [90, 105, 120],
       brokers: 2,
       latest: '2026-11-29',
+      items: [
+        { broker: 'A', target: 120 },
+        { broker: 'C', target: 90 },
+      ],
     });
     expect(build().sheet!.forecasts.brokerTarget).toBeNull();
   });
