@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { formatChange } from '@/lib/research-metrics';
 import { explainProposals } from '@/lib/valuation-explain';
 import { yearLabel } from '@/lib/valuation-format';
+import { CompanyReportLink } from '../CompanyReportLink';
 import { Facts } from '../Facts';
 import { plain } from './sheet-ui';
 
@@ -93,6 +94,7 @@ export function ValuationInfo({ data }: { data: ValuationResponse }) {
       )}
       <Panel title="Skąd dane">
         <Facts rows={sources.map(({ what, from }) => [what, from])} />
+        <CompanyReportLink report={data.companyReport} />
       </Panel>
       <Panel title="Porównaj w serwisach">
         <p className="flex flex-wrap gap-x-4 gap-y-1.5">

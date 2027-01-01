@@ -51,6 +51,8 @@ function getGuard(name: string): SourceGuard {
       name,
       store: createSqliteGuardStore(name, path.join(config.dataDir, 'price_history.db')),
       notify: notifyAdmin,
+      // Seria 503 sama mija (Bankier, 2027-01-01), więc mail dopiero po nieudanej drugiej próbie.
+      notifyAfterBlockEpisodes: 2,
     });
     guards.set(name, guard);
   }
@@ -65,12 +67,9 @@ export function getBankierGuard(): SourceGuard {
   return getGuard('bankier');
 }
 
-/**
- * Treść raportów spółek na Bankierze. Te strony odmawiają serwerowi (403), gdy reszta
- * serwisu działa, więc ich odcięcie nie może wstrzymywać terminów wyników.
- */
-export function getBankierReportGuard(): SourceGuard {
-  return getGuard('bankier-report');
+/** Raporty okresowe spółek z Money.pl. */
+export function getMoneyGuard(): SourceGuard {
+  return getGuard('money');
 }
 
 /** Raporty analityczne z gpw.pl. */

@@ -158,6 +158,19 @@ export function parseBankierCalendar(html: string, defaultSlug?: string): Earnin
   return out;
 }
 
+/**
+ * Czy strona ma kalendarium: wydarzenia albo napis, że ich nie ma. Pokazuje tylko bieżący
+ * rok, więc 1 stycznia większość spółek jest pusta. Szukamy elementów, a nie tekstu w HTML,
+ * bo nazwy klas są też we wklejonych stylach.
+ */
+export function hasBankierCalendar(html: string): boolean {
+  const $ = cheerio.load(html);
+  return (
+    $('.m-quotes-calendar-list__item').length > 0 ||
+    /Brak wydarzeń/.test($('.m-quotes-calendar-list__container').text())
+  );
+}
+
 export interface FetchBankierOptions {
   fetchFn?: typeof fetch;
   guard?: SourceGuard;
@@ -190,23 +203,20 @@ export async function fetchBankierCompany(
 
     if (detectEarningsSourceBlock(resp.status, html)) {
       guard?.registerBlock();
-      console.warn(`[earnings/bankier] blokada anti-bot (HTTP ${resp.status}) dla ${slug}`);
+      console.warn(`[earnings/bankier] odmowa (HTTP ${resp.status}) dla ${slug}`);
       return { rows: [], ok: false };
     }
     // 404 = nieznany slug (zła nazwa spółki), a nie awaria źródła.
     if (resp.status === 404) return { rows: [], ok: true };
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
 
-    const rows = parseBankierCalendar(html, slug);
-    // Strona spółki ZAWSZE zawiera jakieś wpisy kalendarza (także historyczne),
-    // więc zero rozpoznanych elementów listy to sygnał zmiany szablonu.
-    if (guard) {
-      if (!html.includes('m-quotes-calendar-list__item')) {
-        guard.registerParseMiss('calendar:pl', { structural: true });
-      } else {
-        guard.registerSuccess('calendar:pl');
-      }
+    if (!hasBankierCalendar(html)) {
+      // Nieznany układ strony to „nie wiemy”: pusta lista skasowałaby zapisane terminy.
+      guard?.registerParseMiss('calendar:pl', { structural: true });
+      return { rows: [], ok: false };
     }
+    const rows = parseBankierCalendar(html, slug);
+    guard?.registerSuccess('calendar:pl');
     return { rows, ok: true };
   } catch (err) {
     console.warn(`[earnings/bankier] nie udało się pobrać terminarza ${slug}:`, err);

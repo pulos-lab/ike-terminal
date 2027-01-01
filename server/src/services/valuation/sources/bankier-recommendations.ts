@@ -5,7 +5,8 @@
  */
 import * as cheerio from 'cheerio';
 import type { BrokerRecommendation } from 'shared';
-import { bankierPage, type FetchOptions } from './bankier-reports.js';
+import { bankierPage } from './bankier-page.js';
+import type { FetchOptions } from './report-page.js';
 import type { SourceResult } from './source-result.js';
 
 /** Tak jak podaje Bankier: po splicie cena docelowa zostaje w starej skali. */

@@ -2,7 +2,7 @@
  * Arkusz wyceny spółki: dane z serwera, propozycje założeń i to, co użytkownik
  * wpisał sam. Kwoty w walucie `currency` i pełnych jednostkach, procenty jako ułamki.
  */
-import type { BrokerRecommendation, DataSource } from './research.js';
+import type { BrokerRecommendation, CompanyReport, DataSource } from './research.js';
 import { valueCompany, type ValuationInputs, type ValuationResult } from './valuation.js';
 
 type Maybe = number | null;
@@ -109,6 +109,7 @@ export interface ValuationResponse {
   name: string;
   findings: { level: 'info' | 'warn' | 'block'; message: string }[];
   sources: DataSource[];
+  companyReport: CompanyReport | null;
   /** `null` = kontrole danych zablokowały wycenę, powody są w `findings`. */
   sheet: ValuationSheet | null;
   saved: SavedValuation | null;

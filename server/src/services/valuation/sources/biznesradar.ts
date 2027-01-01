@@ -31,7 +31,8 @@ const DEBT_FIELDS = [
   'BalanceCurrentLeasing',
 ];
 
-const paced = createPacer(500);
+/** Jedna kolejka na cały serwis, także dla raportów (`br-reports.ts`). */
+export const brPaced = createPacer(500);
 /** Spółka po spółce, żeby przy długiej liście pierwsze kafle nie czekały na ostatnie. */
 const oneCompany = createConcurrencyLimiter(1);
 
@@ -215,7 +216,7 @@ async function loadCompany(symbol: string, options: BrOptions): Promise<SourceRe
 
   type Page = { status: 'ok'; html: string; url: string } | { status: 'missing' | 'failed' };
   const page = (path: string): Promise<Page> =>
-    paced(async (): Promise<Page> => {
+    brPaced(async (): Promise<Page> => {
       if (guard.isBlocked()) return { status: 'failed' };
       const resp = await fetchFn(`${BASE}/${path}`, {
         headers: { 'User-Agent': USER_AGENT },

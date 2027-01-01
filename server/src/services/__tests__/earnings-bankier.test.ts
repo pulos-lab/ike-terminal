@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,9 +7,11 @@ import {
   parseBankierLongDate,
   isoFromBankierTimestamp,
   classifyBankierReport,
+  fetchBankierCompany,
   isEarningsBadge,
   bankierCompanyUrl,
 } from '../earnings/bankier-earnings.js';
+import { createMemoryGuardStore, createSourceGuard } from '../source-guard.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fixture = fs.readFileSync(
@@ -154,5 +156,35 @@ describe('bankierCompanyUrl', () => {
     expect(bankierCompanyUrl('CDPROJEKT')).toBe(
       'https://www.bankier.pl/gielda/notowania/akcje/CDPROJEKT/kalendarium',
     );
+  });
+});
+
+describe('fetchBankierCompany', () => {
+  const STYLES = '<style>.m-quotes-calendar-list__item{color:red}</style>';
+  const fetchPage = (body: string, status = 200) => {
+    const notify = vi.fn();
+    const guard = createSourceGuard({ name: 'test', store: createMemoryGuardStore(), notify });
+    const run = () =>
+      fetchBankierCompany('X', {
+        guard,
+        fetchFn: vi.fn(async () => new Response(body, { status })),
+      });
+    return { run, guard, notify };
+  };
+
+  it('„Brak wydarzeń” na początku roku to poprawna odpowiedź, a nie zmiana strony', async () => {
+    const { run, guard, notify } = fetchPage(
+      `${STYLES}<div class="m-quotes-calendar-list__container -no-data">Brak wydarzeń dla spółki</div>`,
+    );
+    for (let i = 0; i < 3; i += 1) expect(await run()).toEqual({ rows: [], ok: true });
+    expect(guard.getState().suspectedMarkupChange).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('nieznany układ strony nie kasuje terminów, nawet gdy nazwy klas są w stylach', async () => {
+    const { run, guard } = fetchPage(`${STYLES}<p>nowy wygląd</p>`);
+    expect(await run()).toEqual({ rows: [], ok: false });
+    await run();
+    expect(guard.getState().suspectedMarkupChange).toBe(true);
   });
 });

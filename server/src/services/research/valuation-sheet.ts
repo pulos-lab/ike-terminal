@@ -67,6 +67,7 @@ export function buildValuationSheet(
       message: message.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3.$2.$1'),
     })),
     sources: describeSheetSources(snapshot, quote?.source ?? 'Yahoo Finance'),
+    companyReport: snapshot.facts.companyReport,
     sheet: snapshot.report.status === 'blocked' ? null : sheetOf(snapshot, quote, today),
   };
 }

@@ -97,6 +97,7 @@ const company = (
   recommendations: null,
   quarterly: null,
   brokerForecast: null,
+  companyReport: null,
   notes: [],
   loading: false,
   sources: [{ what: 'Liczba akcji', from: 'SEC, na 23.10.2026' }],

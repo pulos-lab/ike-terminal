@@ -317,6 +317,29 @@ describe('SEC', () => {
       expect(parseSecCompany(json, 'USD')).toMatchObject({ shares: null });
     });
 
+    it('link prowadzi do ostatniego raportu w pierwszej wersji, a nie do korekty', () => {
+      const json: any = facts({ Revenues: [year(1000)] });
+      const assets = (end: string, filed: string, accn: string, form = '10-Q') => ({
+        ...{ end, filed, accn, form, val: 1 },
+      });
+      const newest = assets('2026-09-30', '2026-11-01', '0001045810-26-000200');
+      json.facts['us-gaap'].Assets = {
+        units: {
+          USD: [
+            assets('2025-12-31', '2026-11-01', '0001045810-26-000200'),
+            assets('2026-09-30', '2026-12-01', '0001045810-26-000300', '10-Q/A'),
+            newest,
+          ],
+        },
+      };
+      expect(parseSecCompany(json, 'USD')?.report).toBeNull();
+      json.cik = 1045810;
+      expect(parseSecCompany(json, 'USD')?.report).toEqual({
+        url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000200/0001045810-26-000200-index.htm',
+        end: '2026-09-30',
+      });
+    });
+
     it('bez żadnej liczby oddaje brak, nie zero', () => {
       expect(shares({})).toBeNull();
     });

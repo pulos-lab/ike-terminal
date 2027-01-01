@@ -15,6 +15,14 @@ export interface DataSource {
   from: string;
 }
 
+/** Strona w serwisie, na której użytkownik przeczyta raport spółki. */
+export interface CompanyReport {
+  site: string;
+  url: string;
+  /** Koniec okresu raportu; `null` = link do listy komunikatów i raportów spółki. */
+  end: string | null;
+}
+
 export interface WatchlistResponse {
   items: WatchlistItem[];
   /** Ile spółek można dodać ręcznie. */
@@ -159,6 +167,8 @@ export interface ResearchCompany {
   recommendations: Recommendations | null;
   /** Prognozy z najnowszego raportu Programu Wsparcia Pokrycia Analitycznego GPW. */
   brokerForecast: BrokerForecast | null;
+  /** `null` = nie znamy strony z raportami (giełdy inne niż USA i GPW). */
+  companyReport: CompanyReport | null;
   /** Co w danych jest nie tak, zdaniami dla użytkownika. */
   notes: string[];
   /** Część źródeł jeszcze nie odpowiedziała: liczby mogą się zmienić, warto zapytać ponownie. */

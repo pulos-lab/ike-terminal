@@ -65,6 +65,7 @@ function collected(change: (c: CollectedCompany) => void = () => {}): CollectedC
         { end: '2025-12-31', value: 2.8e6 },
       ],
       brokerForecast: null,
+      companyReport: null,
       estimatesFromBroker: false,
       priceTarget: { low: 80, avg: 120, high: 150, analysts: 7 },
       epsOutlook: [
